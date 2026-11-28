@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import ResponsiveTable from '@/components/ResponsiveTable';
 import TransactionStatusBadge from '@/components/TransactionStatusBadge';
 
@@ -579,7 +582,7 @@ const formatDateTimeLocalInput = (value) => {
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${date.getMilliseconds() ? `.${String(date.getMilliseconds()).padStart(3, '0')}` : ''}`;
 };
 
 const normalizeErrorMessage = (err, action) => {
@@ -1031,6 +1034,7 @@ export default function TransactionsPage() {
     setLoading(true);
     setError(null);
     try {
+      assertDateFilterRange(targetFilters.startDate, targetFilters.endDate);
       const params = new URLSearchParams({ page: String(targetPage), size: String(targetSize) });
       const addIf = (key, value) => {
         if (value !== '' && value !== null && value !== undefined) params.set(key, String(value));
@@ -1043,7 +1047,7 @@ export default function TransactionsPage() {
         } else if (key === 'transactionId') {
           addIf(key, value);
         } else if (['startDate', 'endDate'].includes(key)) {
-          const ts = Date.parse(value);
+          const ts = dateFilterMillis(value, { boundary: /(?:endDate|toDate|Before)$/.test(key) ? 'end' : 'start' });
           if (!Number.isNaN(ts)) addIf(key, ts);
         } else if (key === 'refunded') {
           addIf(key, value);
@@ -2622,11 +2626,11 @@ export default function TransactionsPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="startDate">Start date</label>
-            <input id="startDate" type="datetime-local" value={filters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
+            <DateTimeFilter max={filters.endDate || undefined} boundary="start" id="startDate" value={filters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="endDate">End date</label>
-            <input id="endDate" type="datetime-local" value={filters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
+            <DateTimeFilter min={filters.startDate || undefined} boundary="end" id="endDate" value={filters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '0.5rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>

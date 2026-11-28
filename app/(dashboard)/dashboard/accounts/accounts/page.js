@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import { CountrySelect } from '@/components/CountrySelect';
 
 import TableActions from '@/components/TableActions';
@@ -373,6 +376,7 @@ export default function AccountsListPage() {
     setLoading(true);
     setError(null);
     try {
+      assertDateFilterRange(appliedFilters.startDate, appliedFilters.endDate);
       const params = new URLSearchParams({ page: String(page), size: String(size) });
       params.set('sortBy', appliedSort.sortBy || defaultSort.sortBy);
       params.set('sortDir', appliedSort.sortDir || defaultSort.sortDir);
@@ -382,7 +386,7 @@ export default function AccountsListPage() {
           const num = Number(value);
           if (!Number.isNaN(num)) params.set(key, String(num));
         } else if (['startDate', 'endDate'].includes(key)) {
-          const ts = Date.parse(value);
+          const ts = dateFilterMillis(value, { boundary: /(?:endDate|toDate|Before)$/.test(key) ? 'end' : 'start' });
           if (!Number.isNaN(ts)) params.set(key, String(ts));
         } else if (['blacklisted', 'hasWalletBalance', 'hasCryptoWalletBalance', 'invitedThroughReferral'].includes(key)) {
           const normalized = typeof value === 'string' ? value.toLowerCase() : value;
@@ -1234,11 +1238,11 @@ export default function AccountsListPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="startDate">{t('accounts.startDate')}</label>
-                <input id="startDate" type="datetime-local" value={filters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
+                <DateTimeFilter max={filters.endDate || undefined} boundary="start" id="startDate" value={filters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="endDate">{t('accounts.endDate')}</label>
-                <input id="endDate" type="datetime-local" value={filters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
+                <DateTimeFilter min={filters.startDate || undefined} boundary="end" id="endDate" value={filters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="sortBy">{t('accounts.sortBy')}</label>

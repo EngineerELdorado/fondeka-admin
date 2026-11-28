@@ -55,7 +55,7 @@ test('queued approval detection stops another request while its worker has not s
   assert.equal(h.pendingManualRetry({ ...preview, retries: [{ id: 10, state: 'DISPATCHED' }] }).id, 10);
 });
 
-const { mountComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent } = require('./helpers/date-filter-modules.cjs');
 const receipt = (payload, state = 'QUEUED', transactionId = 91) => ({ id: 10, transactionId, idempotencyKey: payload.idempotencyKey, state, expectedVersion: payload.expectedVersion, expectedAttempt: payload.expectedAttempt });
 const event = () => ({ preventDefault() {} });
 async function panel({ read = async () => preview, send = async (_id, payload) => receipt(payload), status = async () => receipt({ idempotencyKey: key }, 'RETURNED'), enabled = true, active = true, actor = 'admin-1' } = {}) {

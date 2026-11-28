@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const load = (file, suffix = '') => import('data:text/javascript;base64,' + Buffer.from(readFileSync(path.join(__dirname, '..', file), 'utf8')).toString('base64') + '#' + suffix);
+const load = (file, suffix = '') => { let source = readFileSync(path.join(__dirname, '..', file), 'utf8'); if (file === 'lib/payout-refund-audit.js') source = source.replace("'./date-filters'", JSON.stringify('data:text/javascript;base64,' + Buffer.from(readFileSync(path.join(__dirname, '../lib/date-filters.js'), 'utf8')).toString('base64'))); return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64') + '#' + suffix); };
 const helpers = load('lib/payout-refund-audit.js');
 
 test('audit roles exclude assistants and customers', async () => {

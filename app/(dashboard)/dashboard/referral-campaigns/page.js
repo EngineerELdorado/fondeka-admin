@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterIso, assertDateFilterRange } from '@/lib/date-filters';
+
 import { isRegulatorRestrictedRecord } from '@/lib/regulator-presentation';
 
 import { PresentationSelect, NonRegulatorContent, PresentationLink as Link } from '@/components/RegulatorPresentation';
@@ -588,8 +591,9 @@ export default function ReferralCampaignsPage() {
     setError(null);
     try {
       const params = new URLSearchParams();
-      const fromIso = toIsoOrNull(analyticsFrom);
-      const toIso = toIsoOrNull(analyticsTo);
+      assertDateFilterRange(analyticsFrom, analyticsTo);
+      const fromIso = dateFilterIso(analyticsFrom);
+      const toIso = dateFilterIso(analyticsTo, { boundary: 'end' });
       if (fromIso) params.set('from', fromIso);
       if (toIso) params.set('to', toIso);
       const res = await api.referrals.analytics(params);
@@ -1062,8 +1066,9 @@ export default function ReferralCampaignsPage() {
     setInfo(null);
     try {
       const params = new URLSearchParams();
-      const fromIso = toIsoOrNull(analyticsFrom);
-      const toIso = toIsoOrNull(analyticsTo);
+      assertDateFilterRange(analyticsFrom, analyticsTo);
+      const fromIso = dateFilterIso(analyticsFrom);
+      const toIso = dateFilterIso(analyticsTo, { boundary: 'end' });
       if (fromIso) params.set('from', fromIso);
       if (toIso) params.set('to', toIso);
       const csv = await api.referrals.exportRewardLedgerCsv(params);
@@ -1573,11 +1578,11 @@ export default function ReferralCampaignsPage() {
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <div>
             <label htmlFor="analyticsFrom">From</label>
-            <input id="analyticsFrom" type="datetime-local" value={analyticsFrom} onChange={(e) => setAnalyticsFrom(e.target.value)} />
+            <DateTimeFilter boundary="start" id="analyticsFrom" value={analyticsFrom} onChange={(e) => setAnalyticsFrom(e.target.value)} />
           </div>
           <div>
             <label htmlFor="analyticsTo">To</label>
-            <input id="analyticsTo" type="datetime-local" value={analyticsTo} onChange={(e) => setAnalyticsTo(e.target.value)} />
+            <DateTimeFilter boundary="end" id="analyticsTo" value={analyticsTo} onChange={(e) => setAnalyticsTo(e.target.value)} />
           </div>
           <button type="button" className="btn-primary" onClick={fetchAnalytics} disabled={analyticsLoading}>
             {analyticsLoading ? 'Loading…' : 'Refresh analytics'}

@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterIso, assertDateFilterRange } from '@/lib/date-filters';
+
 import { CountrySelect } from '@/components/CountrySelect';
 
 import ResponsiveTable from '@/components/ResponsiveTable';
@@ -64,7 +67,7 @@ const toApiParams = (filters, page, size) => {
   const params = new URLSearchParams({ page: String(page), size: String(size) });
   const dateKeys = new Set(['grantedFrom', 'grantedBefore', 'expiresBefore', 'createdFrom', 'createdBefore', 'paidFrom', 'paidBefore']);
   Object.entries(filters).forEach(([key, value]) => {
-    if (value !== '' && value !== null && value !== undefined) params.set(key, dateKeys.has(key) ? new Date(value).toISOString() : String(value));
+    if (value !== '' && value !== null && value !== undefined) params.set(key, dateKeys.has(key) ? dateFilterIso(value, { boundary: key.endsWith('Before') ? 'end' : 'start', exclusive: key.endsWith('Before') }) : String(value));
   });
   return params;
 };
@@ -76,7 +79,7 @@ const validateFilters = (filters) => {
   if (filters.tool && filters.coveredTool) return 'Choose either exact tool or covered tool, not both.';
   const ranges = [['grantedFrom', 'grantedBefore'], ['createdFrom', 'createdBefore'], ['paidFrom', 'paidBefore']];
   for (const [from, before] of ranges) {
-    if (filters[from] && filters[before] && new Date(filters[from]).getTime() >= new Date(filters[before]).getTime()) return `${formatEnum(from)} must be before ${formatEnum(before)}.`;
+    try { assertDateFilterRange(filters[from], filters[before]); } catch (err) { return err.message; }
   }
   return '';
 };
@@ -231,7 +234,7 @@ export default function BusinessToolsCustomersPage() {
         <label><span>Billing mode</span><PresentationSelect value={filters.billingMode} onChange={(e) => setFilter('billingMode', e.target.value)}><option value="">Any</option>{BILLING_MODES.map((value) => <option data-regulator-restricted={isRegulatorRestrictedRecord(value)} key={value}>{value}</option>)}</PresentationSelect></label><label><span>Price source</span><PresentationSelect value={filters.priceSource} onChange={(e) => setFilter('priceSource', e.target.value)}><option value="">Any</option>{PRICE_SOURCES.map((value) => <option data-regulator-restricted={isRegulatorRestrictedRecord(value)} key={value}>{value}</option>)}</PresentationSelect></label><label><span>Payment method</span><PresentationSelect value={filters.paymentMethodType} onChange={(e) => setFilter('paymentMethodType', e.target.value)}><option value="">Any</option>{PAYMENT_METHOD_TYPES.map((value) => <option data-regulator-restricted={isRegulatorRestrictedRecord(value)} key={value}>{value}</option>)}</PresentationSelect></label>
         <label><span>Purchase UUID</span><input value={filters.purchaseId} onChange={(e) => setFilter('purchaseId', e.target.value)} /></label><label><span>Transaction ID</span><input value={filters.paymentTransactionId} onChange={(e) => setFilter('paymentTransactionId', e.target.value)} /></label><label><span>Transaction reference</span><input value={filters.transactionReference} onChange={(e) => setFilter('transactionReference', e.target.value)} /></label>
         <label><span>Currency</span><input maxLength={3} value={filters.currency} onChange={(e) => setFilter('currency', e.target.value.toUpperCase())} /></label><label><span>Minimum gross</span><input type="number" min="0" step="0.01" value={filters.minAmount} onChange={(e) => setFilter('minAmount', e.target.value)} /></label><label><span>Maximum gross</span><input type="number" min="0" step="0.01" value={filters.maxAmount} onChange={(e) => setFilter('maxAmount', e.target.value)} /></label>
-        {[['createdFrom', 'Created from'], ['createdBefore', 'Created before'], ['paidFrom', 'Paid from'], ['paidBefore', 'Paid before'], ['grantedFrom', 'Granted from'], ['grantedBefore', 'Granted before'], ['expiresBefore', 'Expires before']].map(([key, label]) => <label key={key}><span>{label}</span><input type="datetime-local" value={filters[key]} onChange={(e) => setFilter(key, e.target.value)} /></label>)}
+        {[['createdFrom', 'Created from'], ['createdBefore', 'Created through'], ['paidFrom', 'Paid from'], ['paidBefore', 'Paid through'], ['grantedFrom', 'Granted from'], ['grantedBefore', 'Granted through'], ['expiresBefore', 'Expires through']].map(([key, label]) => <div key={key} style={{ display: 'grid', gap: '0.25rem', minWidth: 0 }}><span>{label}</span><DateTimeFilter aria-label={label} boundary={key === 'to' || /(?:To|Before)$/.test(key) ? 'end' : 'start'} value={filters[key]} onChange={(e) => setFilter(key, e.target.value)} /></div>)}
         <label><span>Sort by</span><PresentationSelect value={filters.sortBy} onChange={(e) => setFilter('sortBy', e.target.value)}>{['ACCOUNT_ID', 'EMAIL', 'CREATED_AT', 'LAST_PAYMENT_AT', ...(tab === 'purchases' ? ['AMOUNT'] : [])].map((value) => <option data-regulator-restricted={isRegulatorRestrictedRecord(value)} key={value}>{value}</option>)}</PresentationSelect></label><label><span>Direction</span><PresentationSelect value={filters.direction} onChange={(e) => setFilter('direction', e.target.value)}><option>DESC</option><option>ASC</option></PresentationSelect></label>
       </div> : null}
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'end', flexWrap: 'wrap' }}><button type="button" className="btn-primary" onClick={applyFilters}>Apply filters</button><button type="button" className="btn-neutral" onClick={clearFilters}>Clear</button><label><span>Page size</span><PresentationSelect value={size} onChange={(e) => { setSize(Number(e.target.value)); setPageByTab((current) => ({ ...current, [tab]: 0 })); }}>{[20, 50, 100].map((value) => <option data-regulator-restricted={isRegulatorRestrictedRecord(value)} key={value}>{value}</option>)}</PresentationSelect></label></div>

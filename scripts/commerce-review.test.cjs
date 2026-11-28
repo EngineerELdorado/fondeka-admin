@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const path = require('node:path');
 const React = require('react');
-const {compileComponent,mountComponent} = require('./helpers/component-harness.cjs');
+const {compileComponent,mountComponent} = require('./helpers/date-filter-modules.cjs');
 const file = name => path.join(__dirname,'..',name);
 const deferred = () => { let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}; };
 const product = (fields={}) => ({id:12,storeId:5,name:'Test product',type:'PHYSICAL',status:'ACTIVE',marketplaceApproved:true,marketplaceEnabled:true,storefrontEnabled:true,priceAmount:0,priceCurrency:'USD',...fields});

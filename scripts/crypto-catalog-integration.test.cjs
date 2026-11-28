@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { mountComponent, compileComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent, compileComponent } = require('./helpers/date-filter-modules.cjs');
 const root = path.join(__dirname, '..');
 const load = (file, tag = '') => import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, file), 'utf8')).toString('base64')}#${tag}`);
 const catalog = load('lib/crypto-catalog.js');

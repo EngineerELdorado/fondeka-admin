@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
 const React = require('react');
-const { mountComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent } = require('./helpers/date-filter-modules.cjs');
 const roles = ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF'];
 const session = (role) => ({ tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } });
 const nodes = (value) => Array.isArray(value) ? value.flatMap(nodes) : React.isValidElement(value) ? [value, ...nodes(value.props.children)] : [];

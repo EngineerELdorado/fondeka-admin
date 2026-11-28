@@ -1,5 +1,7 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+
 import Link from 'next/link';
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
@@ -153,8 +155,8 @@ function Workspace() {
       <div className={base.sectionTop}><div><h2>Choose the transactions</h2><p>One provider per document. Transaction dates use UTC.</p></div><button className={base.textButton} onClick={() => setAdvanced(!advanced)}>{advanced ? 'Fewer filters' : 'More filters'}</button></div>
       <form className={styles.filters} onSubmit={apply}>
         <label><span>Provider</span><select aria-label="Provider" value={draft.provider} disabled={Boolean(draft.auditRunId)} onChange={(e) => setDraft({ ...draft, provider: e.target.value, operation: '' })}>{!options?.providers?.length && <option value="">Loading providers…</option>}{options?.providers?.map((provider) => <option key={provider}>{provider}</option>)}</select></label>
-        <label><span>From · UTC</span><input aria-label="From date" type="date" value={draft.fromDate} onChange={(e) => setDraft({ ...draft, fromDate: e.target.value })} /></label>
-        <label><span>Through · UTC</span><input aria-label="Through date" type="date" value={draft.toDate} onChange={(e) => setDraft({ ...draft, toDate: e.target.value })} /></label>
+        <div><span>From · UTC</span><DateTimeFilter timeZone="UTC" boundary="start" aria-label="From date" value={draft.fromDate} onChange={(e) => setDraft({ ...draft, fromDate: e.target.value })} /></div>
+        <div><span>Through · UTC</span><DateTimeFilter timeZone="UTC" boundary="end" aria-label="Through date" value={draft.toDate} onChange={(e) => setDraft({ ...draft, toDate: e.target.value })} /></div>
         <label className={styles.issueFilter}><span>Recorded issue</span><select aria-label="Recorded issue" value={draft.issue} onChange={(e) => setDraft({ ...draft, issue: e.target.value })}>{providerIssues.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
         {advanced && <>
           <label><span>Local status</span><select aria-label="Local status" value={draft.localStatus} onChange={(e) => setDraft({ ...draft, localStatus: e.target.value })}><option value="">Any status</option>{options?.localStatuses?.map((status) => <option key={status}>{status}</option>)}</select></label>

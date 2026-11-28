@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import ResponsiveTable from '@/components/ResponsiveTable';
 
 import { RegulatorRecord, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
@@ -223,7 +226,7 @@ export default function PaymentRequestsPage() {
           const num = Number(value);
           if (!Number.isNaN(num)) addIf(key, num);
         } else if (['activationAfter', 'activationBefore', 'expiresAfter', 'expiresBefore'].includes(key)) {
-          const ts = Date.parse(value);
+          const ts = dateFilterMillis(value, { boundary: /(?:endDate|toDate|Before)$/.test(key) ? 'end' : 'start' });
           if (!Number.isNaN(ts)) addIf(key, ts);
         } else {
           addIf(key, value);
@@ -847,19 +850,19 @@ export default function PaymentRequestsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="f-activationAfter">Activation after</label>
-            <input id="f-activationAfter" type="datetime-local" value={filters.activationAfter} onChange={(e) => setFilters((p) => ({ ...p, activationAfter: e.target.value }))} />
+            <DateTimeFilter boundary="start" id="f-activationAfter" value={filters.activationAfter} onChange={(e) => setFilters((p) => ({ ...p, activationAfter: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="f-activationBefore">Activation before</label>
-            <input id="f-activationBefore" type="datetime-local" value={filters.activationBefore} onChange={(e) => setFilters((p) => ({ ...p, activationBefore: e.target.value }))} />
+            <DateTimeFilter boundary="end" id="f-activationBefore" value={filters.activationBefore} onChange={(e) => setFilters((p) => ({ ...p, activationBefore: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="f-expiresAfter">Expires after</label>
-            <input id="f-expiresAfter" type="datetime-local" value={filters.expiresAfter} onChange={(e) => setFilters((p) => ({ ...p, expiresAfter: e.target.value }))} />
+            <DateTimeFilter boundary="start" id="f-expiresAfter" value={filters.expiresAfter} onChange={(e) => setFilters((p) => ({ ...p, expiresAfter: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="f-expiresBefore">Expires before</label>
-            <input id="f-expiresBefore" type="datetime-local" value={filters.expiresBefore} onChange={(e) => setFilters((p) => ({ ...p, expiresBefore: e.target.value }))} />
+            <DateTimeFilter boundary="end" id="f-expiresBefore" value={filters.expiresBefore} onChange={(e) => setFilters((p) => ({ ...p, expiresBefore: e.target.value }))} />
           </div>
         </div>
 

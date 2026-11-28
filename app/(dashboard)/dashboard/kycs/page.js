@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import { CountrySelect } from '@/components/CountrySelect';
 
 import { regulatorVisibleFields } from '@/lib/regulator-presentation';
@@ -246,6 +249,7 @@ export default function KycsPage() {
     setLoading(true);
     setError(null);
     try {
+      assertDateFilterRange(appliedFilters.startDate, appliedFilters.endDate);
       const params = new URLSearchParams({ page: String(page), size: String(size) });
       Object.entries(appliedFilters).forEach(([key, value]) => {
         if (value === '' || value === null || value === undefined) return;
@@ -253,7 +257,7 @@ export default function KycsPage() {
           const num = Number(value);
           if (!Number.isNaN(num)) params.set(key, String(num));
         } else if (['startDate', 'endDate'].includes(key)) {
-          const ts = Date.parse(value);
+          const ts = dateFilterMillis(value, { boundary: /(?:endDate|toDate|Before)$/.test(key) ? 'end' : 'start' });
           if (!Number.isNaN(ts)) params.set(key, String(ts));
         } else {
           params.set(key, String(value));
@@ -971,11 +975,11 @@ export default function KycsPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="startDate">Updated from</label>
-            <input id="startDate" type="datetime-local" value={filters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
+            <DateTimeFilter max={filters.endDate || undefined} boundary="start" id="startDate" value={filters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="endDate">Updated to</label>
-            <input id="endDate" type="datetime-local" value={filters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
+            <DateTimeFilter min={filters.startDate || undefined} boundary="end" id="endDate" value={filters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '0.5rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>

@@ -5,8 +5,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import HelpTip from '@/components/failover/HelpTip';
 
 export const formatInstant = (value) => !value ? '—' : Number.isNaN(new Date(value).getTime()) ? String(value) : `${new Date(value).toISOString().replace('T', ' ').replace('Z', '')} UTC`;
-export function Field({ label, children, help, tip }) {
-  return <div className={`failover-field${tip ? ' failover-field--help' : ''}`}><label className="failover-field"><span>{label}</span>{cloneElement(children, { 'aria-label': label })}{help ? <small>{help}</small> : null}</label>{tip ? <HelpTip label={label}>{tip}</HelpTip> : null}</div>;
+export function Field({ label, children, help, tip, group = false }) {
+  const Root = group ? 'div' : 'label';
+  return <div className={`failover-field${tip ? ' failover-field--help' : ''}`}><Root className="failover-field"><span>{label}</span>{cloneElement(children, { 'aria-label': label })}{help ? <small>{help}</small> : null}</Root>{tip ? <HelpTip label={label}>{tip}</HelpTip> : null}</div>;
 }
 export function Card({ title, children, ...props }) {
   return <section className="card failover-card" {...props}>{title ? <h2>{title}</h2> : null}{children}</section>;

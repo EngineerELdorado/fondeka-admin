@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import { regulatorVisibleFields } from '@/lib/regulator-presentation';
 
 import { useAuth } from '@/contexts/AuthContext';
@@ -75,13 +78,6 @@ const formatDateTime = (value) => {
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 };
 
-const toEpochMillis = (value) => {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return date.getTime();
-};
-
 const statusTone = (value) => {
   const status = String(value || '').toUpperCase();
   if (status === 'READ' || status === 'DELIVERED') return { bg: '#ecfdf3', fg: '#15803d' };
@@ -115,6 +111,8 @@ export default function WhatsappMessageDeliveriesPage() {
   const [showDetail, setShowDetail] = useState(false);
 
   const buildQuery = useCallback(() => {
+    assertDateFilterRange(appliedFilters.createdAfter, appliedFilters.createdBefore);
+    assertDateFilterRange(appliedFilters.providerTimestampAfter, appliedFilters.providerTimestampBefore);
     const params = new URLSearchParams();
     params.set('page', String(Math.max(0, Number(page) || 0)));
     params.set('size', String(Math.min(MAX_PAGE_SIZE, Math.max(1, Number(size) || DEFAULT_PAGE_SIZE))));
@@ -122,7 +120,7 @@ export default function WhatsappMessageDeliveriesPage() {
       const trimmed = String(value ?? '').trim();
       if (!trimmed) return;
       if (['providerTimestampAfter', 'providerTimestampBefore', 'createdAfter', 'createdBefore'].includes(key)) {
-        const millis = toEpochMillis(trimmed);
+        const millis = dateFilterMillis(trimmed, { boundary: key.endsWith('Before') ? 'end' : 'start' });
         if (millis !== null) params.set(key, String(millis));
         return;
       }
@@ -230,7 +228,7 @@ export default function WhatsappMessageDeliveriesPage() {
   const renderDateFilter = (id, label) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="datetime-local" value={filters[id]} onChange={(e) => setFilters((prev) => ({ ...prev, [id]: e.target.value }))} />
+      <DateTimeFilter aria-label={label} boundary={/(?:To|Before)$/.test(id) ? 'end' : 'start'} id={id} value={filters[id]} onChange={(e) => setFilters((prev) => ({ ...prev, [id]: e.target.value }))} />
     </div>
   );
 

@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterIso, assertDateFilterRange } from '@/lib/date-filters';
+
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
@@ -20,12 +23,14 @@ export default function CryptoPriceHistoryPage() {
     setLoading(true);
     setError(null);
     try {
+      assertDateFilterRange(appliedFilters.from, appliedFilters.to, { timeZone: 'UTC' });
+      if (Boolean(appliedFilters.from) !== Boolean(appliedFilters.to)) throw new Error('Choose both the start and end date and time for a price-history range.');
       const params = new URLSearchParams();
       params.set('page', String(appliedFilters.page));
       params.set('size', String(appliedFilters.size));
       if (appliedFilters.currency) params.set('currency', appliedFilters.currency);
-      if (appliedFilters.from) params.set('from', appliedFilters.from);
-      if (appliedFilters.to) params.set('to', appliedFilters.to);
+      if (appliedFilters.from) params.set('from', dateFilterIso(appliedFilters.from, { timeZone: 'UTC' }));
+      if (appliedFilters.to) params.set('to', dateFilterIso(appliedFilters.to, { boundary: 'end', timeZone: 'UTC' }));
       const res = await api.cryptoPriceHistory.list(params);
       const list = Array.isArray(res) ? res : res?.content || [];
       const sorted = [...(list || [])].sort((a, b) => {
@@ -112,19 +117,19 @@ export default function CryptoPriceHistoryPage() {
                 </select>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label htmlFor="from">From (ISO)</label>
-                <input
+                <label htmlFor="from">From (UTC)</label>
+                <DateTimeFilter max={filters.to || undefined} timeZone="UTC" boundary="start"
                   id="from"
-                  type="datetime-local"
+
                   value={filters.from}
                   onChange={(e) => setFilters((p) => ({ ...p, from: e.target.value }))}
                 />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                <label htmlFor="to">To (ISO)</label>
-                <input
+                <label htmlFor="to">Through (UTC)</label>
+                <DateTimeFilter min={filters.from || undefined} timeZone="UTC" boundary="end"
                   id="to"
-                  type="datetime-local"
+
                   value={filters.to}
                   onChange={(e) => setFilters((p) => ({ ...p, to: e.target.value }))}
                 />

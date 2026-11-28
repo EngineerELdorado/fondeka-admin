@@ -1,5 +1,7 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+
 import Link from 'next/link';
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -263,7 +265,7 @@ function Workspace() {
     {newAudit && <Dialog title="Run a refund audit" onClose={() => { if (!starting) setNewAudit(false); }}><form className={styles.newAuditForm} onSubmit={start}>
       <p>Read ArakaPay payout reporting and compare it with wallet refund credits. Large audits may take several minutes.</p>
       <label><span>Report label <small>Optional</small></span><input value={scope.label} maxLength={120} placeholder="e.g. November payout review" onChange={(e) => setScope({ ...scope, label: e.target.value })} /></label>
-      <div className={styles.formDates}><label><span>From <small>UTC · optional</small></span><input type="date" value={scope.from} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setScope({ ...scope, from: e.target.value })} /></label><label><span>Through <small>UTC · optional</small></span><input type="date" value={scope.to} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setScope({ ...scope, to: e.target.value })} /></label></div>
+      <div className={styles.formDates}><div><span>From <small>UTC · optional</small></span><DateTimeFilter timeZone="UTC" boundary="start" value={scope.from} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setScope({ ...scope, from: e.target.value })} /></div><div><span>Through <small>UTC · optional</small></span><DateTimeFilter timeZone="UTC" boundary="end" value={scope.to} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setScope({ ...scope, to: e.target.value })} /></div></div>
       <label><span>Account ID <small>Optional</small></span><input inputMode="numeric" placeholder="All accounts" value={scope.accountId} onChange={(e) => setScope({ ...scope, accountId: e.target.value })} /></label>
       <div className={styles.notice}>Blank dates cover all stored history. Each audit supports up to 5,000 refund candidates. Provider lookups save observations without changing payout statuses or wallet balances.</div>
       {startError && <div className={styles.error} role="alert">{startError}</div>}

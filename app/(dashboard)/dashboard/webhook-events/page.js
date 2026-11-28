@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import { NonRegulatorContent, PresentationLink as Link } from '@/components/RegulatorPresentation';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -106,11 +109,12 @@ export default function WebhookEventsPage() {
     setLoading(true);
     setError(null);
     try {
+      assertDateFilterRange(debouncedFilters.createdAfter, debouncedFilters.createdBefore);
       const params = new URLSearchParams({ page: String(page), size: String(size) });
       Object.entries(debouncedFilters).forEach(([key, value]) => {
         if (value === '' || value === null || value === undefined) return;
         if (key === 'createdAfter' || key === 'createdBefore') {
-          const ts = Date.parse(String(value));
+          const ts = dateFilterMillis(value, { boundary: key === 'createdBefore' ? 'end' : 'start' });
           if (!Number.isNaN(ts)) {
             params.set(key, String(ts));
           }
@@ -363,18 +367,18 @@ export default function WebhookEventsPage() {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               <label htmlFor="createdAfter">Created after</label>
-              <input
+              <DateTimeFilter boundary="start"
                 id="createdAfter"
-                type="datetime-local"
+
                 value={filters.createdAfter}
                 onChange={(e) => setFilters((p) => ({ ...p, createdAfter: e.target.value }))}
               />
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
               <label htmlFor="createdBefore">Created before</label>
-              <input
+              <DateTimeFilter boundary="end"
                 id="createdBefore"
-                type="datetime-local"
+
                 value={filters.createdBefore}
                 onChange={(e) => setFilters((p) => ({ ...p, createdBefore: e.target.value }))}
               />

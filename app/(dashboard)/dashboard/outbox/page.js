@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import { NonRegulatorContent, PresentationLink as Link } from '@/components/RegulatorPresentation';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -128,12 +131,6 @@ const formatDateTime = (value) => {
   return date.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 };
 
-const toEpochMs = (value) => {
-  if (!value) return null;
-  const parsed = Date.parse(String(value));
-  return Number.isNaN(parsed) ? null : parsed;
-};
-
 const actionMeta = {
   retry: { label: 'Retry', buttonClass: 'btn-neutral', method: 'retry' },
   cancel: { label: 'Cancel', buttonClass: 'btn-danger', method: 'cancel' },
@@ -182,6 +179,7 @@ export default function OutboxPage() {
     setLoading(true);
     setError(null);
     try {
+      assertDateFilterRange(appliedFilters.createdAfter, appliedFilters.createdBefore);
       const params = new URLSearchParams({
         page: String(Math.max(0, Number(page) || 0)),
         size: String(Math.min(200, Math.max(1, Number(size) || 50)))
@@ -190,7 +188,7 @@ export default function OutboxPage() {
         const value = appliedFilters[key];
         if (value === '' || value === null || value === undefined) return;
         if (key === 'createdAfter' || key === 'createdBefore') {
-          const epochMs = toEpochMs(value);
+          const epochMs = dateFilterMillis(value, { boundary: key === 'createdBefore' ? 'end' : 'start' });
           if (epochMs !== null) params.set(key, String(epochMs));
           return;
         }
@@ -517,11 +515,11 @@ export default function OutboxPage() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="createdAfter">Created after</label>
-                <input id="createdAfter" type="datetime-local" value={filters.createdAfter} onChange={(e) => setFilters((p) => ({ ...p, createdAfter: e.target.value }))} />
+                <DateTimeFilter boundary="start" id="createdAfter" value={filters.createdAfter} onChange={(e) => setFilters((p) => ({ ...p, createdAfter: e.target.value }))} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="createdBefore">Created before</label>
-                <input id="createdBefore" type="datetime-local" value={filters.createdBefore} onChange={(e) => setFilters((p) => ({ ...p, createdBefore: e.target.value }))} />
+                <DateTimeFilter boundary="end" id="createdBefore" value={filters.createdBefore} onChange={(e) => setFilters((p) => ({ ...p, createdBefore: e.target.value }))} />
               </div>
             </div>
 

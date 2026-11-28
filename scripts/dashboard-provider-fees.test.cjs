@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
-const { mountComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent } = require('./helpers/date-filter-modules.cjs');
 const filename = path.join(__dirname, '../app/(dashboard)/dashboard/page.js');
 const walk = (node) => Array.isArray(node) ? node.flatMap(walk) : node?.props ? [node, ...walk(node.props.children)] : [];
 const text = (node) => Array.isArray(node) ? node.map(text).join('') : node?.props ? text(node.props.children) : node == null || typeof node === 'boolean' ? '' : String(node);

@@ -97,3 +97,7 @@
 @media (max-width: 700px) { .businessGrid, .inspector { grid-template-columns: minmax(0, 1fr); } .banner { height: 80px; } .brand { padding: 1rem; } .heroFooter { padding: .8rem 1rem; } .dialog { width: calc(100vw - 1rem); } }
 @media (max-width: 460px) { .grid { grid-template-columns: minmax(0, 1fr); } .stat { min-width: 45%; padding: .8rem; } .businessSteps { gap: .4rem; } .brand .logo { width: 56px; height: 56px; flex-basis: 56px; } }
 @media (prefers-reduced-motion: no-preference) { .productCard:focus-within { outline: 2px solid color-mix(in srgb, var(--accent) 35%, transparent); outline-offset: 2px; } }
+
+.storeDescription :global(.table-text) { display: grid; gap: .4rem; min-width: 0; }
+.storeDescription :global(.table-text__content) { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; }
+.storeDescription :global(.table-text__more) { justify-self: start; }

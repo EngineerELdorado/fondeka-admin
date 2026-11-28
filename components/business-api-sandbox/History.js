@@ -1,5 +1,8 @@
 'use client';
 
+import { dateFilterMillis } from '@/lib/date-filters';
+import DateTimeFilter from '@/components/DateTimeFilter';
+
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
@@ -54,7 +57,7 @@ export default function SandboxHistory({ initialSearch }) {
   }
   const change = (key, value) => setFilters((previous) => ({ ...previous, [key]: value }));
   function changeDate(key, value) {
-    try { change(key, sandboxDateValue(value)); setFilterError(''); }
+    try { change(key, value ? String(dateFilterMillis(value, { boundary: key === 'toDate' ? 'end' : 'start', timeZone: 'UTC' })) : ''); setFilterError(''); }
     catch (err) { setFilterError(err.message); }
   }
   const columns = [
@@ -81,7 +84,7 @@ export default function SandboxHistory({ initialSearch }) {
         <SandboxField label="Fiat currency"><input value={filters.currency} maxLength={3} placeholder="USD" onChange={(event) => change('currency', event.target.value)} /></SandboxField>
         <SandboxField label="Exact Fondeka reference"><input value={filters.reference} maxLength={128} onChange={(event) => change('reference', event.target.value)} /></SandboxField>
         <SandboxField label="Exact merchant order reference"><input value={filters.orderReference} maxLength={128} onChange={(event) => change('orderReference', event.target.value)} /></SandboxField>
-        {[['fromDate', 'Created from (UTC, inclusive)'], ['toDate', 'Created through (UTC, inclusive)']].map(([key, label]) => <SandboxField key={key} label={label}><input type="datetime-local" min="1970-01-01T00:00" max="9999-12-31T23:59:59.999" step="0.001" value={sandboxDateInput(filters[key])} onChange={(event) => changeDate(key, event.target.value)} /></SandboxField>)}
+        {[['fromDate', 'Created from (UTC, inclusive)'], ['toDate', 'Created through (UTC, inclusive)']].map(([key, label]) => <SandboxField group key={key} label={label}><DateTimeFilter timeZone="UTC" boundary={key === 'to' || /(?:toDate|endDate|To|Before)$/.test(key) ? 'end' : 'start'} min="1970-01-01T00:00" max="9999-12-31T23:59:59.999" step="0.001" value={sandboxDateInput(filters[key])} onChange={(event) => changeDate(key, event.target.value)} /></SandboxField>)}
         <SandboxField label="Payments per page"><select value={size} onChange={(event) => setSize(event.target.value)}>{[10, 20, 50, 100].map((value) => <option key={value}>{value}</option>)}</select></SandboxField>
       </div>
       <small>Filters combine with AND. References match exactly; % and _ are literal characters. Blank dates include all creation times.</small>

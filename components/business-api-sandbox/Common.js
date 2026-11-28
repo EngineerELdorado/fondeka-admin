@@ -21,8 +21,9 @@ export const formatSandboxTime = (value, { compact = false } = {}) => {
 };
 export const sandboxAmount = (value, currency) => value == null ? '—' : `${value} ${currency || ''}`.trim();
 
-export function SandboxField({ label, children }) {
-  return <label className="sandbox-field"><span>{label}</span>{cloneElement(children, { 'aria-label': label })}</label>;
+export function SandboxField({ label, children, group = false }) {
+  const Root = group ? 'div' : 'label';
+  return <Root className="sandbox-field"><span>{label}</span>{cloneElement(children, { 'aria-label': label })}</Root>;
 }
 export function SandboxAlert({ children }) {
   return children ? <div className="alert alert-error" role="alert">{children}</div> : null;

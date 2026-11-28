@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import { CountrySelect } from '@/components/CountrySelect';
 
 import TableActions from '@/components/TableActions';
@@ -160,31 +163,7 @@ const formatInputDate = (date) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-const toMillis = (value, { endOfDay = false } = {}) => {
-  if (!value) return null;
-  const raw = String(value);
-  const hasTime = raw.includes('T');
-  let date;
-  if (hasTime) {
-    date = new Date(raw);
-  } else {
-    const [y, m, d] = raw.split('-').map((v) => Number(v));
-    if (!y || !m || !d) return null;
-    date = new Date(y, m - 1, d, endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
-  }
-  if (Number.isNaN(date.getTime())) return null;
-  if (hasTime && !endOfDay) return date.getTime();
-  if (hasTime && endOfDay) {
-    date.setHours(23, 59, 59, 999);
-  }
-  return date.getTime();
-};
-
-const formatInputDateTime = (date) => {
-  if (!date || Number.isNaN(date.getTime())) return '';
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
+const toMillis = (value, { endOfDay = false } = {}) => dateFilterMillis(value, { boundary: endOfDay ? 'end' : 'start' });
 
 const serviceOptions = ['WALLET', 'BILL_PAYMENTS', 'LENDING', 'CARD', 'CRYPTO', 'COMMERCE', 'PAYMENT_REQUEST', 'E_SIM', 'AIRTIME_AND_DATA', 'OTHER'];
 const actionOptions = [
@@ -480,6 +459,7 @@ export default function DashboardPage() {
       }
       setError(null);
       try {
+        assertDateFilterRange(appliedFilters.startDate, appliedFilters.endDate);
         const params = new URLSearchParams();
         Object.entries(appliedFilters).forEach(([key, value]) => {
           if (value === '' || value === null || value === undefined) return;
@@ -1061,9 +1041,9 @@ export default function DashboardPage() {
             <div className="dashboard-filters-grid" style={{ marginTop: '0.75rem' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: '0' }}>
                   <label htmlFor="startDate" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.start')}</label>
-                  <input
+                  <DateTimeFilter max={filters.endDate || undefined} boundary="start"
                     id="startDate"
-                    type="date"
+
                     value={filters.startDate}
                     onChange={(e) => {
                       setFilters((p) => ({ ...p, startDate: e.target.value }));
@@ -1073,9 +1053,9 @@ export default function DashboardPage() {
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: '0' }}>
                   <label htmlFor="endDate" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.end')}</label>
-                  <input
+                  <DateTimeFilter min={filters.startDate || undefined} boundary="end"
                     id="endDate"
-                    type="date"
+
                     value={filters.endDate}
                     onChange={(e) => {
                       setFilters((p) => ({ ...p, endDate: e.target.value }));

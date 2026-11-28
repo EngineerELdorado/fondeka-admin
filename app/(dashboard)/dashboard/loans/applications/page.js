@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import ResponsiveTable from '@/components/ResponsiveTable';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -268,6 +271,7 @@ export default function LoanApplicationsPage() {
     setLoading(true);
     setError(null);
     try {
+      assertDateFilterRange(appliedFilters.fromDate, appliedFilters.toDate);
       const params = new URLSearchParams({ page: String(page), size: String(size) });
       Object.entries(appliedFilters).forEach(([key, value]) => {
         if (value === '' || value === null || value === undefined) return;
@@ -275,7 +279,7 @@ export default function LoanApplicationsPage() {
           const num = Number(value);
           if (!Number.isNaN(num)) params.set(key, String(num));
         } else if (['fromDate', 'toDate'].includes(key)) {
-          const ts = Date.parse(value);
+          const ts = dateFilterMillis(value, { boundary: /(?:endDate|toDate|Before)$/.test(key) ? 'end' : 'start' });
           if (!Number.isNaN(ts)) params.set(key, String(ts));
         } else {
           params.set(key, String(value));
@@ -771,11 +775,11 @@ export default function LoanApplicationsPage() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="fromDate">Created from</label>
-                <input id="fromDate" type="datetime-local" value={filters.fromDate} onChange={(e) => setFilters((p) => ({ ...p, fromDate: e.target.value }))} />
+                <DateTimeFilter max={filters.toDate || undefined} boundary="start" id="fromDate" value={filters.fromDate} onChange={(e) => setFilters((p) => ({ ...p, fromDate: e.target.value }))} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="toDate">Created to</label>
-                <input id="toDate" type="datetime-local" value={filters.toDate} onChange={(e) => setFilters((p) => ({ ...p, toDate: e.target.value }))} />
+                <DateTimeFilter min={filters.fromDate || undefined} boundary="end" id="toDate" value={filters.toDate} onChange={(e) => setFilters((p) => ({ ...p, toDate: e.target.value }))} />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '0.5rem' }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>

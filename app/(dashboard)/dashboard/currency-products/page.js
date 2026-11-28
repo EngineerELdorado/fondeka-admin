@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterIso, assertDateFilterRange } from '@/lib/date-filters';
+
 import { CountrySelect } from '@/components/CountrySelect';
 
 import { useEffect, useMemo, useState } from 'react';
@@ -414,7 +417,8 @@ export default function CurrencyProductsPage() {
       const params = new URLSearchParams();
       params.set('page', String(page));
       params.set('size', String(size));
-      Object.entries(filters).forEach(([key, value]) => appendParam(params, key, value));
+      assertDateFilterRange(filters.rateFetchedFrom, filters.rateFetchedTo);
+      Object.entries(filters).forEach(([key, value]) => appendParam(params, key, ['rateFetchedFrom', 'rateFetchedTo'].includes(key) ? dateFilterIso(value, { boundary: key === 'rateFetchedTo' ? 'end' : 'start' }) : value));
       const res = await api.currencyProducts.list(params);
       const list = Array.isArray(res) ? res : res?.content || [];
       setRows(list || []);
@@ -1039,7 +1043,7 @@ export default function CurrencyProductsPage() {
   const renderFilterInput = (id, label, options = {}) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
       <label htmlFor={id}>{label}</label>
-      <input
+      {options.type === 'datetime-local' ? <DateTimeFilter id={id} aria-label={label} boundary={id.endsWith('To') ? 'end' : 'start'} value={filterDraft[id]} onChange={(event) => updateFilter(id, event.target.value)} /> : <input
         id={id}
         type={options.type || 'text'}
         min={options.min}
@@ -1048,7 +1052,7 @@ export default function CurrencyProductsPage() {
         value={filterDraft[id]}
         placeholder={options.placeholder}
         onChange={(e) => updateFilter(id, options.uppercase ? e.target.value.toUpperCase() : e.target.value)}
-      />
+      />}
     </div>
   );
 

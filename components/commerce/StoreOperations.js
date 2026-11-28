@@ -1,5 +1,7 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { assertDateFilterRange, dateFilterIso } from '@/lib/date-filters';
 import ResponsiveTable from '@/components/ResponsiveTable';
 
 import { RegulatorRecord, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
@@ -173,10 +175,13 @@ export default function StoreOperations({ storeId, section = 'report', onSection
     setOrdersLoading(true);
     setOrdersError(null);
     try {
+      assertDateFilterRange(appliedOrderFilters.from, appliedOrderFilters.to, { timeZone: 'UTC' });
       const response = await api.commerceStores.listPosOrders(storeId, queryFrom({
         page: orderPage,
         size: orderSize,
-        ...appliedOrderFilters
+        ...appliedOrderFilters,
+        from: dateFilterIso(appliedOrderFilters.from, { timeZone: 'UTC' }),
+        to: dateFilterIso(appliedOrderFilters.to, { boundary: 'end', timeZone: 'UTC', exclusive: true })
       }));
       const parsed = pageData(response);
       setOrders(parsed.rows);
@@ -294,10 +299,7 @@ export default function StoreOperations({ storeId, section = 'report', onSection
   ], [onSectionChange]);
 
   const applyOrderFilters = () => {
-    if (orderFilters.from && orderFilters.to && orderFilters.from > orderFilters.to) {
-      setOrdersError('Order start date must be on or before the end date.');
-      return;
-    }
+    try { assertDateFilterRange(orderFilters.from, orderFilters.to, { timeZone: 'UTC' }); } catch (err) { setOrdersError(err.message); return; }
     setOrderPage(0);
     setAppliedOrderFilters({ ...orderFilters });
   };
@@ -405,8 +407,8 @@ export default function StoreOperations({ storeId, section = 'report', onSection
           <label style={{ display: 'grid', gap: '0.25rem' }}><span>Payment status</span><select value={orderFilters.paymentStatus} onChange={(event) => setOrderFilters((current) => ({ ...current, paymentStatus: event.target.value }))}><option value="">All</option>{PAYMENT_STATUSES.map((value) => <option key={value} value={value}>{formatEnum(value)}</option>)}</select></label>
           <label style={{ display: 'grid', gap: '0.25rem' }}><span>Payment mode</span><select value={orderFilters.paymentMode} onChange={(event) => setOrderFilters((current) => ({ ...current, paymentMode: event.target.value }))}><option value="">All</option>{PAYMENT_MODES.map((value) => <option key={value} value={value}>{formatEnum(value)}</option>)}</select></label>
           <label style={{ display: 'grid', gap: '0.25rem' }}><span>Customer ID</span><input type="number" min="1" value={orderFilters.customerId} onChange={(event) => setOrderFilters((current) => ({ ...current, customerId: event.target.value }))} /></label>
-          <label style={{ display: 'grid', gap: '0.25rem' }}><span>From (UTC)</span><input type="date" value={orderFilters.from} onChange={(event) => setOrderFilters((current) => ({ ...current, from: event.target.value }))} /></label>
-          <label style={{ display: 'grid', gap: '0.25rem' }}><span>To (UTC)</span><input type="date" value={orderFilters.to} onChange={(event) => setOrderFilters((current) => ({ ...current, to: event.target.value }))} /></label>
+          <div style={{ display: 'grid', gap: '0.25rem' }}><span>From (UTC)</span><DateTimeFilter aria-label="Orders from" boundary="start" timeZone="UTC" max={orderFilters.to || undefined} value={orderFilters.from} onChange={(event) => setOrderFilters((current) => ({ ...current, from: event.target.value }))} /></div>
+          <div style={{ display: 'grid', gap: '0.25rem' }}><span>Through (UTC)</span><DateTimeFilter aria-label="Orders through" boundary="end" timeZone="UTC" min={orderFilters.from || undefined} value={orderFilters.to} onChange={(event) => setOrderFilters((current) => ({ ...current, to: event.target.value }))} /></div>
           <label style={{ display: 'grid', gap: '0.25rem' }}><span>Page size</span><input type="number" min="1" max="100" value={orderSize} onChange={(event) => { setOrderSize(Math.min(100, Math.max(1, Number(event.target.value) || 20))); setOrderPage(0); }} /></label>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>

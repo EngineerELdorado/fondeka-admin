@@ -4,7 +4,7 @@ const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const read = (file) => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const url = (value) => 'data:text/javascript;base64,' + Buffer.from(value).toString('base64');
-const helpers = import(url(read('lib/provider-investigations.js').replace("'./payout-refund-audit'", JSON.stringify(url(read('lib/payout-refund-audit.js'))))));
+const helpers = import(url(read('lib/provider-investigations.js').replace("'./payout-refund-audit'", JSON.stringify(url(read('lib/payout-refund-audit.js').replace("'./date-filters'", JSON.stringify(url(read('lib/date-filters.js')))))))));
 
 test('normal provider reports default to a UTC date scope and all issue observations', async () => {
   const h = await helpers, form = h.initialProviderFilters(new URLSearchParams(), new Date('2026-11-06T16:00:00Z'));

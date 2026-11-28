@@ -1,5 +1,7 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+
 import ResponsiveTable from '@/components/ResponsiveTable';
 import { TableCellLines } from '@/components/TableCell';
 
@@ -22,10 +24,10 @@ export default function OperationsPanel({ capabilities, onHistory, initialTransa
   const fail = useFailoverError(setError), metricFail = useFailoverError(setMetricsError);
   const request = useRef(0), metricsRequest = useRef(0);
   const query = useMemo(() => {
-    try { return failoverQuery(applied, { page, size }).toString(); } catch { return null; }
+    try { return failoverQuery(applied, { page, size, inclusiveEnd: true }).toString(); } catch { return null; }
   }, [applied, page, size]);
   const metricsQuery = useMemo(() => {
-    try { return failoverQuery(applied, { metrics: true }).toString(); } catch { return null; }
+    try { return failoverQuery(applied, { metrics: true, inclusiveEnd: true }).toString(); } catch { return null; }
   }, [applied]);
   useEffect(() => {
     if (query === null) { setLoading(false); setError('Invalid operation filters. Apply a valid query.'); return undefined; }
@@ -49,7 +51,7 @@ export default function OperationsPanel({ capabilities, onHistory, initialTransa
   }, [metricsQuery, reload, metricFail]);
   function apply(next = filters) {
     try {
-      failoverQuery(next, { size }); failoverQuery(next, { metrics: true });
+      failoverQuery(next, { size, inclusiveEnd: true }); failoverQuery(next, { metrics: true, inclusiveEnd: true });
       setApplied({ ...next }); setFilters({ ...next }); setPage(0); setFilterError(''); setReload((value) => value + 1);
     } catch (err) { setFilterError(err.message); }
   }
@@ -58,7 +60,7 @@ export default function OperationsPanel({ capabilities, onHistory, initialTransa
     <details className="card failover-technical" hidden={view !== 'operations'}><summary>Search and filter payout activity</summary>
       <form className="failover-card" style={{ marginTop: '.85rem' }} onSubmit={(event) => { event.preventDefault(); apply(); }}>
         <div className="failover-grid">
-          {['from', 'to'].map((key) => <Field key={key} label={key === 'from' ? 'From (UTC, inclusive)' : 'To (UTC, exclusive)'}><input type="datetime-local" step="1" value={failoverUtcInput(filters[key])} onChange={(event) => change(key, failoverUtcValue(event.target.value))} /></Field>)}
+          {['from', 'to'].map((key) => <Field group key={key} label={key === 'from' ? 'From (UTC, inclusive)' : 'Through (UTC, inclusive)'}><DateTimeFilter timeZone="UTC" boundary={key === 'to' || /(?:To|Before)$/.test(key) ? 'end' : 'start'} step="1" value={failoverUtcInput(filters[key])} onChange={(event) => change(key, failoverUtcValue(event.target.value))} /></Field>)}
           <Field label="Waiting-time threshold (minutes)" help="Used by the overview count of payments waiting longer than this threshold." tip="This is a monitoring threshold, not permission to retry a payment. A timeout or elapsed time never authorizes a backup."><input type="number" min="1" max="1440" value={filters.staleMinutes} onChange={(event) => change('staleMinutes', event.target.value)} /></Field>
           {['transactionId', 'reference', 'accountId', 'sourceRouteId', 'targetRouteId'].map((key) => <Field key={key} label={{ transactionId: 'Transaction ID', reference: 'Exact internal reference', accountId: 'Customer account ID', sourceRouteId: 'Primary route ID', targetRouteId: 'Backup route ID' }[key]}><input inputMode={key === 'reference' ? undefined : 'numeric'} value={filters[key]} onChange={(event) => change(key, event.target.value)} /></Field>)}
           <Field label="Current provider"><select value={filters.provider} onChange={(event) => change('provider', event.target.value)}><option value="">All providers</option>{capabilities.providers.map((provider) => <option key={provider.provider} value={provider.provider}>{provider.provider}</option>)}</select></Field>

@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterIso, assertDateFilterRange } from '@/lib/date-filters';
+
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
@@ -139,13 +142,14 @@ export default function FiatExchangeRatesPage() {
     setError(null);
     setWarning(null);
     try {
+      assertDateFilterRange(appliedFilters.fetchedFrom, appliedFilters.fetchedTo);
       const params = new URLSearchParams();
       params.set('page', String(page));
       params.set('size', String(size));
       Object.entries(appliedFilters).forEach(([key, value]) => {
         if (value === '' || value === null || value === undefined) return;
         if (key === 'fetchedFrom' || key === 'fetchedTo') {
-          const iso = toIsoOrNull(value);
+          const iso = dateFilterIso(value, { boundary: key === 'fetchedTo' ? 'end' : 'start' });
           if (iso) params.set(key, iso);
           return;
         }
@@ -486,11 +490,11 @@ export default function FiatExchangeRatesPage() {
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="filterFetchedFrom">Fetched from</label>
-                <input id="filterFetchedFrom" type="datetime-local" value={filters.fetchedFrom} onChange={(e) => setFilters((p) => ({ ...p, fetchedFrom: e.target.value }))} />
+                <DateTimeFilter boundary="start" id="filterFetchedFrom" value={filters.fetchedFrom} onChange={(e) => setFilters((p) => ({ ...p, fetchedFrom: e.target.value }))} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="filterFetchedTo">Fetched to</label>
-                <input id="filterFetchedTo" type="datetime-local" value={filters.fetchedTo} onChange={(e) => setFilters((p) => ({ ...p, fetchedTo: e.target.value }))} />
+                <DateTimeFilter boundary="end" id="filterFetchedTo" value={filters.fetchedTo} onChange={(e) => setFilters((p) => ({ ...p, fetchedTo: e.target.value }))} />
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                 <label htmlFor="filterQ">Search</label>

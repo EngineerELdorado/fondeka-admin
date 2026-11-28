@@ -1,5 +1,8 @@
 'use client';
 
+import DateTimeFilter from '@/components/DateTimeFilter';
+import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
+
 import { NonRegulatorContent } from '@/components/RegulatorPresentation';
 
 import { useEffect, useState } from 'react';
@@ -13,8 +16,13 @@ export default function ReportPage() {
   const [error, setError] = useState(null);
 
   const fetchReport = () => {
-    const start = startDate ? Number(new Date(startDate)) : undefined;
-    const end = endDate ? Number(new Date(endDate)) : undefined;
+    let start, end;
+    try {
+      assertDateFilterRange(startDate, endDate);
+      start = dateFilterMillis(startDate) ?? undefined;
+      end = dateFilterMillis(endDate, { boundary: 'end' }) ?? undefined;
+      setError(null);
+    } catch (err) { setError(err.message); return; }
     api.getReport(start, end)
       .then(setReport)
       .catch((err) => setError(err.message));
@@ -30,11 +38,11 @@ export default function ReportPage() {
       <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '1rem' }}>
         <div>
           <label htmlFor="start">Start date</label>
-          <input id="start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+          <DateTimeFilter boundary="start" id="start" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
         </div>
         <div>
           <label htmlFor="end">End date</label>
-          <input id="end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+          <DateTimeFilter boundary="end" id="end" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
         </div>
         <div style={{ alignSelf: 'end' }}>
           <button
