@@ -85,7 +85,9 @@ test('settings validate market, drafts and disjoint identifiers without borrowin
 
 test('JWT validation enforces raw format and lifetime without echoing secrets', async () => {
   const h = await helpers;
-  for (const value of ['Bearer ' + jwt(3600), jwt(30), jwt(90000), 'bad-token']) assert.throws(() => h.osmoseJwt(value));
+  const token = jwt(3600);
+  for (const value of ['Bearer ' + token, `  Bearer ${token}  `, token.replace('.', '. '), token.replace('.', '.\n'), jwt(30), jwt(90000), 'bad-token', ' \t\r\n ', null]) assert.throws(() => h.osmoseJwt(value));
+  for (const value of [` ${token} `, `\t\r\n${token}\r\n\t`, `\u00a0${token}\u00a0`]) assert.deepEqual(h.osmoseJwt(value), { jwt: token });
   assert.equal(h.osmoseJwt(jwt(3600)).jwt.split('.').length, 3);
   assert.equal(h.osmoseError(new Error('Failed e30.c2VjcmV0.signature')), 'Failed [redacted]');
 });
@@ -128,8 +130,10 @@ test('unknown save outcome and invalid success do not report success or allow bl
 
 test('JWT rotation is independent, clears input/check and updates shared version while keeping a settings draft', async t => {
   const f = await fixture(t); await f.view.click('Check provider access'); assert.match(f.view.text(), /Simulated access check/);
-  await f.change('Market default', 'true'); await f.change('Replacement JWT', jwt(3600)); await f.submit(0);
+  const token = jwt(3600);
+  await f.change('Market default', 'true'); await f.change('Replacement JWT', ` \t${token}\n `); await f.submit(0);
   assert.equal(f.state.rotations[0].market, 'RW'); assert.equal(f.state.writes.length, 0);
+  assert.deepEqual(f.state.rotations[0].body, { jwt: token });
   assert.equal(f.field('Replacement JWT'), undefined); assert.doesNotMatch(f.view.text(), /Simulated access check/);
   assert.equal(f.field('Market default').props.value, 'true'); assert.equal(f.view.button('Save market settings').disabled, true);
   assert.match(f.view.text(), /Review before saving/);
@@ -154,9 +158,9 @@ test('check throttling honors Retry-After; provider failure is not success and s
 test('market selector keeps two separate editors mounted and hides inactive market; unavailable API is explicit', async t => {
   const f = await fixture(t, 'settings');
   assert.deepEqual(f.state.reads, ['markets']); assert.equal(f.view.nodes().filter(node => node.props.initial?.market).length, 2);
-  await f.view.click('CDDR CongoCDF');
-  assert.equal(f.view.nodes().find(node => node.props.initial?.market === 'CD').props.active, true);
-  assert.equal(f.view.nodes().find(node => node.props.initial?.market === 'RW').props.active, false);
+  await f.view.click('RWRwandaRWF');
+  assert.equal(f.view.nodes().find(node => node.props.initial?.market === 'RW').props.active, true);
+  assert.equal(f.view.nodes().find(node => node.props.initial?.market === 'CD').props.active, false);
   const g = await fixture(t, 'settings', { state: { readError: failure(404) } }); assert.match(g.view.text(), /unavailable on this backend/); assert.doesNotMatch(g.view.text(), /Saved market/);
 });
 

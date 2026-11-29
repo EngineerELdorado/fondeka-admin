@@ -21,7 +21,7 @@ const labels = {
 
 export default function OsmoseSettings() {
   const { locale } = useLocale(), fr = String(locale).startsWith('fr'), t = (en, french) => fr ? french : en;
-  const [profiles, setProfiles] = useState(null), [market, setMarket] = useState('RW'), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const [profiles, setProfiles] = useState(null), [market, setMarket] = useState(OSMOSE_MARKETS[0]), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const mounted = useOsmoseMounted(), lock = useRef(false);
   const load = async () => {
     if (lock.current) return; lock.current = true; setBusy(true); setError('');

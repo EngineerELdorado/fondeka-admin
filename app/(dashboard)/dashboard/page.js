@@ -160,7 +160,7 @@ const formatDuration = (ms) => {
 const formatInputDate = (date) => {
   if (!date || Number.isNaN(date.getTime())) return '';
   const pad = (n) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 };
 
 const toMillis = (value, { endOfDay = false } = {}) => dateFilterMillis(value, { boundary: endOfDay ? 'end' : 'start' });
@@ -248,8 +248,8 @@ const isAvadaPayRow = (row) => {
   return provider.includes('AVADAPAY');
 };
 
-const initialFilters = (() => {
-  const now = new Date();
+const createInitialFilters = () => {
+  const now = new Date(Date.now());
   const start = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
   const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59, 999);
   return {
@@ -269,7 +269,7 @@ const initialFilters = (() => {
     startDate: formatInputDate(start),
     endDate: formatInputDate(end)
   };
-})();
+};
 
 const Pill = ({ children, tone = 'var(--accent)', soft }) => (
   <span
@@ -373,8 +373,8 @@ export default function DashboardPage() {
   const { enableRegulatorMode } = useAuth();
   const { t } = useLocale();
   const router = useRouter();
-  const [filters, setFilters] = useState(initialFilters);
-  const [appliedFilters, setAppliedFilters] = useState(initialFilters);
+  const [filters, setFilters] = useState(createInitialFilters);
+  const [appliedFilters, setAppliedFilters] = useState(() => filters);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -441,8 +441,9 @@ export default function DashboardPage() {
   };
 
   const resetFilters = () => {
-    setFilters(initialFilters);
-    setAppliedFilters(initialFilters);
+    const next = createInitialFilters();
+    setFilters(next);
+    setAppliedFilters(next);
     setDatePreset('month');
   };
 
@@ -637,71 +638,38 @@ export default function DashboardPage() {
     [timeseries]
   );
 
-  const dateLabel = useMemo(() => {
-    const start = appliedFilters.startDate ? new Date(appliedFilters.startDate) : null;
-    const end = appliedFilters.endDate ? new Date(appliedFilters.endDate) : null;
-    const today = new Date();
-    const sameDay = start && end && start.toDateString() === end.toDateString();
-    const isToday =
-      start &&
-      end &&
-      sameDay &&
-      start.getFullYear() === today.getFullYear() &&
-      start.getMonth() === today.getMonth() &&
-      start.getDate() === today.getDate();
-
-    const yesterday = new Date();
-    yesterday.setDate(today.getDate() - 1);
-    const isYesterday =
-      start &&
-      end &&
-      sameDay &&
-      start.getFullYear() === yesterday.getFullYear() &&
-      start.getMonth() === yesterday.getMonth() &&
-      start.getDate() === yesterday.getDate();
-
-    const startOfWeek = new Date(today);
-    const day = startOfWeek.getDay();
-    const diff = startOfWeek.getDate() - day + (day === 0 ? -6 : 1); // Monday as first
-    startOfWeek.setDate(diff);
-    startOfWeek.setHours(0, 0, 0, 0);
-    const isThisWeek =
-      start &&
-      end &&
-      start.getTime() === startOfWeek.getTime() &&
-      end.getFullYear() === today.getFullYear() &&
-      end.getMonth() === today.getMonth();
-
-    const startOfMonth = new Date(today.getFullYear(), today.getMonth(), 1);
-    const endOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999);
-    const isThisMonth =
-      start &&
-      end &&
-      start.getTime() === startOfMonth.getTime() &&
-      end.getFullYear() === endOfMonth.getFullYear() &&
-      end.getMonth() === endOfMonth.getMonth() &&
-      end.getDate() === endOfMonth.getDate();
-
-    const startOfYear = new Date(today.getFullYear(), 0, 1);
-    const endOfYear = new Date(today.getFullYear(), 11, 31, 23, 59, 59, 999);
-    const isThisYear =
-      start &&
-      end &&
-      start.getTime() === startOfYear.getTime() &&
-      end.getFullYear() === endOfYear.getFullYear() &&
-      end.getMonth() === endOfYear.getMonth() &&
-      end.getDate() === endOfYear.getDate();
-
-    if (isToday) return t('dashboard.viewingToday');
-    if (isYesterday) return t('dashboard.viewingYesterday');
-    if (isThisWeek) return t('dashboard.viewingThisWeek');
-    if (isThisMonth) return t('dashboard.viewingThisMonth');
-    if (isThisYear) return t('dashboard.viewingThisYear');
-    if (start && end) {
-      return `${formatDateTime(start)} → ${formatDateTime(end)}`;
+  const dateBounds = useMemo(() => {
+    try {
+      const start = appliedFilters.startDate ? new Date(toMillis(appliedFilters.startDate)) : null;
+      const end = appliedFilters.endDate ? new Date(toMillis(appliedFilters.endDate, { endOfDay: true })) : null;
+      const format = (date, input) => date.toLocaleString(DISPLAY_LOCALE, {
+        month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+        ...(String(input).includes('.') ? { fractionalSecondDigits: 3 } : {})
+      });
+      return { start, end, range: start && end ? `${format(start, appliedFilters.startDate)} → ${format(end, appliedFilters.endDate)}` : '' };
+    } catch {
+      // Request validation displays invalid filter errors without crashing the summary.
+      return { start: null, end: null, range: '' };
     }
-    return t('dashboard.dateRangeNotSet');
-  }, [appliedFilters.startDate, appliedFilters.endDate, t]);
+  }, [appliedFilters.startDate, appliedFilters.endDate]);
+
+  const dateLabel = useMemo(() => {
+    const { start, end, range } = dateBounds;
+    if (!start || !end) return t('dashboard.dateRangeNotSet');
+    const today = new Date(Date.now());
+    const startOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    const endOfDay = date => new Date(date.getFullYear(), date.getMonth(), date.getDate(), 23, 59, 59, 999);
+    const matches = (from, through) => start.getTime() === from.getTime() && end.getTime() === through.getTime();
+    if (matches(startOfDay(today), endOfDay(today))) return t('dashboard.viewingToday');
+    const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
+    if (matches(startOfDay(yesterday), endOfDay(yesterday))) return t('dashboard.viewingYesterday');
+    const monday = startOfDay(today); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7));
+    if (matches(monday, endOfDay(today))) return t('dashboard.viewingThisWeek');
+    if (matches(new Date(today.getFullYear(), today.getMonth(), 1), new Date(today.getFullYear(), today.getMonth() + 1, 0, 23, 59, 59, 999))) return t('dashboard.viewingThisMonth');
+    const yearStart = new Date(today.getFullYear(), 0, 1);
+    if (matches(yearStart, endOfDay(today)) || matches(yearStart, new Date(today.getFullYear(), 11, 31, 23, 59, 59, 999))) return t('dashboard.viewingThisYear');
+    return range;
+  }, [dateBounds, t]);
 
   const activeFilterCount = useMemo(
     () => Object.values(appliedFilters).filter((v) => v !== '' && v !== null && v !== undefined).length,
@@ -898,7 +866,7 @@ export default function DashboardPage() {
   ];
 
   const applyDatePreset = (preset) => {
-    const now = new Date();
+    const now = new Date(Date.now());
     const end = new Date(now);
     end.setHours(23, 59, 59, 999);
 
@@ -978,6 +946,9 @@ export default function DashboardPage() {
                 {dateLabel}
               </div>
             </div>
+            {dateBounds.range && <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
+              {dateLabel !== dateBounds.range ? `${dateBounds.range} · ` : ''}{t('dashboard.localTime')}
+            </div>}
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             {activeFilterCount > 0 && <Pill tone="#0ea5e9">{t('dashboard.applied', { count: activeFilterCount })}</Pill>}
