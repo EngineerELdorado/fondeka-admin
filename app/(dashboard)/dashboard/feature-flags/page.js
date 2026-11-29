@@ -12,6 +12,7 @@ import { api } from '@/lib/api';
 import BusinessApiLivePaymentsPanel from '@/components/BusinessApiLivePaymentsPanel';
 import BusinessApiMobileMoneyCountriesPanel from '@/components/BusinessApiMobileMoneyCountriesPanel';
 import CardVisibilityPanel from '@/components/resellers/CardVisibilityPanel';
+import BillReceiptDocumentsPanel, { BILL_RECEIPT_DOCUMENT_FLAG_KEY } from '@/components/BillReceiptDocumentsPanel';
 
 const LABELS = {
   trusted_device_enforcement: 'Enforce Trusted Device',
@@ -742,6 +743,7 @@ export default function FeatureFlagsPage() {
           String(flag.key) !== APP_OPEN_AUTH_ANDROID_KEY &&
           String(flag.key) !== APP_OPEN_AUTH_IOS_KEY &&
           String(flag.key) !== BUSINESS_API_LIVE_PAYMENTS_KEY &&
+          String(flag.key) !== BILL_RECEIPT_DOCUMENT_FLAG_KEY &&
           String(flag.key) !== 'business_tools.reseller.visible' &&
           !COMMERCE_SURFACE_KEYS.has(String(flag.key)) &&
           !MARKETPLACE_PRODUCT_TYPE_KEYS.has(String(flag.key)) &&
@@ -1738,6 +1740,8 @@ export default function FeatureFlagsPage() {
           ? renderFlag(regulatorModeFlag)
           : <div role="alert">Review mode settings are unavailable. Refresh the feature flags to retry.</div>}
       </CollapsibleSection>
+
+      <BillReceiptDocumentsPanel />
 
       <div id="business-api-settings"><CollapsibleSection title="API settings" subtitle="LIVE payment default and Mobile Money country availability">
         <BusinessApiLivePaymentsPanel />
