@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { osmoseAccess } from '@/lib/osmose';
 
 const sections = [
-  { href: '/dashboard/bills/osmose', title: 'OSMOSE · Canal+', blurb: 'Rwanda and DR Congo credentials, automation, account exceptions and catalogue translations.', superAdminOnly: true },
+  { href: '/dashboard/bills/osmose', title: 'OSMOSE · Canal+', blurb: 'Rwanda and DR Congo credentials, automation, account exceptions and catalogue translations.', osmoseOnly: true },
   { href: '/dashboard/bills/umeme-infrastructure', title: 'Umeme infrastructure', blurb: 'Gradual SOCODEE and VIRUNGA rollout, with product and account exceptions.' },
   { href: '/dashboard/bills/products', title: 'Bill Products', blurb: 'Catalog of billable products (code, name, rank, active).' },
   { href: '/dashboard/bills/manual-tv', title: 'Manual TV fulfillment', blurb: 'Review collected TV payments and record staff activation or reconciliation.' },
@@ -28,7 +28,7 @@ export default function BillsHubPage() {
         <div style={{ color: 'var(--muted)' }}>Friendly UIs for bill catalog and mappings.</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '1rem' }}>
-        {sections.filter(item => !item.superAdminOnly || osmoseAccess(session)).map((item) => (
+        {sections.filter(item => !item.osmoseOnly || osmoseAccess(session)).map((item) => (
           <Link
             key={item.href}
             href={item.href}

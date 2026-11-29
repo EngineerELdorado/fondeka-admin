@@ -32,7 +32,7 @@ async function fixture(t, kind = 'market', options = {}) {
   const filename = kind === 'market' || kind === 'settings' ? 'components/osmose/Settings.js' : kind === 'mappings' ? 'components/osmose/Mappings.js' : 'components/osmose/TransactionPanel.js';
   const view = await mountComponent(path.join(root, filename), { props, exportName: kind === 'market' ? 'MarketSettings' : kind === 'operation' ? 'TransactionOperation' : 'default', modules: hooks => ({
     '@/lib/api': { api }, '@/lib/osmose': h, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) }, '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { 'cognito:groups': [options.role || 'SUPER_ADMIN'], sub: 'admin-1' } } } } }) },
-    '@/components/RegulatorPresentation': { PresentationLink: 'a' }, './Common': common(hooks, { './Osmose.module.css': css }), './Mappings': { __esModule: true, default: 'mapping-editor' }, './Osmose.module.css': css
+    '@/components/RegulatorPresentation': { PresentationLink: 'a' }, './Common': common(hooks, { './Osmose.module.css': css }), './Mappings': { __esModule: true, default: 'mapping-editor' }, './CredentialReminders': { __esModule: true, default: 'credential-reminders' }, './Osmose.module.css': css
   }) });
   t.after(() => view.unmount()); await view.flush();
   const field = name => view.nodes().find(node => node.props['aria-label'] === name);
@@ -63,10 +63,11 @@ test('OSMOSE API uses scoped URLs, configured base, bearer/no-store, and preserv
   await assert.rejects(api.osmose.get('CD'), err => err.status === 401);
 });
 
-test('roles are super-admin only, including mixed token group formats', async () => {
+test('OSMOSE allows admin and super-admin groups but excludes assistants and customers', async () => {
   const h = await helpers;
-  for (const role of ['ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER']) assert.equal(h.osmoseAccess({ tokens: { accessToken: { payload: { groups: role } } } }), false);
+  for (const role of ['ASSISTANT', 'STAFF', 'CUSTOMER']) assert.equal(h.osmoseAccess({ tokens: { accessToken: { payload: { groups: role } } } }), false);
   assert.equal(h.osmoseAccess(null), false);
+  assert.equal(h.osmoseAccess({ tokens: { accessToken: { payload: { groups: 'ADMIN' } } } }), true);
   assert.equal(h.osmoseAccess({ tokens: { idToken: { payload: { groups: 'ADMIN, super_admin' } } } }), true);
 });
 
@@ -238,7 +239,7 @@ test('read errors and financial terminal status stop automatic checks without su
   g.state.readError = failure(502); await time.next(g.view); assert.equal(time.timers.size, 0); assert.match(g.view.text(), /Automatic checks paused/);
 });
 
-test('direct settings route prevents non-super-admin readers from mounting a configuration form', async t => {
+test('direct settings route admits admins and super admins and denies other roles', async t => {
   const h = await helpers;
   for (const role of ['ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER', 'SUPER_ADMIN']) {
     const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/bills/osmose/page.js'), { modules: {
@@ -246,7 +247,7 @@ test('direct settings route prevents non-super-admin readers from mounting a con
       '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { sub: 'admin-1', groups: role } } } } }) },
       '@/components/osmose/Settings': { __esModule: true, default: 'osmose-settings' }
     } });
-    t.after(() => view.unmount()); assert.equal(view.nodes().some(node => node.type === 'osmose-settings'), role === 'SUPER_ADMIN');
+    t.after(() => view.unmount()); assert.equal(view.nodes().some(node => node.type === 'osmose-settings'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
   }
 });
 

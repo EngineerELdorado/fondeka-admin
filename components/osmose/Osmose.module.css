@@ -94,6 +94,15 @@
 .draftBar { position: sticky; bottom: 1rem; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; padding: 1rem 1.2rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); }
 .draftBar[hidden] { display: none; }
 .settingsSubmit { display: contents; }
+.reminders { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: .85rem 1.25rem; min-width: 0; }
+.reminderSummary { cursor: pointer; font-size: var(--font-small); }
+.reminderSummary > strong { font-weight: 650; }
+.reminderSummary > span { float: right; color: var(--muted); font-size: .8rem; margin-left: 1rem; }
+.reminders[open] > summary { margin-bottom: 1rem; }
+.reminderControls { display: flex; gap: 1rem 2rem; align-items: center; flex-wrap: wrap; }
+.reminderControls > .field { width: min(100%, 220px); }
+.recipientRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end; }
+@media (max-width: 520px) { .reminders { padding: .85rem 1rem; } .reminderSummary > span { float: none; display: block; margin: .35rem 0 0; } .recipientRow { grid-template-columns: 1fr; } .recipientRow > button { justify-self: start; } }
 .draftBar small { display: block; margin-top: .35rem; color: var(--muted); max-width: 55ch; line-height: 1.4; }
 @media (max-width: 800px) { .columns { grid-template-columns: 1fr; } }
 @media (max-width: 800px) { .overviewGrid { grid-template-columns: 1fr; } }
