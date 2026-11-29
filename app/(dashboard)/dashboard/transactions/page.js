@@ -16,6 +16,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { DataTable } from '@/components/DataTable';
 import TableText, { TableCellLines } from '@/components/TableCell';
 import ResellerTransactionPanel from '@/components/resellers/TransactionInspector';
+import OsmoseTransactionPanel from '@/components/osmose/TransactionPanel';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
@@ -2726,6 +2727,7 @@ export default function TransactionsPage() {
               {manualRetrySupported ? <><span>Review this payout, then choose the original provider or an eligible alternate before approving one attempt.</span><div><Link className="btn-primary" href={manualRetryHref(selected)}>Retry payout</Link></div></> : <><span>Manual retry support has not been confirmed for this backend.</span><Link href="/dashboard/payout-failover?tab=operations">Check retry availability</Link></>}
             </div> : null}
             <ResellerTransactionPanel key={selected?.id} transaction={selected} />
+            <OsmoseTransactionPanel transaction={selected} onTransaction={resource => setSelected(previous => String(previous?.transactionId || previous?.id) === String(resource.transactionId || resource.id) ? { ...previous, ...resource } : previous)} />
             <DetailGrid
               rows={[
                 { label: 'Transaction ID', value: selected?.transactionId || selected?.id },

@@ -1,8 +1,11 @@
 'use client';
 
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
+import { useAuth } from '@/contexts/AuthContext';
+import { osmoseAccess } from '@/lib/osmose';
 
 const sections = [
+  { href: '/dashboard/bills/osmose', title: 'OSMOSE · Canal+', blurb: 'Rwanda and DR Congo credentials, automation, account exceptions and catalogue translations.', superAdminOnly: true },
   { href: '/dashboard/bills/umeme-infrastructure', title: 'Umeme infrastructure', blurb: 'Gradual SOCODEE and VIRUNGA rollout, with product and account exceptions.' },
   { href: '/dashboard/bills/products', title: 'Bill Products', blurb: 'Catalog of billable products (code, name, rank, active).' },
   { href: '/dashboard/bills/manual-tv', title: 'Manual TV fulfillment', blurb: 'Review collected TV payments and record staff activation or reconciliation.' },
@@ -17,6 +20,7 @@ const sections = [
 ];
 
 export default function BillsHubPage() {
+  const { session } = useAuth();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -24,7 +28,7 @@ export default function BillsHubPage() {
         <div style={{ color: 'var(--muted)' }}>Friendly UIs for bill catalog and mappings.</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '1rem' }}>
-        {sections.map((item) => (
+        {sections.filter(item => !item.superAdminOnly || osmoseAccess(session)).map((item) => (
           <Link
             key={item.href}
             href={item.href}
