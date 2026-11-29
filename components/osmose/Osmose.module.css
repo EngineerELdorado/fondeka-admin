@@ -47,12 +47,13 @@
 .section { scroll-margin-top: 2rem; }
 .back { color: var(--muted); font-size: var(--font-small); text-decoration: none; }
 .header a[class~="btn-neutral"] { text-decoration: none; }
-.marketPicker { display: flex; gap: .5rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
-.marketChoice { display: flex; align-items: center; gap: .65rem; min-height: 48px; padding: .55rem .9rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; }
+.marketPicker { display: flex; flex-wrap: wrap; gap: .5rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; }
+.marketChoice { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; min-height: 48px; padding: .55rem .9rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--muted); cursor: pointer; }
 .marketChoice[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
 .marketChoice strong { font-size: var(--font-small); font-weight: 650; }
 .marketChoice small { font-size: .75rem; color: var(--muted); }
 .marketCode { font-size: .75rem; font-weight: 750; color: var(--accent); }
+.marketFlag { display: block; flex: 0 0 auto; width: 32px; height: 24px; object-fit: contain; }
 .profileToolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem; }
 .profileMeta { color: var(--muted); font-size: var(--font-small); }
 .profileMeta > span { font-size: .75rem; }
@@ -88,6 +89,7 @@
 .help p { margin: .65rem 0 0; max-width: 80ch; }
 .help .facts { margin: .7rem 0; }
 .credentialEditor { border-top: 1px solid var(--border); padding-top: 1rem; }
+.credentialMarket { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; padding: .75rem; border: 1px solid var(--border); border-radius: 8px; background: var(--accent-soft); font-size: var(--font-small); }
 .inlineWarning { padding: .7rem 1rem; border-left: 3px solid var(--warning); border-radius: 6px; background: var(--surface); font-size: var(--font-small); }
 .inlineWarning summary { cursor: pointer; }
 .inlineWarning p { color: var(--muted); line-height: 1.6; margin: .7rem 0 0; }
