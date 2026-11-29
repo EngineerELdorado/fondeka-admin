@@ -346,3 +346,30 @@ test('French expiry signal handles missing dates without a misleading zero count
   assert.match(f.view.text(), /Expiration du JWT/); assert.match(f.view.text(), /Expiration inconnue/);
   assert.equal(f.view.nodes().some(node => node.props.role === 'timer'), false);
 });
+
+test('JWT expiry displays browser-local dates across offsets and daylight saving, preserving the original instant', async t => {
+  const previousZone = process.env.TZ;
+  t.after(() => { if (previousZone == null) delete process.env.TZ; else process.env.TZ = previousZone; });
+  const compile = await compileComponent(path.join(root, 'components/osmose/Common.js'));
+  const { osmoseDate } = compile(require('react'), { './Osmose.module.css': css });
+  const cases = [
+    ['Europe/Luxembourg', '2026-11-29T00:30:00Z', /01:30:00/, /29 nov/],
+    ['Europe/Luxembourg', '2026-07-01T00:30:00Z', /02:30:00/, /1 juil/],
+    ['America/New_York', '2026-11-29T00:30:00Z', /19:30:00/, /28 nov/],
+    ['Africa/Kigali', '2026-11-29T00:30:00Z', /02:30:00/, /29 nov/]
+  ];
+  for (const [zone, instant, time, date] of cases) {
+    process.env.TZ = zone;
+    const text = osmoseDate(instant, 'fr', 'local');
+    assert.match(text, time); assert.match(text, date); assert.ok(text.endsWith(` · ${zone}`));
+    assert.match(osmoseDate(instant, 'fr'), /00:30:00 UTC$/, 'Existing operational timestamps retain UTC.');
+  }
+  process.env.TZ = 'America/New_York';
+  const resource = { ...profile(), credentialsPresent: true, credentialValid: true, credentialExpiresAt: '2026-11-29T00:30:00Z' };
+  const f = await fixture(t, 'market', { locale: 'fr', state: { resource } });
+  const date = f.view.nodes().find(node => node.type === 'time');
+  assert.equal(date.props.dateTime, resource.credentialExpiresAt);
+  assert.match(date.props.children, /28 nov.*19:30:00.*America\/New_York/);
+  assert.match(f.view.text(), /Heure locale/);
+  assert.equal(osmoseDate(null, 'en', 'local'), '—');
+});

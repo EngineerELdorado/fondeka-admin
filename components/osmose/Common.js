@@ -24,7 +24,9 @@ export function useOsmoseClock(active = true) {
 export function OsmoseFacts({ rows }) {
   return <dl className={styles.facts}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value == null || value === '' ? '—' : value}</dd></div>)}</dl>;
 }
-export function osmoseDate(value, locale) {
+export function osmoseDate(value, locale, timeZone = 'UTC') {
   if (!value || !Number.isFinite(Date.parse(value))) return '—';
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)) + ' UTC';
+  const formatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'medium', ...(timeZone === 'local' ? {} : { timeZone }) });
+  const zone = timeZone === 'local' ? ` · ${formatter.resolvedOptions().timeZone}` : ` ${timeZone}`;
+  return formatter.format(new Date(value)) + zone;
 }
