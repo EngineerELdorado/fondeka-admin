@@ -25,10 +25,10 @@ test('Reports submenu is limited to report roles, expands on report routes, and 
     const links = () => view.nodes().filter(node => node.type === 'a' && node.props.href?.startsWith('/dashboard/reports/'));
     if (!allowed) { assert.equal(links().length, 0); continue; }
     assert.equal(toggle().props['aria-expanded'], true);
-    assert.deepEqual(links().map(node => node.props.href), ['/dashboard/reports/revenue', '/dashboard/reports/expenses', '/dashboard/reports/assets']);
-    assert.equal(links()[1].props['aria-current'], 'page');
+    assert.deepEqual(links().map(node => node.props.href), ['/dashboard/reports/profitability', '/dashboard/reports/revenue', '/dashboard/reports/expenses', '/dashboard/reports/assets']);
+    assert.equal(links().find(link => link.props.href === '/dashboard/reports/expenses').props['aria-current'], 'page');
     toggle().props.onClick(); await view.flush(); assert.equal(links().length, 0);
-    toggle().props.onClick(); await view.flush(); assert.equal(links().length, 3);
+    toggle().props.onClick(); await view.flush(); assert.equal(links().length, 4);
   }
 });
 

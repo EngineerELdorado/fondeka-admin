@@ -13,6 +13,7 @@ import navStyles from './navigation.module.css';
 const navItems = [
   { href: '/dashboard', labelKey: 'layout.nav.overview' },
   { href: '/dashboard/reports', labelKey: 'layout.nav.reports', label: 'Reports', adminOnly: true, children: [
+    { href: '/dashboard/reports/profitability', labelKey: 'layout.nav.companyHealthReports', label: 'Company health' },
     { href: '/dashboard/reports/revenue', labelKey: 'layout.nav.revenueReports', label: 'Revenue reports' },
     { href: '/dashboard/reports/expenses', labelKey: 'layout.nav.expenseReports', label: 'Expense reports' },
     { href: '/dashboard/reports/assets', labelKey: 'layout.nav.assetReports', label: 'Asset valuation reports' }

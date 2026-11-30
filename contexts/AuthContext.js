@@ -13,10 +13,11 @@ import { clearReportRecovery } from '@/lib/revenue-reports';
 import { clearReportRecovery as clearExpenseReportRecovery } from '@/lib/expense-reports';
 import { clearBudgetRecovery } from '@/lib/expense-budgets';
 import { clearReportRecovery as clearAssetReportRecovery } from '@/lib/asset-reports';
+import { clearReportRecovery as clearProfitabilityRecovery } from '@/lib/profitability-reports';
 import { clearAssetRecovery } from '@/lib/asset-register';
 
 const clearFinancialRecovery = () => {
-  for (const clear of [clearReportRecovery, clearExpenseReportRecovery, clearBudgetRecovery, clearAssetReportRecovery, clearAssetRecovery]) {
+  for (const clear of [clearProfitabilityRecovery, clearReportRecovery, clearExpenseReportRecovery, clearBudgetRecovery, clearAssetReportRecovery, clearAssetRecovery]) {
     try { clear(window.sessionStorage); } catch {}
   }
 };

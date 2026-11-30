@@ -28,6 +28,7 @@ export default function ReportsPage({ kind }) {
       <p style={{ margin: 0, color: 'var(--muted)', lineHeight: 1.6 }}>{text('Return here to recover an interrupted request or check an export that is still being prepared.', 'Revenez ici pour reprendre une demande interrompue ou vérifier un export en cours de préparation.')}</p>
       {assets ? <Link href="/dashboard/assets">{text('Manage the asset register →', 'Gérer le registre des actifs →')}</Link> : !revenue && <Link href="/dashboard/expenses">{text('Manage monthly budgets and expense categories →', 'Gérer les budgets mensuels et les catégories de dépenses →')}</Link>}
     </section> : <nav aria-label={title} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '1rem' }}>
+      <Link className="card" href="/dashboard/reports/profitability">{text('Company health: net revenue vs expenses →', 'Santé financière : revenus nets et dépenses →')}</Link>
       <Link className="card" href="/dashboard/reports/revenue">{text('Revenue reports →', 'Rapports de revenus →')}</Link>
       <Link className="card" href="/dashboard/reports/expenses">{text('Expense reports →', 'Rapports de dépenses →')}</Link>
       <Link className="card" href="/dashboard/reports/assets">{text('Asset valuation reports →', 'Rapports de valorisation des actifs →')}</Link>
