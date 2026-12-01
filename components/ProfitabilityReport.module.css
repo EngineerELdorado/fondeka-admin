@@ -15,21 +15,14 @@
 .formGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem; align-items:end; }
 .fullRow { grid-column:1 / -1; }
 .monthField { width:100%; min-width:0; }
+.monthField [role=group] > span { display:none; }
 .field { display:grid; gap:.5rem; min-width:0; margin:0; font-size:var(--font-small); font-weight:600; }
 .field > input,.field > select { width:100%; min-width:0; min-height:44px; border:1px solid var(--border); border-radius:8px; padding:.65rem .75rem; background:var(--surface); color:var(--text); font:inherit; font-weight:400; }
 .exportFields { border-top:1px solid var(--border); padding-top:1.25rem; }
-.check { display:flex; align-items:flex-start; gap:.7rem; margin:0; font-size:var(--font-small); font-weight:400; line-height:1.6; cursor:pointer; }
-.check input { flex:0 0 18px; width:18px; height:18px; margin:.2rem 0 0; accent-color:var(--accent); }
 .formFooter { display:flex; align-items:center; border-top:1px solid var(--border); padding-top:1.25rem; }
 .formFooter button { min-height:44px; white-space:normal; }
 .form :is(input,select,button):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .muted { color:var(--muted,#66776b); font-size:.85rem; line-height:1.65; margin:.1rem 0; }
-.fx { min-width:0; padding:1rem; background:var(--bg); border:1px solid var(--border); border-radius:9px; }
-.fx summary { cursor:pointer; font-size:var(--font-small); font-weight:650; line-height:1.6; }
-.fx p { font-size:.85rem; line-height:1.6; color:var(--muted); }
-.rateRow { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(5rem,.65fr) minmax(0,1fr) minmax(0,1.6fr) auto; gap:.75rem; min-width:0; margin:1rem 0; padding:1rem 0; border-top:1px solid var(--border); align-items:end; }
-.rateRow button { min-height:44px; }
-@container profitability-form (max-width:760px) { .rateRow { grid-template-columns:repeat(2,minmax(0,1fr)); } .rateSource { grid-column:1 / -1; } .rateRow button { justify-self:start; } }
 @container profitability-form (max-width:640px) { .periodGrid,.formGrid { grid-template-columns:minmax(0,1fr); } .formFooter button { width:100%; } }
 @container profitability-form (max-width:420px) {
   .monthField [role=group] > div { grid-template-columns:minmax(0,1.3fr) minmax(80px,1fr); }
@@ -41,7 +34,6 @@
   .monthField button:first-child { grid-column:1; }
   .monthField button:last-child { grid-column:2; }
 }
-@container profitability-form (max-width:380px) { .rateRow { grid-template-columns:minmax(0,1fr); } .rateSource { grid-column:auto; } }
 .progress { display:flex; flex-wrap:wrap; gap:.8rem 1.5rem; min-width:0; align-items:center; justify-content:space-between; }
 .progressHeading { min-width:0; }
 .progressHeading > strong { font-size:var(--font-heading); }

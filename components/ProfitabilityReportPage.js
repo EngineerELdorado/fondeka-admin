@@ -5,12 +5,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import MonthPicker from '@/components/MonthPicker';
-import { checkedReport, checkedAnalysis, clearReportRecovery, formatMoney, previousReportMonth, readReportIntent, reportDownload, reportPollDelay, reportRequest, reportStorageKey, terminalReport } from '@/lib/profitability-reports';
+import { checkedReport, checkedAnalysis, clearReportRecovery, formatMoney, reportToday, readReportIntent, reportDownload, reportPollDelay, reportRequest, reportStorageKey, terminalReport } from '@/lib/profitability-reports';
 import Link from 'next/link';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import styles from './ProfitabilityReport.module.css';
 
-const initialForm = (locale) => ({ mode: 'month', month: previousReportMonth(), date: '', year: String(new Date().getUTCFullYear() - 1), from: '', to: '', language: locale === 'fr' ? 'fr' : 'en', timeZone: 'UTC', format: 'PDF', comparisonMode: 'PREVIOUS_PERIOD', includeDetails: false, expenseFxRates: [] });
+const initialForm = (locale, timeZone = 'UTC') => ({ mode: 'month', month: reportToday(timeZone).slice(0, 7), monthIsDefault: true, date: '', year: String(new Date().getUTCFullYear() - 1), from: '', to: '', language: locale === 'fr' ? 'fr' : 'en', timeZone, format: 'PDF', comparisonMode: 'PREVIOUS_PERIOD' });
 
 export default function ProfitabilityReportPage() {
   const { adminProfile } = useAuth();
@@ -78,7 +78,13 @@ export default function ProfitabilityReportPage() {
     if (!clean) throw new Error('This report request could not be saved for recovery.');
     sessionStorage.setItem(reportStorageKey(owner), JSON.stringify(clean)); intentRef.current = clean; setIntent(clean);
   };
-  const applyForm = (field) => (e) => setForm((value) => ({ ...value, [field]: e.target.value }));
+  const applyForm = (field) => (e) => {
+    const nextValue = e.target.value;
+    setForm(value => {
+      const month = field === 'timeZone' && value.monthIsDefault ? reportToday(nextValue)?.slice(0, 7) : null;
+      return { ...value, [field]: nextValue, ...(month ? { month } : {}) };
+    });
+  };
   async function submit(event) {
     event?.preventDefault(); if (!actor || identity.current !== actor || controller.current || !storageReady) return;
     let next = intentRef.current;
@@ -129,16 +135,14 @@ export default function ProfitabilityReportPage() {
     // Dependencies cancel obsolete timers; the operation ref also prevents overlapping reads/submits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, visible, storageReady, actor, intent, job, busy, error, autoPaused, expired, reads, analysis]);
-  const reset = (reuse = false, fillRates = false) => {
-    const prior = intentRef.current?.request;
-    const gaps = [...(analysis?.current?.missingFxRates || []), ...(analysis?.previous?.missingFxRates || [])];
+  const reset = () => {
+    const timeZone = intentRef.current?.request.timeZone || 'UTC';
     if (controller.current) return;
     try { sessionStorage.removeItem(reportStorageKey(actor)); }
     catch { setError(text('The previous request could not be cleared. Try again before starting a new report.', 'Impossible d’effacer la demande précédente. Réessayez avant de créer un rapport.')); return; }
-    intentRef.current = null; readCount.current = 0; setIntent(null); setJob(null); setAnalysis(null); setError(''); setReads(0); setAutoPaused(false); setRejected(false); setForm(reuse && prior ? { ...initialForm(locale), ...prior, mode: prior.month ? 'month' : 'range', month: prior.month || '', from: prior.from || '', to: prior.to || '', expenseFxRates: [...prior.expenseFxRates, ...gaps.filter((g, index, list) => fillRates && !prior.expenseFxRates.some(r => r.month === g.month && r.currency === g.currency) && list.findIndex(x => x.month === g.month && x.currency === g.currency) === index).map(g => ({ month: g.month, currency: g.currency, usdPerUnit: '', source: '' }))] } : initialForm(locale));
+    intentRef.current = null; readCount.current = 0; setIntent(null); setJob(null); setAnalysis(null); setError(''); setReads(0); setAutoPaused(false); setRejected(false); setForm(initialForm(locale, timeZone));
   };
   const download = reportDownload(job, now);
-  const updateRate = (index, field, value) => setForm(f => ({ ...f, expenseFxRates: f.expenseFxRates.map((row, i) => i === index ? { ...row, [field]: value } : row) }));
   if (!canExport) return <p role="alert">{text('Admin access is required.', 'Un accès administrateur est nécessaire.')}</p>;
   return <main className={styles.page}>
     <header className={styles.heading}>
@@ -146,7 +150,7 @@ export default function ProfitabilityReportPage() {
       {intent && <div className={styles.actions} role="group" aria-label={text('Report actions', 'Actions du rapport')}>
         {download && <a className="btn-primary" href={download} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">{text('Download ', 'Télécharger ')}{job.format}</a>}
         {intent.jobId ? <button className="btn-neutral" disabled={busy} onClick={() => check(true)}>{job?.status === 'COMPLETED' ? text('Refresh download', 'Actualiser le lien') : text('Check progress', 'Vérifier l’avancement')}</button> : <button className="btn-neutral" disabled={busy} onClick={submit}>{text('Retry this submission', 'Réessayer cette demande')}</button>}
-        {(terminalReport(job) || expired || rejected) && <button className="btn-neutral" disabled={busy} onClick={() => reset(true)}>{text('New report', 'Nouveau rapport')}</button>}
+        {(terminalReport(job) || expired || rejected) && <button className="btn-neutral" disabled={busy} onClick={reset}>{text('New report', 'Nouveau rapport')}</button>}
       </div>}
     </header>
     {!intent && <form className={`card ${styles.form}`} onSubmit={submit}>
@@ -158,7 +162,7 @@ export default function ProfitabilityReportPage() {
           <option value="month">{text('Choose a month', 'Choisir un mois')}</option><option value="date">{text('Choose a date', 'Choisir une date')}</option><option value="year">{text('Choose a year', 'Choisir une année')}</option>
           <option value="thisMonth">{text('This month', 'Ce mois')}</option><option value="lastMonth">{text('Last month', 'Mois précédent')}</option><option value="thisYear">{text('This year to date', 'Cette année à ce jour')}</option><option value="lastYear">{text('Last year', 'Année précédente')}</option><option value="range">{text('Custom date range', 'Plage de dates personnalisée')}</option>
         </select></label>
-        {form.mode === 'month' && <div className={styles.monthField}><MonthPicker label={text('Reporting month', 'Mois du rapport')} locale={locale} value={form.month} onChange={month => setForm(v => ({ ...v, month }))} /></div>}
+        {form.mode === 'month' && <div className={styles.monthField}><MonthPicker label={text('Reporting month', 'Mois du rapport')} locale={locale} value={form.month} onChange={month => setForm(v => ({ ...v, month, monthIsDefault: false }))} /></div>}
         {form.mode === 'date' && <label className={styles.field}>{text('Date', 'Date')}<input type="date" min="2000-01-01" required value={form.date} onChange={applyForm('date')} /></label>}
         {form.mode === 'year' && <label className={styles.field}>{text('Year', 'Année')}<input type="number" min="2000" max="9999" required value={form.year} onChange={applyForm('year')} /></label>}
         {form.mode === 'range' && <><label className={styles.field}>{text('From (inclusive)', 'Du (inclus)')}<input type="date" min="2000-01-01" required value={form.from} onChange={applyForm('from')} /></label><label className={styles.field}>{text('To (inclusive)', 'Au (inclus)')}<input type="date" min="2000-01-01" required value={form.to} onChange={applyForm('to')} /></label></>}
@@ -174,19 +178,7 @@ export default function ProfitabilityReportPage() {
           <label className={styles.field}>{text('Report language', 'Langue du rapport')}<select value={form.language} onChange={applyForm('language')}><option value="en">English</option><option value="fr">Français</option></select></label>
           <label className={styles.field}>{text('Export format', 'Format d’export')}<select value={form.format} onChange={applyForm('format')}><option value="PDF">PDF</option><option value="CSV">CSV</option></select></label>
         </div>
-      <label className={styles.check}><input type="checkbox" checked={form.includeDetails} onChange={event => setForm(f => ({ ...f, includeDetails: event.target.checked }))} />{text('Include original expense amounts and conversion evidence', 'Inclure les montants d’origine et les justificatifs de conversion')}</label>
       </fieldset>
-      <details className={styles.fx}><summary>{text('Historical conversion rates for non-USD expenses', 'Taux historiques des dépenses non libellées en USD')}</summary>
-        <p>{text('Enter USD per one unit of the expense currency for each relevant month, including comparison months. No current market rate is substituted. Missing rates are disclosed in the report.', 'Indiquez les USD par unité de la devise pour chaque mois concerné, y compris les mois de comparaison. Aucun taux actuel n’est substitué. Les taux manquants sont signalés dans le rapport.')}</p>
-        {form.expenseFxRates.map((row, index) => <div key={index} className={styles.rateRow}>
-          <label className={styles.field}>{text('Month', 'Mois')}<input type="month" required value={row.month} onChange={e => updateRate(index, 'month', e.target.value)} /></label>
-          <label className={styles.field}>{text('Currency', 'Devise')}<input maxLength={3} required value={row.currency} onChange={e => updateRate(index, 'currency', e.target.value.toUpperCase())} /></label>
-          <label className={styles.field}>USD / {text('unit', 'unité')}<input inputMode="decimal" required value={row.usdPerUnit} placeholder="0.0004" onChange={e => updateRate(index, 'usdPerUnit', e.target.value)} /></label>
-          <label className={`${styles.field} ${styles.rateSource}`}>{text('Historical source / note', 'Source historique / note')}<input maxLength={160} value={row.source || ''} onChange={e => updateRate(index, 'source', e.target.value)} /></label>
-          <button type="button" className="btn-neutral btn-sm" onClick={() => setForm(f => ({ ...f, expenseFxRates: f.expenseFxRates.filter((_, i) => i !== index) }))}>{text('Remove', 'Retirer')}</button>
-        </div>)}
-        <button type="button" className="btn-neutral" onClick={() => setForm(f => ({ ...f, expenseFxRates: [...f.expenseFxRates, { month: f.month || previousReportMonth(), currency: '', usdPerUnit: '', source: '' }] }))}>{text('Add a historical rate', 'Ajouter un taux historique')}</button>
-      </details>
       <div className={styles.formFooter}><button className="btn-primary" disabled={busy || !storageReady}>{text('Generate company health report', 'Générer le rapport de santé financière')}</button></div>
     </form>}
     {intent && !reportReady && <section className={`card ${styles.progress}`} aria-live="polite">
@@ -204,10 +196,7 @@ export default function ProfitabilityReportPage() {
       {job?.errorMessage && <p role="alert">{job.errorMessage}</p>}
     </section>}
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    {analysis && !expired && <>
-      <ProfitabilityAnalysis analysis={analysis} locale={locale} />
-      {[...analysis.current.missingFxRates, ...analysis.previous.missingFxRates].length > 0 && <button className="btn-neutral" disabled={busy} onClick={() => reset(true, true)}>{text('Prepare a new report with the missing conversion rates', 'Préparer un nouveau rapport avec les taux manquants')}</button>}
-    </>}
+    {analysis && !expired && <ProfitabilityAnalysis analysis={analysis} locale={locale} />}
     <details className={styles.basis}><summary>{text('Calculation details', 'Détails du calcul')}</summary><p>{text('Net transaction revenue − recorded company actuals = operating result. Provider fees and referral/reseller rewards already reflected in net revenue are not deducted again.', 'Revenus nets des transactions − dépenses réalisées de l’entreprise = résultat d’exploitation. Les frais des prestataires et les récompenses déjà reflétés dans les revenus nets ne sont pas déduits à nouveau.')}</p></details>
   </main>;
 }
