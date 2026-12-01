@@ -37,6 +37,18 @@ The login screen implements the same passwordless email + code flow used in the 
 
 The `lib/api.js` helper maps to the Spring Boot admin endpoints that manage accounts, admins, KYC, loans, transactions, and aggregated reports. Set `NEXT_PUBLIC_ADMIN_API_BASE` to the base path of the admin API (e.g., `https://api.example.com/admin`).
 
+## OSMOSE browser token sync
+
+At `/dashboard/bills/osmose`, ADMIN and SUPER_ADMIN can manage browser token sync independently for Rwanda (`RW`) and DR Congo (`CD`) in each market’s Overview. Deploy the backend support and migration `20270160_osmose_browser_token_sync.sql` before exposing management controls. A missing endpoint leaves the panel unavailable without hiding the other settings. Sync keys, payment automation and JWT-expiry reminders have separate controls and versions.
+
+The extension’s API origin comes from the absolute `NEXT_PUBLIC_ADMIN_API_BASE`, with its path removed. If that base is relative or points at a dashboard proxy, set the frontend build variable `NEXT_PUBLIC_OSMOSE_API_ORIGIN` to the canonical backend origin, for example `https://api.example.fondeka.com`, with no path, query or fragment. This optional frontend setting does not add a backend environment requirement. With no verified origin, generation is disabled; the dashboard origin is never assumed to serve ingestion.
+
+Generation returns the complete one-time setup in a temporary dialog. Copy it into the matching extension profile; closing or leaving clears the dashboard copy. There is one active key per market, so replacing a setup immediately invalidates all older installations for that market. Status reads cannot recover its secret. After a lost issuance reply, review refreshed status and explicitly replace the setup if necessary. Neither issuance nor revocation changes automation, reminders, historical payments or the saved JWT.
+
+Use the [extension installation guide](https://github.com/EngineerELdorado/fondeka-backend/blob/main/tools/osmose-token-sync-extension/README.md). No backend extension-download endpoint or bundled ZIP is offered. Setup JSON is kept out of browser storage and logs, and the dialog carries replay capture exclusion markers. Any future request instrumentation must exclude issuance responses and preserve those exclusions.
+
+Run `node --test scripts/osmose-token-sync.test.cjs scripts/osmose.test.cjs scripts/osmose-reminders.test.cjs` for transport, concurrency, secret lifecycle, recovery, polling, localization and draft preservation checks. Before operational acceptance, verify **each market** against the deployed backend and its signed-in browser profile: generate/copy setup, perform a subscriber lookup, observe a new accepted synchronization, and later observe expiry advancing from a naturally renewed JWT. Revoke and verify uploads are blocked, then explicitly replace/configure the setup and verify synchronization returns. This live QA is separate from frontend tests and must not submit a renewal or payment.
+
 ## Contact exports
 
 Admin and Super Admin users can open **Accounts → Contact exports**, or **Export contacts** on the account directory, at `/dashboard/accounts/contact-exports`.

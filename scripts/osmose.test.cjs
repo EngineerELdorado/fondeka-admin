@@ -19,7 +19,7 @@ async function fixture(t, kind = 'market', options = {}) {
   const state = { resource: profile(options.market), writes: [], reads: [], checks: 0, rotations: [], mappings: [{ kind: 'OFFER', localCode: '83NW2EV|RWEVDD', providerProductIds: ['RWEVDD'], active: false }], mappingWrites: [], operation: { transaction_id: 5, market: 'RW', mode: 'OSMOSE', state: 'REVIEW', order_id: 'order-1', last_status: 'CREATED', next_attempt_at: null }, transactions: [], refetches: 0, ...options.state };
   const api = { osmose: {
     markets: async () => { state.reads.push('markets'); if (state.readError) throw state.readError; return clone([profile('RW'), profile('CD')]); },
-    get: async market => { state.reads.push(market); if (state.readError) throw state.readError; return clone(state.resource); },
+    get: async market => { state.reads.push(market); if (state.readError) throw state.readError; if (state.readProfile) return state.readProfile(market); return clone(state.resource); },
     update: async (market, body) => { state.writes.push({ market, body: clone(body) }); if (state.saveError) throw state.saveError; if (state.save) return state.save(market, body); state.resource = { ...state.resource, ...body, version: body.version + 1 }; return clone(state.resource); },
     credentials: async (market, body) => { state.rotations.push({ market, body }); if (state.credentialError) throw state.credentialError; state.resource = { ...state.resource, version: state.resource.version + 1, credentialsPresent: true, credentialValid: true, credentialExpiresAt: new Date(Date.now() + 3600000).toISOString() }; return clone(state.resource); },
     check: async market => { state.checks++; if (state.checkError) throw state.checkError; return { market, available: true, simulated: state.simulated ?? true, provider: { saleDeviceId: 'OSMOSE' } }; },
@@ -32,7 +32,7 @@ async function fixture(t, kind = 'market', options = {}) {
   const filename = kind === 'market' || kind === 'settings' ? 'components/osmose/Settings.js' : kind === 'mappings' ? 'components/osmose/Mappings.js' : 'components/osmose/TransactionPanel.js';
   const view = await mountComponent(path.join(root, filename), { props, exportName: kind === 'market' ? 'MarketSettings' : kind === 'operation' ? 'TransactionOperation' : 'default', modules: hooks => ({
     '@/lib/api': { api }, '@/lib/osmose': h, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) }, '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { 'cognito:groups': [options.role || 'SUPER_ADMIN'], sub: 'admin-1' } } } } }) },
-    '@/components/RegulatorPresentation': { PresentationLink: 'a' }, './Common': common(hooks, { './Osmose.module.css': css }), './Mappings': { __esModule: true, default: 'mapping-editor' }, './CredentialReminders': { __esModule: true, default: 'credential-reminders' }, './Osmose.module.css': css
+    '@/components/RegulatorPresentation': { PresentationLink: 'a' }, './Common': common(hooks, { './Osmose.module.css': css }), './Mappings': { __esModule: true, default: 'mapping-editor' }, './CredentialReminders': { __esModule: true, default: 'credential-reminders' }, './BrowserTokenSync': { __esModule: true, default: 'browser-token-sync' }, './Osmose.module.css': css
   }) });
   t.after(() => view.unmount()); await view.flush();
   const field = name => view.nodes().find(node => node.props['aria-label'] === name);
@@ -279,6 +279,42 @@ test('tabs retain settings and mapping drafts while leaving overview clears cred
   assert.equal(f.view.nodes().find(node => node.type === 'footer').props.hidden, false);
   await f.submit(1);
   assert.deepEqual(f.state.writes[0].body.settings.accountOverrides, {}); assert.equal(f.state.writes[0].body.settings.userId, 'REVIEWED_ID');
+});
+
+test('browser sync refreshes the saved credential summary and requires review without overwriting provider or automation drafts', async t => {
+  const f = await fixture(t); await f.change('Market default', 'true'); await f.change('userId', 'DRAFT_OPERATOR');
+  const panel = () => f.view.nodes().find(node => node.type === 'browser-token-sync');
+  f.state.resource = { ...f.state.resource, version: 12, credentialsPresent: true, credentialValid: true, credentialExpiresAt: new Date(Date.now() + 7200000).toISOString() };
+  panel().props.onCredentialSync(); await f.view.flush();
+  assert.deepEqual(f.state.reads, ['RW']); assert.equal(panel().props.profile.version, 12);
+  assert.equal(panel().props.profile.settings.userId, 'RW_OPERATOR');
+  assert.equal(f.field('userId').props.value, 'DRAFT_OPERATOR'); assert.equal(f.field('Market default').props.value, 'true');
+  assert.equal(f.view.button('Save market settings').disabled, true); assert.match(f.view.text(), /Review before saving again/);
+  await f.view.click('I reviewed the changes · keep my draft'); await f.submit(1);
+  assert.equal(f.state.writes[0].body.version, 12); assert.equal(f.state.writes[0].body.settings.userId, 'DRAFT_OPERATOR');
+});
+
+test('a settings draft started during the background credential read is preserved using its latest state', async t => {
+  let resolve;
+  const pending = new Promise(done => { resolve = done; });
+  const f = await fixture(t, 'market', { state: { readProfile: () => pending } });
+  f.view.nodes().find(node => node.type === 'browser-token-sync').props.onCredentialSync(); await f.view.flush();
+  await f.change('userId', 'EDITED_DURING_READ');
+  resolve({ ...f.state.resource, version: 22 }); await f.view.flush();
+  assert.equal(f.field('userId').props.value, 'EDITED_DURING_READ'); assert.equal(f.view.button('Save market settings').disabled, true);
+});
+
+test('the sync secret navigation guard protects market and section changes, including keyboard navigation', async t => {
+  const f = await fixture(t), sync = () => f.view.nodes().find(node => node.type === 'browser-token-sync');
+  sync().props.navigationGuard.current = () => false;
+  await f.view.click('Catalogue'); assert.equal(sync().props.active, true);
+  const selected = f.view.nodes().find(node => node.props.role === 'tab' && node.props['aria-selected']);
+  selected.props.onKeyDown({ key: 'End', preventDefault() {}, currentTarget: {} }); await f.view.flush(); assert.equal(sync().props.active, true);
+  sync().props.navigationGuard.current = () => true; await f.view.click('Catalogue'); assert.equal(sync().props.active, false);
+  const g = await fixture(t, 'settings');
+  const rw = () => g.view.nodes().find(node => node.props.initial?.market === 'RW');
+  rw().props.navigationGuards.current.CD = () => false; await g.view.click('RWRwandaRWF'); assert.equal(rw().props.active, false);
+  rw().props.navigationGuards.current.CD = () => true; await g.view.click('RWRwandaRWF'); assert.equal(rw().props.active, true);
 });
 
 test('section tabs support arrow, home and end keys with matching panel and focus', async t => {

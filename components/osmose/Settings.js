@@ -9,6 +9,7 @@ import { OSMOSE_MARKETS, osmoseProfile, osmoseClone, osmoseEqual, osmoseAccountI
 import { useOsmoseMounted, useOsmoseClock, OsmoseFacts, osmoseDate } from './Common';
 import Mappings from './Mappings';
 import CredentialReminders from './CredentialReminders';
+import BrowserTokenSync from './BrowserTokenSync';
 import styles from './Osmose.module.css';
 
 const listKeys = ['contextFilterIds', 'personIdLengths', 'equipmentIdLengths'];
@@ -23,7 +24,7 @@ const labels = {
 export default function OsmoseSettings() {
   const { locale } = useLocale(), fr = String(locale).startsWith('fr'), t = (en, french) => fr ? french : en;
   const [profiles, setProfiles] = useState(null), [market, setMarket] = useState(OSMOSE_MARKETS[0]), [error, setError] = useState(''), [busy, setBusy] = useState(false);
-  const mounted = useOsmoseMounted(), lock = useRef(false);
+  const mounted = useOsmoseMounted(), lock = useRef(false), navigationGuards = useRef({});
   const load = async () => {
     if (lock.current) return; lock.current = true; setBusy(true); setError('');
     try {
@@ -40,21 +41,29 @@ export default function OsmoseSettings() {
     {error && <div className={styles.error} role="alert">{error}</div>}
     {!profiles ? <section className={styles.panel}>{busy ? <p role="status">{t('Loading market profiles…', 'Chargement des profils…')}</p> : <button className="btn-neutral" onClick={load}>{t('Retry loading', 'Réessayer le chargement')}</button>}</section> : <>
       <div className={styles.marketPicker} aria-label={t('Canal+ market', 'Marché Canal+')}>
-        {OSMOSE_MARKETS.map(code => <button type="button" className={styles.marketChoice} key={code} aria-pressed={market === code} onClick={() => setMarket(code)}><Image className={styles.marketFlag} src={`/flags/${code.toLowerCase()}.svg`} alt="" width={32} height={24} unoptimized /><span className={styles.marketCode}>{code}</span><strong>{code === 'RW' ? 'Rwanda' : t('DR Congo', 'RD Congo')}</strong><small>{profiles[code].settings.providerCurrency}</small></button>)}
+        {OSMOSE_MARKETS.map(code => <button type="button" className={styles.marketChoice} key={code} aria-pressed={market === code} onClick={() => { if (code !== market && navigationGuards.current[market]?.() !== false) setMarket(code); }}><Image className={styles.marketFlag} src={`/flags/${code.toLowerCase()}.svg`} alt="" width={32} height={24} unoptimized /><span className={styles.marketCode}>{code}</span><strong>{code === 'RW' ? 'Rwanda' : t('DR Congo', 'RD Congo')}</strong><small>{profiles[code].settings.providerCurrency}</small></button>)}
       </div>
-      {OSMOSE_MARKETS.map(code => <div key={code} hidden={market !== code}><MarketSettings initial={profiles[code]} active={market === code} onSaved={next => setProfiles(previous => ({ ...previous, [code]: next }))} /></div>)}
+      {OSMOSE_MARKETS.map(code => <div key={code} hidden={market !== code}><MarketSettings initial={profiles[code]} active={market === code} navigationGuards={navigationGuards} onSaved={next => setProfiles(previous => ({ ...previous, [code]: next }))} /></div>)}
     </>}
   </main>;
 }
 
-export function MarketSettings({ initial, active, onSaved }) {
+export function MarketSettings({ initial, active, onSaved, navigationGuards }) {
   const { locale } = useLocale(), fr = String(locale).startsWith('fr'), t = (en, french) => fr ? french : en;
   const market = initial.market;
   const [profile, setProfile] = useState(initial), [draft, setDraft] = useState(() => osmoseClone(initial.settings)), [texts, setTexts] = useState(() => listText(initial.settings)), [version, setVersion] = useState(initial.version);
   const [busy, setBusy] = useState(''), [error, setError] = useState(''), [info, setInfo] = useState(''), [review, setReview] = useState(false), [reload, setReload] = useState(false), [denied, setDenied] = useState(false);
   const [account, setAccount] = useState(''), [decision, setDecision] = useState('false'), [jwt, setJwt] = useState(''), [check, setCheck] = useState(null), [checkError, setCheckError] = useState(''), [cooldown, setCooldown] = useState(0);
   const [section, setSection] = useState('overview'), [credentialEditor, setCredentialEditor] = useState(false);
-  const mounted = useOsmoseMounted(), lock = useRef(false), now = useOsmoseClock(active);
+  const mounted = useOsmoseMounted(), lock = useRef(false), now = useOsmoseClock(active), leaveGuard = useRef(null), draftState = useRef(null), pendingCredentialRefresh = useRef(false);
+  const [syncRevision, setSyncRevision] = useState(0);
+  const selectSection = next => { if (leaveGuard.current?.() === false) return false; setSection(next); return true; };
+  useEffect(() => {
+    if (!navigationGuards) return;
+    const guards = navigationGuards.current;
+    guards[market] = () => leaveGuard.current?.() !== false;
+    return () => { delete guards[market]; };
+  }, [market, navigationGuards]);
   const settingsForm = `${market}-settings-form`;
   const tabs = [['overview', 'Overview', 'Vue d’ensemble'], ['accounts', 'Accounts', 'Comptes'], ['catalogue', 'Catalogue', 'Catalogue'], ['provider', 'Provider settings', 'Réglages prestataire']];
   const tabKey = event => {
@@ -62,16 +71,17 @@ export function MarketSettings({ initial, active, onSaved }) {
     const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     const next = event.key === 'Home' ? keys[0] : event.key === 'End' ? keys.at(-1) : delta ? keys[(keys.indexOf(section) + delta + keys.length) % keys.length] : null;
     if (!next) return;
-    event.preventDefault(); setSection(next);
+    event.preventDefault(); if (!selectSection(next)) return;
     event.currentTarget.parentElement?.querySelector(`[id="${market}-tab-${next}"]`)?.focus();
   };
   const current = assembled(draft, texts), dirty = !osmoseEqual(current, profile.settings), trueOverrides = Object.values(current.accountOverrides).filter(Boolean).length;
+  draftState.current = { dirty, version };
   const frozen = Boolean(busy) || denied;
   useEffect(() => { if (!active || section !== 'overview') { setJwt(''); setCredentialEditor(false); } }, [active, section]);
   const reset = next => { setDraft(osmoseClone(next.settings)); setTexts(listText(next.settings)); setVersion(next.version); setReview(false); setReload(false); };
   const receive = (value, preserve = true) => {
     const next = osmoseProfile(value, market); setProfile(next); onSaved?.(next); setReload(false);
-    if (!preserve || !dirty) reset(next); else if (version !== next.version) setReview(true);
+    if (!preserve || !draftState.current.dirty) reset(next); else if (draftState.current.version !== next.version) setReview(true);
     return next;
   };
   const refresh = async () => {
@@ -80,6 +90,10 @@ export function MarketSettings({ initial, active, onSaved }) {
     catch (err) { if (mounted.current) { setReload(true); setError(osmoseError(err)); if (err.status === 403) setDenied(true); } }
     finally { lock.current = false; if (mounted.current) setBusy(''); }
   };
+  useEffect(() => {
+    if (!pendingCredentialRefresh.current || busy || lock.current || denied || !active) return;
+    pendingCredentialRefresh.current = false; void refresh();
+  }, [syncRevision, busy, denied, active]); // eslint-disable-line react-hooks/exhaustive-deps
   const edit = (key, value) => { setDraft(previous => ({ ...previous, [key]: value })); setInfo(''); };
   const override = (id, value) => {
     setDraft(previous => { const map = { ...previous.accountOverrides }; if (value === '') delete map[id]; else map[id] = value === 'true'; return { ...previous, accountOverrides: map }; }); setInfo('');
@@ -131,11 +145,11 @@ export function MarketSettings({ initial, active, onSaved }) {
     <div className={`${styles.expirySignal} ${styles[`expirySignal_${expiry.tone}`]}`} data-expiry-state={expiry.state}>
       <div className={styles.expiryDate}><span>{t('JWT expires at · Local time', 'Expiration du JWT · Heure locale')}</span>{expiry.seconds == null ? <strong>—</strong> : <time dateTime={profile.credentialExpiresAt}>{osmoseDate(profile.credentialExpiresAt, locale, 'local')}</time>}</div>
       <div className={styles.expiryTimer}><span className={styles.expirySignalLabel} role="status" aria-live="polite" aria-atomic="true">{expirySignal}</span>{expiry.clock && <strong role="timer" aria-live="off" aria-label={`${t('Time until JWT expiry', 'Temps avant expiration du JWT')} · ${expiry.clock}`} className={styles.countdown}>{expiry.clock}</strong>}</div>
-      <button className={expiry.tone === 'critical' ? 'btn-danger' : 'btn-neutral'} type="button" disabled={frozen} aria-expanded={credentialEditor} aria-controls={`${market}-credential-editor`} onClick={() => { setSection('overview'); setCredentialEditor(previous => section === 'overview' ? !previous : true); setJwt(''); }}>{credentialEditor ? t('Cancel replacement', 'Annuler le remplacement') : t('Replace credential', 'Remplacer l’identifiant')}</button>
+      <button className={expiry.tone === 'critical' ? 'btn-danger' : 'btn-neutral'} type="button" disabled={frozen} aria-expanded={credentialEditor} aria-controls={`${market}-credential-editor`} onClick={() => { if (!selectSection('overview')) return; setCredentialEditor(previous => section === 'overview' ? !previous : true); setJwt(''); }}>{credentialEditor ? t('Cancel replacement', 'Annuler le remplacement') : t('Replace credential', 'Remplacer l’identifiant')}</button>
     </div>
     <CredentialReminders key={market} market={market} active={active && !denied} />
     <div className={styles.sectionTabs} role="tablist" aria-label={t('Market settings sections', 'Sections du marché')}>
-      {tabs.map(([key, en, french]) => <button key={key} type="button" role="tab" id={`${market}-tab-${key}`} aria-controls={`${market}-panel-${key}`} aria-selected={section === key} tabIndex={section === key ? 0 : -1} onClick={() => setSection(key)} onKeyDown={tabKey}>{t(en, french)}{key === 'accounts' && <span className={styles.tabCount}>{Object.keys(draft.accountOverrides).length}</span>}</button>)}
+      {tabs.map(([key, en, french]) => <button key={key} type="button" role="tab" id={`${market}-tab-${key}`} aria-controls={`${market}-panel-${key}`} aria-selected={section === key} tabIndex={section === key ? 0 : -1} onClick={() => selectSection(key)} onKeyDown={tabKey}>{t(en, french)}{key === 'accounts' && <span className={styles.tabCount}>{Object.keys(draft.accountOverrides).length}</span>}</button>)}
     </div>
     {error && <div className={styles.error} role="alert">{error}</div>}{info && <div className={styles.success} role="status">{info}</div>}
     {denied && <div className={styles.error}>{t('Access denied. Refresh your admin session before continuing.', 'Accès refusé. Actualisez votre session administrateur.')}</div>}
@@ -143,11 +157,11 @@ export function MarketSettings({ initial, active, onSaved }) {
     {(review || reload) && <section className={`${styles.panel} ${styles.stack}`} aria-label={t('Review changed configuration', 'Vérifier la configuration modifiée')}><h2>{t('Review before saving again', 'Vérifiez avant de réenregistrer')}</h2><p className={styles.muted}>{t('Your draft is retained. Reload the saved profile, compare changes, then choose which settings to keep. No automatic retry is made.', 'Votre brouillon est conservé. Actualisez le profil enregistré, comparez les changements, puis choisissez les réglages à conserver. Aucune nouvelle tentative automatique.')}</p>
       {reload ? <button className="btn-neutral" type="button" disabled={frozen} onClick={refresh}>{t('Load latest settings for comparison', 'Charger les réglages récents pour comparaison')}</button> : <><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>{t('Field', 'Champ')}</th><th>{t('Latest saved', 'Dernière valeur enregistrée')}</th><th>{t('Your draft', 'Votre brouillon')}</th></tr></thead><tbody>{changed.map(key => <tr key={key}><td>{key}</td><td>{JSON.stringify(profile.settings[key])}</td><td>{JSON.stringify(current[key])}</td></tr>)}</tbody></table></div><div className={styles.actions}><button className="btn-neutral" disabled={frozen} onClick={() => reset(profile)}>{t('Use latest saved settings', 'Utiliser les réglages enregistrés')}</button><button className="btn-neutral" disabled={frozen} onClick={() => { setVersion(profile.version); setReview(false); }}>{t('I reviewed the changes · keep my draft', 'Changements vérifiés · conserver mon brouillon')}</button></div></>}
     </section>}
-    <div id={`${market}-panel-overview`} role="tabpanel" aria-labelledby={`${market}-tab-overview`} hidden={section !== 'overview'}>
+    <div id={`${market}-panel-overview`} className={styles.stack} role="tabpanel" aria-labelledby={`${market}-tab-overview`} hidden={section !== 'overview'}>
       <div className={styles.overviewGrid}>
         <section className={`${styles.panel} ${styles.overviewCard}`}><h2>{t('Automation', 'Automatisation')}</h2>
           <fieldset disabled={frozen}><label className={styles.field}>{t('Market default', 'Choix par défaut du marché')}<select form={settingsForm} aria-label="Market default" value={draft.enabled ? 'true' : 'false'} onChange={event => edit('enabled', event.target.value === 'true')}><option value="false">{t('Keep manual handling', 'Conserver le traitement manuel')}</option><option value="true">{t('Use OSMOSE', 'Utiliser OSMOSE')}</option></select></label></fieldset>
-          <button type="button" className={styles.summaryRow} onClick={() => setSection('accounts')}><span>{t('Account exceptions', 'Exceptions par compte')}</span><span>{Object.keys(draft.accountOverrides).length} →</span></button>
+          <button type="button" className={styles.summaryRow} onClick={() => selectSection('accounts')}><span>{t('Account exceptions', 'Exceptions par compte')}</span><span>{Object.keys(draft.accountOverrides).length} →</span></button>
           {!draft.enabled && trueOverrides > 0 && <p className={styles.notice}>{trueOverrides} {t('account exception(s) still enable OSMOSE while the market default is off.', 'exception(s) de compte activent encore OSMOSE malgré le choix manuel par défaut.')}</p>}
           <details className={styles.help}><summary>{t('How routing works', 'Fonctionnement du routage')}</summary><p>{t('Account exception → market default. The server master switch and fulfillment checks still apply.', 'Exception du compte → choix du marché. Le commutateur serveur et les contrôles de traitement s’appliquent toujours.')}</p><p>{t('Routing changes affect new work. They do not resubmit old manual payments, cancel orders or refund money.', 'Le routage concerne les nouveaux traitements. Il ne relance pas les paiements manuels, n’annule aucune commande et ne rembourse aucun montant.')}</p></details>
         </section>
@@ -162,6 +176,9 @@ export function MarketSettings({ initial, active, onSaved }) {
           <details className={styles.help}><summary>{t('Credential details & rules', 'Détails et règles de l’identifiant')}</summary><OsmoseFacts rows={[[t('Last access check', 'Dernier contrôle d’accès'), osmoseDate(profile.lastCheckedAt, locale)]]} /><p>{t('Credential presence and local expiry are not proof of provider access. This read-only check does not submit a renewal or verify every payment permission.', 'La présence du jeton et son expiration locale ne prouvent pas l’accès. Ce contrôle en lecture seule ne soumet aucun renouvellement et ne vérifie pas toutes les autorisations de paiement.')}</p></details>
         </section>
       </div>
+      <BrowserTokenSync market={market} active={active && !denied && section === 'overview'} profile={profile} navigationGuard={leaveGuard} blocked={frozen}
+        onCredentialSync={() => { pendingCredentialRefresh.current = true; setSyncRevision(previous => previous + 1); }}
+        onEditCredential={() => { if (selectSection('overview')) { setCredentialEditor(true); setJwt(''); } }} onEditProfile={() => selectSection('provider')} />
     </div>
     <div id={`${market}-panel-accounts`} role="tabpanel" aria-labelledby={`${market}-tab-accounts`} hidden={section !== 'accounts'}>
       <section className={`${styles.panel} ${styles.stack}`}><div className={styles.heading}><h2>{t('Account exceptions', 'Exceptions par compte')}</h2><span className={styles.profileMeta}>{t('Overrides the market default', 'Prioritaires sur le choix du marché')}</span></div>
