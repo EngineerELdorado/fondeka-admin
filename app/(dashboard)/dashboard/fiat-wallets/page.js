@@ -260,9 +260,14 @@ export default function FiatWalletsPage() {
       </div>
 
       <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'end', flexWrap: 'wrap' }}>
-        <div style={{ width: '90px' }}>
+        <div >
+          <details className="filter-section"><summary>Filters</summary>
+            <div className="filter-section__body" style={{ width: '90px' }}>
           <label htmlFor="page">Page</label>
           <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Number(e.target.value))} />
+
+            </div>
+          </details>
         </div>
         <div style={{ width: '90px' }}>
           <label htmlFor="size">Size</label>

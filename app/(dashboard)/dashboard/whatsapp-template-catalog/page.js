@@ -456,7 +456,9 @@ export default function WhatsappTemplateCatalogPage() {
       </div>
       ) : null}
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <label style={{ display: 'grid', gap: '0.35rem' }}>
             <span>Target type</span>
@@ -488,6 +490,9 @@ export default function WhatsappTemplateCatalogPage() {
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
           <button type="button" className="btn-neutral" onClick={loadCatalog} disabled={loading}>{loading ? 'Loading...' : 'Apply server filters'}</button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>

@@ -363,7 +363,6 @@ export default function LoanApplicationsPage() {
     if (!hasAny) return;
     setFilters((prev) => ({ ...prev, ...next }));
     setAppliedFilters((prev) => ({ ...prev, ...next }));
-    setShowFilters(true);
     setPage(0);
   }, [searchParams]);
 

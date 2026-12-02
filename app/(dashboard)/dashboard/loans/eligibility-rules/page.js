@@ -458,8 +458,10 @@ export default function LoanEligibilityRulesPage() {
       {error ? <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div> : null}
       {info ? <div className="card" style={{ color: '#15803d', fontWeight: 700 }}>{info}</div> : null}
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
-        <div style={{ fontWeight: 800 }}>Filters</div>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
+
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'grid', gap: '0.25rem' }}>
             <label htmlFor="filter-scope">Scope</label>
@@ -526,6 +528,9 @@ export default function LoanEligibilityRulesPage() {
             Reset
           </button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       <DataTable

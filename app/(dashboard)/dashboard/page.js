@@ -415,19 +415,6 @@ export default function DashboardPage() {
   const refreshTimerRef = useRef(null);
 
   useEffect(() => {
-    const stored = typeof window !== 'undefined' ? localStorage.getItem('fondeka-dashboard-filters-open') : null;
-    if (stored !== null) {
-      setShowFilters(stored === 'true');
-    }
-  }, []);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('fondeka-dashboard-filters-open', String(showFilters));
-    }
-  }, [showFilters]);
-
-  useEffect(() => {
     return () => {
       if (refreshTimerRef.current) {
         clearTimeout(refreshTimerRef.current);

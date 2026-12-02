@@ -186,7 +186,9 @@ export default function EsimCatalogSyncPage() {
         <SummaryCard label="Cron Enabled" value={summary.cronEnabled} tone="cron" />
       </div>
 
-      <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <label htmlFor="providerFilter">Provider</label>
           <select id="providerFilter" value={providerFilter} onChange={(e) => setProviderFilter(e.target.value)}>
@@ -221,6 +223,9 @@ export default function EsimCatalogSyncPage() {
             Clear filters
           </button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}

@@ -85,12 +85,12 @@ export function AccountWorkspace({ accountId, canWrite, onConfigure, onEnrollmen
         { key: 'lifetimeEarned', label: 'Gross earned', render: (row) => resellerNumber(row.lifetimeEarned) }, { key: 'redeemed', label: 'Redeemed', render: (row) => resellerNumber(row.redeemed) }, { key: 'reversed', label: 'Reversed', render: (row) => resellerNumber(row.reversed) }
       ]} rows={summary.pointsByCurrency} showIndex={false} showAccountQuickNav={false} emptyLabel="No reseller points recorded." /></Card> : null}
       <Card title="Effective product rates">
-        <ProductMarketPicker value={countryCode} onChange={(value) => { setCountryCode(value); setBehavior(null); }} />
+        <details className="filter-section"><summary>Filters</summary><div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}><ProductMarketPicker value={countryCode} onChange={(value) => { setCountryCode(value); setBehavior(null); }} />
         <div style={gridStyle}>
           <Field label="Find a product"><input type="search" placeholder="Product name, code or ID" value={productFilters.search} onChange={(event) => setProductFilters((previous) => ({ ...previous, search: event.target.value }))} /></Field>
           <Field label="Reward eligibility"><select value={productFilters.eligibility} onChange={(event) => setProductFilters((previous) => ({ ...previous, eligibility: event.target.value }))}><option value="">All products</option><option value="eligible">Eligible</option><option value="ineligible">Not eligible</option></select></Field>
           <Field label="Rate source"><select value={productFilters.source} onChange={(event) => setProductFilters((previous) => ({ ...previous, source: event.target.value }))}><option value="">All sources</option>{productFilters.source && !sources.includes(productFilters.source) ? <option value={productFilters.source}>{resellerLabel(productFilters.source)}</option> : null}{sources.map((source) => <option key={source} value={source}>{resellerLabel(source)}</option>)}</select></Field>
-        </div>
+        </div></div></details>
         <ResourceStatus resource={summaryResource} />
         <small>Global product rates are inherited automatically. Account overrides are optional exceptions; market filters do not change rates or product access.</small>
         {products ? <><div style={{ ...actionStyle, justifyContent: 'space-between' }}><small>{filteredProducts.length} of {products.length} products</small>{Object.values(productFilters).some(Boolean) ? <button type="button" className="btn-neutral btn-sm" onClick={() => setProductFilters({ search: '', eligibility: '', source: '' })}>Clear product filters</button> : null}</div><DataTable key={`${countryCode}:${JSON.stringify(productFilters)}`} columns={[

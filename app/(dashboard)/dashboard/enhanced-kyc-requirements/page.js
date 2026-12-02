@@ -386,8 +386,10 @@ export default function EnhancedKycRequirementsPage() {
         </div>
       )}
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
-        <div style={{ fontWeight: 800 }}>Filters</div>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
+
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '0.75rem', alignItems: 'end' }}>
           <label style={{ display: 'grid', gap: '0.25rem' }}>
             <span>Purpose</span>
@@ -424,6 +426,9 @@ export default function EnhancedKycRequirementsPage() {
             {loading ? 'Loading...' : 'Apply'}
           </button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       <DataTable

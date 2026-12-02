@@ -168,7 +168,6 @@ export default function OutboxPage() {
       setOutboxType('webhooks');
       setFilters(next);
       setAppliedFilters(next);
-      setShowFilters(true);
     }
     setLocationLoaded(true);
   }, []);

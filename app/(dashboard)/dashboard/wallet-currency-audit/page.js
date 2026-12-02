@@ -360,7 +360,9 @@ export default function WalletCurrencyAuditPage() {
         </button>
       </div>
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           {['OPEN', 'REVIEWED', 'IGNORED'].map((status) => (
             <button
@@ -441,6 +443,9 @@ export default function WalletCurrencyAuditPage() {
           <button type="button" className="btn-primary" onClick={applyFilters} disabled={loading}>Apply filters</button>
           <button type="button" className="btn-neutral" onClick={resetFilters} disabled={loading}>Clear</button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}

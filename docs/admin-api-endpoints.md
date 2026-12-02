@@ -116,6 +116,45 @@ Base URL: `${app.api.baseUrls.admin-api}` (default `/admin-api`). All endpoints 
   - `DELETE /feature-flags/{key}/overrides/{accountId}`
 - **QA rollout pattern**: keep feature globally disabled (`PUT /feature-flags/{key}` with `{ "enabled": false }`) and allow only QA account(s) with override `enabled=true`. Remove override after testing.
 
+### Cross-border transactions
+
+Open **Feature flags → Allow cross-border transactions** (`/dashboard/feature-flags#cross-border-transactions`). ADMIN and SUPER_ADMIN can save the global default, country overrides and account overrides by ID or email. Existing override lists include Edit and Restore inheritance actions. Other readers have view-only controls.
+
+The flag key is `transactions.cross_border.enabled`. **Allow** sends `{"enabled":true}`; **Domestic only** sends `{"enabled":false}`. **Inherit** deletes the selected override. Account overrides take precedence over the account's country override, then the global default (true if absent). A country override refers to the account's registered country. CD and CG remain distinct.
+
+| Scope | Read | Write / restore inheritance |
+| --- | --- | --- |
+| Global | `GET /feature-flags/transactions.cross_border.enabled` | `PUT` on the same path |
+| Country | `GET /feature-flags/transactions.cross_border.enabled/country-overrides` | `PUT` / `DELETE` on `…/country-overrides/{countryCode}` |
+| Account | `GET /feature-flags/transactions.cross_border.enabled/overrides` | `PUT` / `DELETE` on `…/overrides/{accountId}` |
+| Account email | Listed under the resolved account ID | `PUT` / `DELETE` on `…/overrides/by-email?email={encodedEmail}` |
+
+Domestic-only policy keeps same-country transfers and Mobile Money operations available. Both participants must permit a cross-border Fondeka transfer. Bank and crypto rails have separate controls. Other eligibility and Business API country restrictions still apply. The dedicated editor sends only the Boolean; generic queue behavior and client presentation do not apply. Failed reads do not fabricate an enabled default, and uncertain saves read back the current policy without resubmitting the write.
+
+Requires the backend cross-border support and migration `20270161_cross_border_transactions_flag.sql`. No deployment or policy change is performed by adding these dashboard controls.
+
+## Reseller analytics
+
+Open **Reseller program → Analytics** (`/dashboard/resellers`). This is the default reseller view for ADMIN and SUPER_ADMIN. Existing account links (`?accountId=…`) still open enrollment management. Management writes retain their existing SUPER_ADMIN authorization.
+
+The Analytics view includes a searchable directory, ranking presets, complete filtered summary cards, global activities and paginated breakdowns. **View reseller** opens activities, product/monthly breakdowns, invitees, current points/effective eligibility and account-specific rules/behavior. **Enrollment & account settings** returns to the existing management workspace.
+
+All analytics requests are read-only under `/resellers/analytics`:
+
+| GET route | Dashboard use |
+| --- | --- |
+| `/options` | Available grouping, ordering and enrollment choices; reporting defaults |
+| `/` and `/summary` | Paginated directory and independent totals for the same applied filters |
+| `/activities` and `/breakdown?groupBy=…` | Global purchase investigation and grouped metrics |
+| `/{accountId}` | Current reseller profile/settings and period activity metrics |
+| `/{accountId}/activities`, `/breakdown`, `/invitees` | Independently paginated reseller detail tabs |
+
+The default period is the latest 30 calendar days, in UTC. Dates are inclusive; the backend uses midnight through the start of the day after the end date in the selected timezone. All-history mode omits date parameters. Advanced profile timestamp controls use UTC and include the selected final second through an exclusive upper bound. Draft filters do not change the report until applied. Profile filters and metric thresholds are removed from single-reseller requests; date and transaction filters remain.
+
+Summary cards use `/summary`, never sums of the displayed page. Separate requests have separate snapshot timestamps. Unknown USD totals remain unavailable, with the known convertible volume shown separately. Pending reward synchronization is disclosed beside financial results. Current points retain their returned decimal precision and stay separated by currency. Analytics uses captured attribution and never reconciles rewards, redeems points or edits enrollment. Personal and financial results are not stored in browser recovery or shared caches; requests use the existing authenticated no-store transport and cancel on view/filter changes.
+
+Deploy backend analytics support and migration `20270162_reseller_analytics_indexes.sql` before using this view. Missing endpoints show an unavailable/retry state. This dashboard implementation performs no production deployment or financial operation.
+
 ## Notes
 - Dates use epoch milliseconds; decimals are numbers (BigDecimal).
 - Role enforcement: only `role=ADMIN` tokens can access these routes.

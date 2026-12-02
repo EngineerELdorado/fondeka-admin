@@ -135,14 +135,20 @@ test('French UI uses the documented labels and saved confirmation', async t => {
 test('the feature settings screen mounts one dedicated receipt panel instead of a generic override/delete row', async t => {
   const state = { writes: [] };
   const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/feature-flags/page.js'), { props: {}, modules: {
-    '@/lib/api': { api: { featureFlags: { list: async () => [resource(true), { key: 'another.flag', enabled: true }], update: async (...args) => { state.writes.push(args); } }, cryptoProducts: { list: async () => [] } } },
+    '@/lib/api': { api: { featureFlags: { list: async () => [resource(true), { key: 'transactions.cross_border.enabled', enabled: false }, { key: 'another.flag', enabled: true }], update: async (...args) => { state.writes.push(args); } }, cryptoProducts: { list: async () => [] } } },
     '@/contexts/LocaleContext': { useLocale: () => ({ t: value => value }) }, '@/contexts/AuthContext': { useAuth: () => ({ session: session('ADMIN'), enableRegulatorMode: false }) },
     '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/RegulatorPresentation': { PresentationSelect: 'select', NonRegulatorContent: 'content', PresentationLink: 'a', RegulatorField: 'field' },
     '@/lib/regulator-presentation': { isRegulatorRestrictedService: () => false, isRegulatorRestrictedRecord: () => false },
     '@/components/BusinessApiLivePaymentsPanel': { __esModule: true, default: 'api-payments-panel' }, '@/components/BusinessApiMobileMoneyCountriesPanel': { __esModule: true, default: 'api-countries-panel' },
-    '@/components/resellers/CardVisibilityPanel': { __esModule: true, default: 'reseller-panel' }, '@/components/BillReceiptDocumentsPanel': { __esModule: true, default: 'receipt-documents-panel', BILL_RECEIPT_DOCUMENT_FLAG_KEY: key }
+    '@/components/resellers/CardVisibilityPanel': { __esModule: true, default: 'reseller-panel' }, '@/components/BillReceiptDocumentsPanel': { __esModule: true, default: 'receipt-documents-panel', BILL_RECEIPT_DOCUMENT_FLAG_KEY: key },
+    '@/components/CrossBorderTransactionsPanel': { __esModule: true, default: 'cross-border-panel', CROSS_BORDER_FLAG_KEY: 'transactions.cross_border.enabled' }
   } });
   t.after(() => view.unmount()); await view.flush();
   assert.equal(view.nodes().filter(node => node.type === 'receipt-documents-panel').length, 1);
+  assert.equal(view.nodes().filter(node => node.type === 'cross-border-panel').length, 1);
+  assert.doesNotMatch(view.text(), /transactions\.cross_border\.enabled/);
   assert.doesNotMatch(view.text(), /bill_payments\.receipt_document\.enabled/); assert.match(view.text(), /another\.flag/); assert.equal(state.writes.length, 0);
+  view.nodes().find(node => node.props.id === 'flagKey').props.onChange({ target: { value: 'transactions.cross_border.enabled' } }); await view.flush();
+  assert.match(view.text(), /Manage cross-border transactions above/); assert.equal(view.nodes().some(node => node.props.id === 'draftDisabledBehavior'), false);
+  assert.equal(view.nodes().some(node => node.props.id === 'draftDisabledMessageEn'), false); assert.equal(state.writes.length, 0);
 });

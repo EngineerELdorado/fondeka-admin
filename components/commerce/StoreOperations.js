@@ -402,7 +402,7 @@ export default function StoreOperations({ storeId, section = 'report', onSection
 
       {section === 'orders' ? <section className="card" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ fontSize: '18px', fontWeight: 800 }}>POS orders</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '0.65rem', alignItems: 'end' }}>
+        <details className="filter-section"><summary>Filters</summary><div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}><div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: '0.65rem', alignItems: 'end' }}>
           <label style={{ display: 'grid', gap: '0.25rem' }}><span>Order status</span><select value={orderFilters.status} onChange={(event) => setOrderFilters((current) => ({ ...current, status: event.target.value }))}><option value="">All</option>{ORDER_STATUSES.map((value) => <option key={value} value={value}>{formatEnum(value)}</option>)}</select></label>
           <label style={{ display: 'grid', gap: '0.25rem' }}><span>Payment status</span><select value={orderFilters.paymentStatus} onChange={(event) => setOrderFilters((current) => ({ ...current, paymentStatus: event.target.value }))}><option value="">All</option>{PAYMENT_STATUSES.map((value) => <option key={value} value={value}>{formatEnum(value)}</option>)}</select></label>
           <label style={{ display: 'grid', gap: '0.25rem' }}><span>Payment mode</span><select value={orderFilters.paymentMode} onChange={(event) => setOrderFilters((current) => ({ ...current, paymentMode: event.target.value }))}><option value="">All</option>{PAYMENT_MODES.map((value) => <option key={value} value={value}>{formatEnum(value)}</option>)}</select></label>
@@ -415,20 +415,20 @@ export default function StoreOperations({ storeId, section = 'report', onSection
           <button type="button" className="btn-primary" onClick={applyOrderFilters} disabled={ordersLoading}>Apply filters</button>
           <button type="button" className="btn-neutral" onClick={() => { setOrderFilters(emptyOrderFilters); setAppliedOrderFilters(emptyOrderFilters); setOrderPage(0); }} disabled={ordersLoading}>Clear</button>
           {orderMeta.totalElements !== null ? <span style={{ color: 'var(--muted)', fontSize: '13px' }}>{orderMeta.totalElements} POS orders</span> : null}
-        </div>
+        </div></div></details>
         {ordersError ? <div style={{ color: '#b91c1c', fontWeight: 700 }}>{ordersError}</div> : null}
         <DataTable columns={orderColumns} rows={orders} page={orderPage} pageSize={orderSize} totalPages={orderMeta.totalPages} totalElements={orderMeta.totalElements} onPageChange={setOrderPage} canPrev={orderPage > 0} canNext={orderCanNext} emptyLabel={ordersLoading ? 'Loading POS orders…' : 'No POS orders found'} />
       </section> : null}
 
       {section === 'customers' ? <section className="card" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ fontSize: '18px', fontWeight: 800 }}>Registered customers</div>
-        <form onSubmit={(event) => { event.preventDefault(); setCustomerPage(0); setAppliedCustomerSearch(customerSearch.trim()); }} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>
+        <details className="filter-section"><summary>Filters</summary><div className="filter-section__body"><form onSubmit={(event) => { event.preventDefault(); setCustomerPage(0); setAppliedCustomerSearch(customerSearch.trim()); }} style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'end' }}>
           <label style={{ display: 'grid', gap: '0.25rem', minWidth: 'min(260px, 100%)', flex: 1 }}><span>Search name, email or phone</span><input value={customerSearch} onChange={(event) => setCustomerSearch(event.target.value)} placeholder="Search customers" /></label>
           <label style={{ display: 'grid', gap: '0.25rem', width: '120px' }}><span>Page size</span><input type="number" min="1" max="100" value={customerSize} onChange={(event) => { setCustomerSize(Math.min(100, Math.max(1, Number(event.target.value) || 20))); setCustomerPage(0); }} /></label>
           <button type="submit" className="btn-primary" disabled={customersLoading}>Search</button>
           <button type="button" className="btn-neutral" onClick={() => { setCustomerSearch(''); setAppliedCustomerSearch(''); setCustomerPage(0); }} disabled={customersLoading}>Clear</button>
           {customerMeta.totalElements !== null ? <span style={{ color: 'var(--muted)', fontSize: '13px' }}>{customerMeta.totalElements} customers</span> : null}
-        </form>
+        </form></div></details>
         {customersError ? <div style={{ color: '#b91c1c', fontWeight: 700 }}>{customersError}</div> : null}
         <DataTable columns={customerColumns} rows={customers} page={customerPage} pageSize={customerSize} totalPages={customerMeta.totalPages} totalElements={customerMeta.totalElements} onPageChange={setCustomerPage} canPrev={customerPage > 0} canNext={customerCanNext} emptyLabel={customersLoading ? 'Loading customers…' : 'No customers found'} />
       </section> : null}

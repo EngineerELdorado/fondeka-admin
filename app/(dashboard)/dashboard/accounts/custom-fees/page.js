@@ -196,7 +196,9 @@ export default function AccountsWithCustomFeesPage() {
         </Link>
       </div>
 
-      <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem', alignItems: 'end' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem', alignItems: 'end' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <label htmlFor="accountReference">Account reference</label>
           <input id="accountReference" placeholder="FDK" value={filters.accountReference} onChange={(e) => setFilters((p) => ({ ...p, accountReference: e.target.value }))} />
@@ -214,6 +216,9 @@ export default function AccountsWithCustomFeesPage() {
           <button type="button" className="btn-neutral" onClick={clearFilters} disabled={loading}>Clear</button>
           <button type="button" className="btn-neutral" onClick={fetchRows} disabled={loading}>Refresh</button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}

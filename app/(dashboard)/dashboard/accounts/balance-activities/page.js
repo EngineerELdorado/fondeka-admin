@@ -206,7 +206,9 @@ export default function FiatWalletActivitiesPage() {
         <Link href="/dashboard/accounts" className="btn-neutral">Accounts hub</Link>
       </div>
 
-      <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'end', flexWrap: 'wrap' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'flex', gap: '0.75rem', alignItems: 'end', flexWrap: 'wrap' }}>
         <div style={{ width: '90px' }}>
           <label htmlFor="page">Page</label>
           <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Number(e.target.value))} />
@@ -242,6 +244,9 @@ export default function FiatWalletActivitiesPage() {
         <button type="button" onClick={applyFilters} className="btn-primary">Apply</button>
         <button type="button" onClick={clearFilters} className="btn-neutral">Clear</button>
         <button type="button" onClick={fetchRows} disabled={loading} className="btn-neutral">{loading ? 'Loading...' : 'Refresh'}</button>
+
+          </div>
+        </details>
       </div>
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}

@@ -138,7 +138,9 @@ export default function ProviderCoveragePage() {
         </Link>
       </div>
 
-      <div className="card" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem', alignItems: 'end' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem', alignItems: 'end' }}>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700 }}>
           <input type="checkbox" checked={filters.activeOnly} onChange={(e) => setFilters((p) => ({ ...p, activeOnly: e.target.checked }))} />
           Active mappings only
@@ -168,6 +170,9 @@ export default function ProviderCoveragePage() {
           <button type="button" className="btn-neutral" onClick={clearFilters} disabled={loading}>Clear</button>
           <button type="button" className="btn-neutral" onClick={fetchCoverage} disabled={loading}>Refresh</button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       <div className="card" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>

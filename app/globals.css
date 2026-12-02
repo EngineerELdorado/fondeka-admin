@@ -641,6 +641,16 @@ label {
 
 .dashboard-content, .dashboard-main { min-width: 0; width: 100%; max-width: 100%; }
 .dashboard-main { overflow-wrap: anywhere; }
+.filter-section { min-width: 0; }
+.filter-section > summary, .account-setting > summary { cursor: pointer; font-weight: 700; }
+.filter-section > summary:focus-visible, .account-setting > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.filter-section[open] > summary { margin-bottom: .85rem; }
+.filter-section__body { min-width: 0; }
+.filter-section__actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .75rem; }
+.card.account-setting { padding: 0; }
+.account-setting > summary { padding: 1rem; }
+.account-setting__body { min-width: 0; }
+.account-setting__body > .card { padding: 0; border: 0; box-shadow: none; }
 .dashboard-main h1 { font-size: var(--font-heading) !important; }
 .dashboard-main h2 { font-size: 1.125rem !important; }
 .dashboard-main h3 { font-size: 1rem !important; }

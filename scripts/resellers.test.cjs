@@ -465,6 +465,7 @@ async function resellerWorkspace(role = 'SUPER_ADMIN', initialAccount = null) {
       '@/components/resellers/AccountWorkspace': { AccountWorkspace: 'account' },
       '@/components/resellers/TransactionInspector': { RecoveryPanel: 'recovery' },
       '@/components/resellers/Navigation': { __esModule: true, default: 'navigation' },
+      '@/components/resellers/AnalyticsPanel': { __esModule: true, default: 'analytics' },
       '@/components/resellers/resellers.module.css': { __esModule: true, default: {} }
     }
   });
@@ -473,6 +474,8 @@ async function resellerWorkspace(role = 'SUPER_ADMIN', initialAccount = null) {
 
 test('main reseller tasks isolate global settings from a selected account and retain the account when returning', async () => {
   const { view, select } = await resellerWorkspace();
+  assert.ok(view.nodes().some(node => node.type === 'analytics'));
+  await select('Reseller administration', 'rules');
   const defaults = view.nodes().find((node) => node.type === 'configuration').props;
   assert.equal(defaults.kind, 'rule'); assert.equal(defaults.accountId, undefined); assert.equal(defaults.canWrite, true);
   assert.ok(!view.nodes().some((node) => ['account', 'setup', 'recovery'].includes(node.type)));
@@ -507,6 +510,7 @@ test('main reseller tasks isolate global settings from a selected account and re
 
 test('account deep links open the scoped workspace and unauthorized roles never mount reseller tools', async () => {
   const reader = await resellerWorkspace('ADMIN');
+  await reader.select('Reseller administration', 'rules');
   assert.equal(reader.view.nodes().find((node) => node.type === 'configuration').props.canWrite, false);
   const linked = await resellerWorkspace('ADMIN', 42);
   assert.equal(linked.view.nodes().find((node) => node.type === 'account').props.accountId, 42);
@@ -520,6 +524,14 @@ test('account deep links open the scoped workspace and unauthorized roles never 
     assert.match(view.text(), /Permission denied/);
     assert.ok(!view.nodes().some((node) => ['navigation', 'setup', 'configuration', 'account', 'recovery', 'stock-copy'].includes(node.type)));
   }
+});
+
+test('analytics opens the existing account workspace with the original mutation permissions', async () => {
+  const { view } = await resellerWorkspace('ADMIN');
+  view.nodes().find(node => node.type === 'analytics').props.onManage(42); await view.flush();
+  const account = view.nodes().find(node => node.type === 'account').props;
+  assert.equal(account.accountId, 42); assert.equal(account.canWrite, false); assert.equal(account.manageConfiguration, true);
+  assert.ok(!view.nodes().some(node => node.type === 'analytics'));
 });
 
 async function commissionPanel({ accountId = null, canWrite = true, rows = [rule] } = {}) {

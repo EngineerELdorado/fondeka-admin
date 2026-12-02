@@ -175,7 +175,15 @@ export function DetailGrid({ rows }) {
   );
 }
 
-export function SectionCard({ title, description, actions, children, style }) {
+export function SectionCard({ title, description, actions, children, style, collapsible = false }) {
+  if (collapsible) return <details className="card filter-section" style={style}>
+    <summary>{title}</summary>
+    <div style={{ display: 'grid', gap: '0.85rem' }}>
+      {description ? <div style={{ color: 'var(--muted)', fontSize: '13px' }}>{description}</div> : null}
+      {actions}
+      {children}
+    </div>
+  </details>;
   return (
     <div className="card" style={{ display: 'grid', gap: '0.85rem', ...style }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>

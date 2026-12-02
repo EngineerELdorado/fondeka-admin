@@ -323,7 +323,9 @@ export default function BillOptionsPage() {
         </Link>
       </div>
 
-      <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <div>
           <label htmlFor="page">Page</label>
           <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Number(e.target.value))} />
@@ -343,9 +345,13 @@ export default function BillOptionsPage() {
         <button type="button" onClick={fetchRows} disabled={loading} className="btn-primary">
           {loading ? 'Loading…' : 'Refresh'}
         </button>
-        <button type="button" onClick={openCreate} className="btn-success">
+
+
+          </div>
+        </details>
+        <div className="filter-section__actions"><button type="button" onClick={openCreate} className="btn-success">
           Add option
-        </button>
+        </button></div>
       </div>
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}

@@ -103,7 +103,7 @@ export default function WhatsappMessageDeliveriesPage() {
   const [pageMeta, setPageMeta] = useState({ totalElements: null, totalPages: null });
   const [filters, setFilters] = useState(emptyFilters);
   const [appliedFilters, setAppliedFilters] = useState(emptyFilters);
-  const [showFilters, setShowFilters] = useState(true);
+  const [showFilters, setShowFilters] = useState(false);
   const [loading, setLoading] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState(null);

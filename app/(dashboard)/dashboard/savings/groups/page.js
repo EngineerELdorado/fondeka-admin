@@ -216,7 +216,7 @@ export default function GroupSavingsPage() {
         </button>
       </div>
 
-      <SectionCard title={t('savings.groups.searchTitle')} description={t('savings.groups.searchDescription')}>
+      <SectionCard collapsible title={t('savings.groups.searchTitle')} description={t('savings.groups.searchDescription')}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'grid', gap: '0.25rem' }}>
             <label htmlFor="group-reference">{t('savings.groups.reference')}</label>

@@ -1,0 +1,14 @@
+.panel { display: grid; gap: 1rem; max-width: 720px; min-width: 0; }
+.header, .actions, .global { display: flex; gap: .75rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.header h2 { margin: 0; font-size: 1.1rem; }
+.description, .help { margin: 0; color: var(--muted); line-height: 1.6; }
+.help { font-size: 13px; }
+.global { padding: .8rem; border: 1px solid var(--border); border-radius: 10px; }
+.global strong { display: block; margin-top: .2rem; }
+.section { min-width: 0; border-top: 1px solid var(--border); padding-top: 1rem; display: grid; gap: .75rem; }
+.section h3 { margin: 0; font-size: 1rem; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr)); gap: .75rem; align-items: end; }
+.field { display: grid; gap: .3rem; min-width: 0; font-size: 13px; font-weight: 600; }
+.field input, .field select { width: 100%; min-width: 0; }
+.section summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.list { margin-top: .7rem; min-width: 0; }

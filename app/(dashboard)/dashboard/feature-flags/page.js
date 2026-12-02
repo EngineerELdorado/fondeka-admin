@@ -13,6 +13,7 @@ import BusinessApiLivePaymentsPanel from '@/components/BusinessApiLivePaymentsPa
 import BusinessApiMobileMoneyCountriesPanel from '@/components/BusinessApiMobileMoneyCountriesPanel';
 import CardVisibilityPanel from '@/components/resellers/CardVisibilityPanel';
 import BillReceiptDocumentsPanel, { BILL_RECEIPT_DOCUMENT_FLAG_KEY } from '@/components/BillReceiptDocumentsPanel';
+import CrossBorderTransactionsPanel, { CROSS_BORDER_FLAG_KEY } from '@/components/CrossBorderTransactionsPanel';
 
 const LABELS = {
   trusted_device_enforcement: 'Enforce Trusted Device',
@@ -744,6 +745,7 @@ export default function FeatureFlagsPage() {
           String(flag.key) !== APP_OPEN_AUTH_IOS_KEY &&
           String(flag.key) !== BUSINESS_API_LIVE_PAYMENTS_KEY &&
           String(flag.key) !== BILL_RECEIPT_DOCUMENT_FLAG_KEY &&
+          String(flag.key) !== CROSS_BORDER_FLAG_KEY &&
           String(flag.key) !== 'business_tools.reseller.visible' &&
           !COMMERCE_SURFACE_KEYS.has(String(flag.key)) &&
           !MARKETPLACE_PRODUCT_TYPE_KEYS.has(String(flag.key)) &&
@@ -1080,6 +1082,10 @@ export default function FeatureFlagsPage() {
 
   const handleCreateFlag = async () => {
     const key = draftKey.trim();
+    if (key === CROSS_BORDER_FLAG_KEY) {
+      setError('Use Allow cross-border transactions above to manage the global policy and overrides.');
+      return;
+    }
     if (key === REGULATOR_MODE_KEY && !canManageRegulatorMode) {
       setError('Permission denied. Only administrators can change Review mode.');
       return;
@@ -1742,6 +1748,7 @@ export default function FeatureFlagsPage() {
       </CollapsibleSection>
 
       <BillReceiptDocumentsPanel />
+      <CrossBorderTransactionsPanel />
 
       <div id="business-api-settings"><CollapsibleSection title="API settings" subtitle="LIVE payment default and Mobile Money country availability">
         <BusinessApiLivePaymentsPanel />
@@ -1756,6 +1763,7 @@ export default function FeatureFlagsPage() {
             <label htmlFor="flagKey">{t('featureFlags.key')}</label>
             <input id="flagKey" placeholder="trusted_device_enforcement" value={draftKey} onChange={(e) => setDraftKey(e.target.value)} />
           </div>
+          {draftKey.trim() === CROSS_BORDER_FLAG_KEY ? <a href="#cross-border-transactions">Manage cross-border transactions above</a> : <>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}>
             <input type="checkbox" checked={draftEnabled} onChange={(e) => setDraftEnabled(e.target.checked)} />
             {draftEnabled ? t('featureFlags.enabled') : t('featureFlags.disabled')}
@@ -1805,7 +1813,9 @@ export default function FeatureFlagsPage() {
           >
             {t('featureFlags.save')}
           </button>
+          </>}
         </div>
+        {draftKey.trim() !== CROSS_BORDER_FLAG_KEY &&
         <div style={{ display: 'grid', gap: '0.65rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="draftDisabledMessageEn">Disabled message (English)</label>
@@ -1843,7 +1853,7 @@ export default function FeatureFlagsPage() {
                 : 'Hold all provider work'}
             </div>
           )}
-        </div>
+        </div>}
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <NonRegulatorContent><button
             type="button"

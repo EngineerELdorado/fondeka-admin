@@ -176,7 +176,9 @@ export default function MapleradBankCodesPage() {
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}
       {info && <div className="card" style={{ color: '#15803d', fontWeight: 700 }}>{info}</div>}
 
-      <div className="card" style={{ display: 'grid', gap: '0.85rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.85rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div>
             <div style={{ fontWeight: 800 }}>Bank codes / institutions</div>
@@ -232,6 +234,9 @@ export default function MapleradBankCodesPage() {
             </select>
           </div>
         </div>
+
+          </div>
+        </details>
       </div>
 
       <div className="card" style={{ display: 'grid', gap: '0.85rem' }}>

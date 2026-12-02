@@ -318,7 +318,9 @@ export default function PaymentMethodStatusOverridesPage() {
         Precedence: account override wins over email override, and email override wins over the global payment method active state.
       </div>
 
-      <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div>
           <label htmlFor="filterPaymentMethodId">Payment method</label>
           <CatalogSelect kind="payment-method" records={paymentMethods} id="filterPaymentMethodId" value={filters.paymentMethodId} onChange={(e) => setFilters((prev) => ({ ...prev, paymentMethodId: e.target.value }))}>
@@ -355,9 +357,13 @@ export default function PaymentMethodStatusOverridesPage() {
         <button type="button" onClick={fetchRows} disabled={loading || actionLoading} className="btn-neutral">
           {loading ? 'Refreshing...' : 'Refresh'}
         </button>
-        <button type="button" onClick={openCreate} disabled={actionLoading} className="btn-success">
+
+
+          </div>
+        </details>
+        <div className="filter-section__actions"><button type="button" onClick={openCreate} disabled={actionLoading} className="btn-success">
           Add override
-        </button>
+        </button></div>
       </div>
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}

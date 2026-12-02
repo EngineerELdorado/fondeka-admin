@@ -202,7 +202,9 @@ export default function LoanServiceRestrictionsPage() {
 
       {error ? <div className="alert alert-error">{error}</div> : null}
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem', alignItems: 'end' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="accountId">Account ID</label>
@@ -246,6 +248,9 @@ export default function LoanServiceRestrictionsPage() {
             </button>
           </div>
         </div>
+
+          </div>
+        </details>
       </div>
 
       <DataTable

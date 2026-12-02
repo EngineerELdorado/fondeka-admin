@@ -796,7 +796,9 @@ export default function PaymentMethodActionConfigsPage() {
         </div>
       )}
 
-      <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="filterAction">Action</label>
@@ -858,6 +860,9 @@ export default function PaymentMethodActionConfigsPage() {
             ))}
           </div>
         ) : null}
+
+          </div>
+        </details>
       </div>
 
       {error ? <div className="card" style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}>{error}</div> : null}

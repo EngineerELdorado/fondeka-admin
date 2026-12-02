@@ -158,10 +158,10 @@ export function CheckoutIpBlocksWorkspace() {
     {info && <div className="card" role="status">{info}</div>}
     {!canWrite && <div className={styles.note}>Read only. A Super Admin can manually block or unblock an IP.</div>}
     <section className="card" aria-label="Checkout IP records">
-      <div className={styles.toolbar}><div className={styles.views} role="group" aria-label="Record view">
+      <details className="filter-section"><summary>Filters</summary><div className="filter-section__body"><div className={styles.toolbar}><div className={styles.views} role="group" aria-label="Record view">
         <button className="btn-neutral" aria-pressed={query.activeOnly} disabled={saving} onClick={() => changeQuery({ activeOnly: true, page: 0 })}>Active blocks</button>
         <button className="btn-neutral" aria-pressed={!query.activeOnly} disabled={saving} onClick={() => changeQuery({ activeOnly: false, page: 0 })}>All records</button>
-      </div><Field label="Rows per page"><select value={query.size} disabled={saving} onChange={(event) => changeQuery({ size: Number(event.target.value), page: 0 })}>{[20, 50, 100].map((size) => <option value={size} key={size}>{size}</option>)}</select></Field></div>
+      </div><Field label="Rows per page"><select value={query.size} disabled={saving} onChange={(event) => changeQuery({ size: Number(event.target.value), page: 0 })}>{[20, 50, 100].map((size) => <option value={size} key={size}>{size}</option>)}</select></Field></div></div></details>
       <p className={styles.note}>{query.activeOnly ? 'Currently blocked addresses.' : 'One retained record per IP, including expired blocks, unblocked IPs and violations below the threshold. This is not an event log.'} Activity is ordered newest first.</p>
       {loading ? <div className={styles.empty} role="status">Loading IP records…</div> : error ? <div className={styles.empty} role="alert"><strong>{error}</strong><button className="btn-neutral" onClick={refresh}>Refresh records</button></div> : data && <>
         {warning && <p role="alert">{warning}</p>}

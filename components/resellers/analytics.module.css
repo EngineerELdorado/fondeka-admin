@@ -1,0 +1,32 @@
+.workspace { display: grid; gap: 1rem; min-width: 0; }
+.toolbar, .rankings { display: flex; gap: .6rem; align-items: flex-end; flex-wrap: wrap; }
+.toolbar { justify-content: space-between; }
+.rankings { align-items: center; }
+.rankings button { border-radius: 999px; }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .85rem; align-items: end; }
+.fields label { min-width: 0; font-size: 13px; font-weight: 600; }
+.fields input, .fields select { width: 100%; min-width: 0; }
+.search { grid-column: 1 / -1; }
+.check { display: flex !important; flex-direction: row; align-items: center; gap: .5rem; min-height: 2.5rem; }
+.check input { width: auto; }
+.advanced { border-top: 1px solid var(--border); padding-top: .8rem; }
+.advanced summary { cursor: pointer; font-weight: 600; }
+.advanced h3 { font-size: .95rem; margin: 1rem 0 .75rem; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: .85rem; }
+.metric { min-width: 0; padding: 1rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; display: grid; gap: .4rem; align-content: start; }
+.metric span, .muted, .stamp { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.metric strong { font-size: clamp(1.25rem, 2vw, 1.65rem); overflow-wrap: anywhere; }
+.revenue strong { color: var(--accent); }
+.notice { margin: 0; padding: .65rem .85rem; border: 1px solid var(--border); border-radius: 8px; line-height: 1.5; background: var(--accent-soft); font-size: 13px; }
+.identity { display: grid; gap: .25rem; min-width: 0; }
+.identity strong { font-weight: 700; }
+.identity small { color: var(--muted); }
+.stamp { margin: 0; }
+.tableControls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; justify-content: space-between; }
+.tableControls label { display: grid; gap: .3rem; font-size: 13px; min-width: 9rem; }
+.details { display: grid; gap: 1rem; min-width: 0; }
+.details h3, .details p { margin: 0; }
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.tabs button { padding: .5rem .75rem; }
+@media (max-width: 640px) { .tableControls > div, .tableControls label { width: 100%; } .cards { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 380px) { .cards { grid-template-columns: 1fr; } }

@@ -232,7 +232,9 @@ export default function NotificationAnonymousInstallsPage() {
         </div>
       </div>
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'grid', gap: '0.2rem' }}>
             <div style={{ fontWeight: 800 }}>Filters</div>
@@ -308,6 +310,9 @@ export default function NotificationAnonymousInstallsPage() {
             Reset
           </button>
         </div>
+
+          </div>
+        </details>
       </div>
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}

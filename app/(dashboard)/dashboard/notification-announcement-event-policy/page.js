@@ -150,13 +150,13 @@ export default function AnnouncementEventPolicyPage() {
           </div>
         </div>
 
-        <input
+        <details className="filter-section"><summary>Filter events</summary><div className="filter-section__body"><input
           type="search"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           placeholder="Search events"
           disabled={loading || saving}
-        />
+        /></div></details>
 
         {loading ? (
           <div style={{ color: 'var(--muted)' }}>Loading events...</div>

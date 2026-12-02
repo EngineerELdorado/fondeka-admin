@@ -146,7 +146,9 @@ export default function LiquibaseChangelogsPage() {
         </div>
       )}
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="quickFilter">Quick filter (filename, id, author)</label>
@@ -185,6 +187,9 @@ export default function LiquibaseChangelogsPage() {
             </div>
           )}
         </div>
+
+          </div>
+        </details>
       </div>
 
       <DataTable

@@ -14,6 +14,7 @@ import ConfigurationPanel from '@/components/resellers/ConfigurationPanel';
 import { AccountWorkspace } from '@/components/resellers/AccountWorkspace';
 import { RecoveryPanel } from '@/components/resellers/TransactionInspector';
 import Navigation from '@/components/resellers/Navigation';
+import ResellerAnalyticsPanel from '@/components/resellers/AnalyticsPanel';
 import styles from '@/components/resellers/resellers.module.css';
 
 export default function ResellersPage() {
@@ -21,14 +22,15 @@ export default function ResellersPage() {
   const { canRead, canWrite } = resellerPermissions(session);
   const search = useSearchParams();
   const [accountId, setAccountId] = useState(() => { try { return search.get('accountId') ? resellerId(search.get('accountId')) : null; } catch { return null; } });
-  const [tab, setTab] = useState(accountId == null ? 'rules' : 'accounts');
+  const [tab, setTab] = useState(accountId == null ? 'analytics' : 'accounts');
   const [settingsTab, setSettingsTab] = useState('setup');
   if (!canRead) return <Card title="Reseller program"><Alert>Permission denied. Admin or Super Admin access is required.</Alert></Card>;
   return <div className={styles.workspace}>
-    <header className={styles.heading}><div><h1>Resellers</h1><p>Configure products once. Enrolled resellers inherit global rates automatically.</p></div>{!canWrite ? <small>Read only · Super Admin required to make changes.</small> : null}</header>
+    <header className={styles.heading}><div><h1>Resellers</h1><p>Monitor performance and manage enrollment, commission rates and earning rules.</p></div>{!canWrite ? <small>Read only · Super Admin required to make changes.</small> : null}</header>
     <Navigation label="Reseller administration" items={[
-      ['rules', 'Commission rates'], ['accounts', 'Resellers'], ['settings', 'Program settings'], ['recovery', 'Purchase lookup']
+      ['analytics', 'Analytics'], ['accounts', 'Enrollment & accounts'], ['rules', 'Commission rates'], ['settings', 'Program settings'], ['recovery', 'Purchase lookup']
     ]} value={tab} onChange={setTab} />
+    {tab === 'analytics' ? <ResellerAnalyticsPanel onManage={id => { setAccountId(Number(id)); setTab('accounts'); }} /> : null}
     {tab === 'rules' ? <ConfigurationPanel kind="rule" canWrite={canWrite} /> : null}
     {tab === 'accounts' ? accountId == null ? <>
       <Card title="Find an account"><p className={styles.scope}>Open any existing customer to enroll them or manage their reseller settings.</p><AccountLookup onSelect={setAccountId} /></Card>
@@ -78,7 +80,7 @@ function EnrollmentDirectory({ onSelect }) {
     return result;
   }, [filter, page]);
   const resource = useResellerResource(load);
-  return <Card title="Enrolled accounts"><div style={{ ...actionStyle, justifyContent: 'space-between' }}><Field label="Enrollment status"><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(0); }}><option value="true">Enabled</option><option value="false">Suspended / disabled</option><option value="">All records</option></select></Field><button type="button" className="btn-neutral" disabled={resource.loading} onClick={resource.reload}>Refresh list</button></div><ResourceStatus resource={resource} />{resource.data ? <DataTable columns={[
+  return <Card title="Enrolled accounts"><div style={{ ...actionStyle, justifyContent: 'space-between' }}><details className="filter-section"><summary>Filters</summary><div className="filter-section__body"><Field label="Enrollment status"><select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(0); }}><option value="true">Enabled</option><option value="false">Suspended / disabled</option><option value="">All records</option></select></Field></div></details><button type="button" className="btn-neutral" disabled={resource.loading} onClick={resource.reload}>Refresh list</button></div><ResourceStatus resource={resource} />{resource.data ? <DataTable columns={[
     { key: 'account', label: 'Account', priority: 0, render: (row) => `Account ${row.accountId}` }, { key: 'reseller', label: 'Enrollment', render: (row) => <Badge enabled={row.reseller} yes="Enrolled" no={resellerEnrollmentStatus(row)} /> },
     { key: 'enabledSince', label: 'First activation', priority: 1, render: (row) => resellerDate(row.enabledSince) },
     { key: 'actions', label: 'Actions', render: (row) => <button type="button" className="btn-neutral btn-sm" onClick={() => onSelect(row.accountId)}>Open account</button> }

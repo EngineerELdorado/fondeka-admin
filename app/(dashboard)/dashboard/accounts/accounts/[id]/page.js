@@ -4246,7 +4246,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
       ) : null}
 
       {account && resolvedAccountId !== null && resolvedAccountId !== undefined ? (
-        <BusinessApiMobileMoneyCountriesPanel key={`api-countries-${resolvedAccountId}`} accountId={resolvedAccountId} />
+        <details className="card account-setting" key={`api-countries-section-${resolvedAccountId}`}>
+          <summary>Account API settings — Mobile Money countries</summary>
+          <div className="account-setting__body" style={{ padding: '1rem' }}>
+            <BusinessApiMobileMoneyCountriesPanel key={`api-countries-${resolvedAccountId}`} accountId={resolvedAccountId} />
+          </div>
+        </details>
       ) : null}
 
       {resolvedAccountId !== null && resolvedAccountId !== undefined ? <ResellerAccountPanel key={`reseller-${resolvedAccountId}`} accountId={resolvedAccountId} onEnrollmentChanged={loadAccount} /> : null}
@@ -4486,10 +4491,10 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
         </div>
       </details>
 
-      <div className="card" style={{ padding: '1rem', display: 'grid', gap: '0.65rem' }}>
+      <details className="card account-setting" key={`referral-reward-overrides-${resolvedAccountId}`}><summary>Referral reward overrides</summary><div className="account-setting__body" style={{ padding: '1rem', display: 'grid', gap: '0.65rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-              <div style={{ fontWeight: 700 }}>Referral reward overrides</div>
+
               <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
                 Configure custom referral remuneration when this account is the inviter.
               </div>
@@ -4556,12 +4561,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
               </ResponsiveTable>
             </div>
           )}
-        </div>
+        </div></details>
 
-      <div className="card" style={{ padding: '1rem' }}>
+      <details className="card account-setting" key={`account-country-${resolvedAccountId}`}><summary>Account country</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-            <div style={{ fontWeight: 800 }}>Account country</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Current: {accountView?.country?.name || accountView?.country?.alpha2Code || accountView?.countryCode || '—'}
             </div>
@@ -4598,7 +4603,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             {countrySaving ? 'Saving…' : 'Update country'}
           </button>
         </div>
-      </div>
+      </div></details>
 
       <NonRegulatorContent><div className="card" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -4744,10 +4749,10 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
         )}
       </div></NonRegulatorContent>
 
-      <div className="card" style={{ padding: '1rem' }}>
+      <details className="card account-setting" key={`phone-number-${resolvedAccountId}`}><summary>Phone number</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-            <div style={{ fontWeight: 800 }}>Phone number</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Current: {accountView?.phoneNumber || accountView?.phone || '—'}
             </div>
@@ -4930,12 +4935,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </button>
           </div>
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem' }}>
+      <details className="card account-setting" key={`manual-bridgecard-card-holder-creation-${resolvedAccountId}`}><summary>Manual BridgeCard card holder creation</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-            <div style={{ fontWeight: 800 }}>Manual BridgeCard card holder creation</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Use this when async BridgeCard card holder creation fails. Requires admin-supplied KYC data and images.
             </div>
@@ -4952,12 +4957,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             Create/Retry BridgeCard card holder
           </button>
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem' }}>
+      <details className="card account-setting" key={`app-version-${resolvedAccountId}`}><summary>App Version</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-            <div style={{ fontWeight: 800 }}>App Version</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Backend version: <span style={{ fontWeight: 700 }}>{accountView?.backendAppVersion ?? accountView?.appVersion ?? '—'}</span>
             </div>
@@ -5038,12 +5043,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             Clear override
           </button>
         </div>
-      </div>
+      </div></details>
 
-      <NonRegulatorContent><div className="card" style={{ padding: '1rem' }}>
+      <NonRegulatorContent><details className="card account-setting" key={`loan-eligibility-${resolvedAccountId}`}><summary>Loan eligibility</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Loan eligibility</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Available eligibility is the customer-equivalent amount. Legacy migration stays audit-safe through admin adjustment entries, not direct history edits.
             </div>
@@ -5117,12 +5122,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
           )}
         </div>
         ) : null}
-      </div></NonRegulatorContent>
+      </div></details></NonRegulatorContent>
 
-      <div className="card" style={{ padding: '1rem' }}>
+      <details className="card account-setting" key={`transaction-auth-enforcement-${resolvedAccountId}`}><summary>Transaction Auth Enforcement</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Transaction Auth Enforcement</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Effective auth = global && platform && account. If global/platform is OFF, account-level ON does not enforce.
             </div>
@@ -5152,12 +5157,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             ]}
           />
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem' }}>
+      <details className="card account-setting" key={`trusted-device-security-${resolvedAccountId}`}><summary>Trusted Device Security</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Trusted Device Security</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Separate account-level trusted-device policy. This is independent from transaction auth enforcement.
             </div>
@@ -5274,7 +5279,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </button>
           </div>
         </div>
-      </div>
+      </div></details>
 
       <div className="card" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
@@ -5485,10 +5490,10 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
         )}
       </div>
 
-      <NonRegulatorContent><div className="card" style={{ padding: '1rem', ...fadeInStyle(!customPricingLoading) }}>
+      <NonRegulatorContent><details className="card account-setting" key={`custom-kyc-caps-${resolvedAccountId}`}><summary>Custom KYC Caps</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!customPricingLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Custom KYC Caps</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Per-account overrides for loan eligibility, deposit prompt behavior, and deposit/withdrawal caps.
             </div>
@@ -5749,12 +5754,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
 
           {pricingError && <div style={{ marginTop: '0.6rem', color: '#b91c1c', fontWeight: 700 }}>{pricingError}</div>}
         </div>
-      </div></NonRegulatorContent>
+      </div></details></NonRegulatorContent>
 
-      <NonRegulatorContent><div className="card" style={{ padding: '1rem', ...fadeInStyle(!customPricingLoading) }}>
+      <NonRegulatorContent><details className="card account-setting" key={`crypto-provider-collection-limits-${resolvedAccountId}`}><summary>Crypto Provider Collection Limits</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!customPricingLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Crypto Provider Collection Limits</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Account-level override for the global crypto collection minimum.
             </div>
@@ -5825,12 +5830,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             Clear override
           </button>
         </div>
-      </div></NonRegulatorContent>
+      </div></details></NonRegulatorContent>
 
-      <div className="card" style={{ padding: '1rem', ...fadeInStyle(!feeConfigsLoading) }}>
+      <details className="card account-setting" key={`custom-fee-overrides-${resolvedAccountId}`}><summary>Custom Fee Overrides</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!feeConfigsLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Custom Fee Overrides</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Per-account fee rules and fee charging policy exceptions. Leave PMPP blank for account-wide action overrides.
             </div>
@@ -5911,12 +5916,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem', ...fadeInStyle(!paymentMethodActionConfigsLoading) }}>
+      <details className="card account-setting" key={`custom-payment-method-rules-${resolvedAccountId}`}><summary>Custom Payment Method Rules</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!paymentMethodActionConfigsLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Custom Payment Method Rules</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Account-level overrides for payment method filtering. If none exist, global defaults apply.
             </div>
@@ -5996,12 +6001,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem', ...fadeInStyle(!billProductOverridesLoading) }}>
+      <details className="card account-setting" key={`bill-product-overrides-${resolvedAccountId}`}><summary>Bill Product Overrides</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!billProductOverridesLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Bill Product Overrides</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Per-account enable/disable override. If removed, product falls back to global `is_active`.
             </div>
@@ -6060,12 +6065,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem', ...fadeInStyle(!providerRoutingLoading) }}>
+      <details className="card account-setting" key={`provider-routing-overrides-${resolvedAccountId}`}><summary>Provider Routing Overrides</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!providerRoutingLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Provider Routing Overrides</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Account-level payment method/provider routing. Resolution order: account action, account context, account default, then global rules.
             </div>
@@ -6182,12 +6187,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem', ...fadeInStyle(!cardProviderStatusLoading) }}>
+      <details className="card account-setting" key={`card-provider-status-overrides-${resolvedAccountId}`}><summary>Card Provider Status Overrides</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!cardProviderStatusLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Card Provider Status Overrides</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
               Override card product/provider availability for this account or its email. Account overrides take priority over email overrides.
             </div>
@@ -6253,12 +6258,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div>
+      </div></details>
 
-      <div className="card" style={{ padding: '1rem', ...fadeInStyle(!cardPricesLoading) }}>
+      <details className="card account-setting" key={`custom-card-pricing-${resolvedAccountId}`}><summary>Custom Card Pricing</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!cardPricesLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Custom Card Pricing</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>Overrides card price per product/provider for this account.</div>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -6323,12 +6328,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div>
+      </div></details>
 
-      <NonRegulatorContent><div className="card" style={{ padding: '1rem', ...fadeInStyle(!cryptoRatesLoading) }}>
+      <NonRegulatorContent><details className="card account-setting" key={`custom-crypto-rates-${resolvedAccountId}`}><summary>Custom Crypto Rates</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!cryptoRatesLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Custom Crypto Rates</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>Override ask/bid spreads per crypto product for this account.</div>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -6395,12 +6400,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div></NonRegulatorContent>
+      </div></details></NonRegulatorContent>
 
-      <NonRegulatorContent><div className="card" style={{ padding: '1rem', ...fadeInStyle(!cryptoLimitsLoading) }}>
+      <NonRegulatorContent><details className="card account-setting" key={`custom-crypto-limits-${resolvedAccountId}`}><summary>Custom Crypto Limits</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!cryptoLimitsLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Custom Crypto Limits</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>Daily USD limits per crypto network for this account.</div>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -6471,12 +6476,12 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div></NonRegulatorContent>
+      </div></details></NonRegulatorContent>
 
-      <NonRegulatorContent><div className="card" style={{ padding: '1rem', ...fadeInStyle(!loanRatesLoading) }}>
+      <NonRegulatorContent><details className="card account-setting" key={`custom-loan-rates-${resolvedAccountId}`}><summary>Custom Loan Rates</summary><div className="account-setting__body" style={{ padding: '1rem', ...fadeInStyle(!loanRatesLoading) }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
-            <div style={{ fontWeight: 800 }}>Custom Loan Rates</div>
+
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>Override interest percentage per loan product for this account.</div>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -6538,7 +6543,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             </div>
           )}
         </div>
-      </div></NonRegulatorContent>
+      </div></details></NonRegulatorContent>
 
       {txView?.length > 0 && (
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', ...fadeInStyle(!loading) }}>

@@ -199,7 +199,9 @@ export default function ArchivedPendingLoansPage() {
         </div>
       )}
 
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
+      <div className="card">
+        <details className="filter-section"><summary>Filters</summary>
+          <div className="filter-section__body" style={{ display: 'grid', gap: '0.75rem' }}>
         <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
             <label htmlFor="phoneFilter">Phone contains</label>
@@ -219,6 +221,9 @@ export default function ArchivedPendingLoansPage() {
             <span style={{ color: 'var(--muted)', fontSize: '12px' }}>CSV headers: FIRSTNAME,LASTNAME,LOAN_AMOUNT,PAID,REMAINING,PHONE</span>
           </div>
         </div>
+
+          </div>
+        </details>
       </div>
 
       <DataTable columns={columns} rows={rows} emptyLabel={loading ? 'Loading…' : 'No data'} />

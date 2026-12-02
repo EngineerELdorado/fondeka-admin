@@ -701,7 +701,7 @@ export default function PersonalSavingsPage() {
         }
       />
 
-      <SectionCard title={t('savings.groups.searchTitle')} description={t('savings.personal.searchDescription')}>
+      <SectionCard collapsible title={t('savings.groups.searchTitle')} description={t('savings.personal.searchDescription')}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'grid', gap: '0.25rem' }}>
             <label htmlFor="personal-reference">{t('savings.groups.reference')}</label>
