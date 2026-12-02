@@ -149,6 +149,8 @@ All analytics requests are read-only under `/resellers/analytics`:
 | `/{accountId}` | Current reseller profile/settings and period activity metrics |
 | `/{accountId}/activities`, `/breakdown`, `/invitees` | Independently paginated reseller detail tabs |
 
+Responses retain the `{period, snapshotAt, data}` envelope. Paginated results use `data.content` for rows and `data.page` for `number`, `size`, `totalElements` and `totalPages` (Spring Data VIA_DTO). The dashboard also accepts older responses with those pagination fields directly under `data`.
+
 The default period is the latest 30 calendar days, in UTC. Dates are inclusive; the backend uses midnight through the start of the day after the end date in the selected timezone. All-history mode omits date parameters. Advanced profile timestamp controls use UTC and include the selected final second through an exclusive upper bound. Draft filters do not change the report until applied. Profile filters and metric thresholds are removed from single-reseller requests; date and transaction filters remain.
 
 Summary cards use `/summary`, never sums of the displayed page. Separate requests have separate snapshot timestamps. Unknown USD totals remain unavailable, with the known convertible volume shown separately. Pending reward synchronization is disclosed beside financial results. Current points retain their returned decimal precision and stay separated by currency. Analytics uses captured attribution and never reconciles rewards, redeems points or edits enrollment. Personal and financial results are not stored in browser recovery or shared caches; requests use the existing authenticated no-store transport and cancel on view/filter changes.

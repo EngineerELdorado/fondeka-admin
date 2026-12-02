@@ -11,7 +11,9 @@ const period = { from: '2026-11-01', to: '2026-11-30', timeZone: 'Africa/Kinshas
 const envelope = data => ({ period, snapshotAt: '2026-12-02T10:00:00Z', data });
 const metrics = { activityCount: 12, saleAttempts: 12, salesCount: 10, ownSalesCount: 4, inviteeSalesCount: 6, failedCount: 1, pendingCount: 1, refundedCount: 0, buyerCount: 7, productCount: 3, rewardSyncPendingCount: 2, usd: { volume: '1234.56', knownVolume: '1234.56', platformRevenue: '100.00', referralCost: '1.00', resellerCost: '4.00', netRevenue: '95.00', averageSale: '123.46', missingConversionCount: 0 } };
 const reseller = { accountId: 42, accountReference: 'FDK-example', displayName: 'Example reseller', countryCode: 'CD', countryName: 'DR Congo', enrollmentState: 'ACTIVE', currentInviteeCount: 8, metrics };
-const page = (content = [], number = 0, size = 20) => envelope({ content, totalElements: 41, totalPages: 3, size, number, first: number === 0, last: false, empty: content.length === 0 });
+// Match the backend's Spring Data VIA_DTO serialization, including the nested
+// page inside the analytics result envelope.
+const page = (content = [], number = 0, size = 20) => envelope({ content, page: { totalElements: 41, totalPages: 3, size, number } });
 const detail = () => envelope({ reseller, enrollment: { accountId: 42, reseller: true, version: 3, notes: 'Existing notes' }, currentPointsAndEligibility: { accountId: 42, reseller: true, earningEnabled: true, pointsByCurrency: [{ currency: 'USD', available: '1.123456789012345678', held: '2.00' }, { currency: 'CDF', available: '1000.00', held: '0' }], billProducts: [] }, commissionRules: [], behaviorPolicies: [] });
 const styles = { __esModule: true, default: new Proxy({}, { get: (_value, name) => String(name) }) };
 
@@ -104,6 +106,41 @@ test('native amounts retain decimal precision; missing money stays unavailable a
   assert.equal(h.analyticsDecimal('1.2345', 'fr'), '1,2345');
   assert.equal(h.readAnalyticsResult(envelope({ resellerCount: 0, metrics: { ...metrics, usd: { volume: null, netRevenue: null } } }), 'summary').data.metrics.usd.volume, null);
   assert.throws(() => h.readAnalyticsResult({ data: {} }, 'summary')); assert.throws(() => h.readAnalyticsResult(envelope({ content: [], totalElements: -1 }), 'page'));
+});
+
+test('analytics pages accept nested Spring metadata and legacy flat pages without changing the report or rows', async () => {
+  const h = await load('lib/reseller-analytics.js');
+  const nested = page([reseller], 1, 20), actual = h.readAnalyticsResult(nested, 'page');
+  assert.equal(actual.period, nested.period); assert.equal(actual.snapshotAt, nested.snapshotAt);
+  assert.equal(actual.data.content, nested.data.content); assert.equal(actual.data.content[0].metrics, metrics);
+  assert.deepEqual([actual.data.number, actual.data.size, actual.data.totalElements, actual.data.totalPages], [1, 20, 41, 3]);
+  assert.equal(nested.data.number, undefined, 'normalization does not mutate the response');
+  const legacy = envelope({ content: [reseller], ...nested.data.page, first: false, last: false });
+  assert.equal(h.readAnalyticsResult(legacy, 'page'), legacy);
+  const empty = envelope({ content: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 } });
+  assert.deepEqual(h.readAnalyticsResult(empty, 'page').data.content, []);
+  for (const metadata of [{}, { ...nested.data.page, size: 0 }, { ...nested.data.page, number: -1 }, { ...nested.data.page, totalPages: '3' }, { ...nested.data.page, totalElements: -1 }]) {
+    assert.throws(() => h.readAnalyticsResult(envelope({ content: [reseller], page: metadata }), 'page'), /page could not be read/);
+  }
+  assert.throws(() => h.readAnalyticsResult(envelope({ content: null, page: nested.data.page }), 'page'));
+});
+
+test('every analytics table renders nested backend pages and preserves server pagination', async t => {
+  for (const kind of ['directory', 'activities', 'breakdown', 'invitees']) await t.test(kind, async t => {
+    const row = kind === 'activities' ? { transactionId: 7, transactionReference: 'TX-example', status: 'COMPLETED' } : kind === 'breakdown' ? { key: 'tv', label: 'TV', metrics } : reseller;
+    const result = query => page([row], query.page, query.size);
+    const handler = kind === 'directory' ? result : (_id, query) => result(query);
+    const f = await fixture(t, 'components/resellers/AnalyticsTables.js', { kind, ...(kind === 'invitees' ? { accountId: 42 } : {}) }, { [kind]: handler });
+    assert.equal(f.resource().error, undefined); assert.deepEqual(f.table().rows, [row]);
+    assert.equal(f.table().totalElements, 41); assert.equal(f.table().totalPages, 3);
+    assert.equal(f.table().page, 0); assert.equal(f.table().pageSize, 20); assert.equal(f.table().canPrev, false); assert.equal(f.table().canNext, true);
+    f.table().onPageChange(2); await f.view.flush();
+    const args = f.state.calls.at(-1).args, query = args[kind === 'directory' ? 0 : 1];
+    assert.equal(query.page, 2); assert.equal(f.table().page, 2); assert.equal(f.table().canPrev, true); assert.equal(f.table().canNext, false);
+    f.state.handlers[kind] = () => envelope({ content: [], page: { number: 0, size: 20, totalElements: 0, totalPages: 0 } });
+    f.table().onPageChange(0); await f.view.flush();
+    assert.deepEqual(f.table().rows, []); assert.equal(f.table().totalElements, 0); assert.equal(f.table().canNext, false); assert.equal(f.resource().error, undefined);
+  });
 });
 
 test('summary cards disclose incomplete USD and pending reward synchronization without zeroing unknown values', async t => {
