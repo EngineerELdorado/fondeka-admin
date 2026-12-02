@@ -21,7 +21,7 @@ export function ActivityDetails({ row, onClose }) {
       ['Transaction status', row.status], ['Recognized sale', row.sale ? 'Yes' : 'No'], ['Created', resellerDate(row.createdAt)], ['Refunded', resellerDate(row.refundedAt)],
       ['Product / provider', [row.billProductName, row.billProviderName].filter(Boolean).join(' · ')], ['Service / action', `${row.service} · ${row.action}`],
       ['Payment method', [row.paymentMethodName, row.paymentMethodType].filter(Boolean).join(' · ')], ['Principal', `${analyticsDecimal(row.amount)} ${row.currency || ''}`], ['Gross amount', `${analyticsDecimal(row.grossAmount)} ${row.currency || ''}`],
-      ['USD volume', analyticsUsd(row.volumeUsd)], ['Platform revenue', analyticsUsd(row.platformRevenueUsd)], ['Fondeka net revenue', analyticsUsd(row.netRevenueUsd)]
+      ['USD volume', analyticsUsd(row.volumeUsd)], ['Platform revenue', analyticsUsd(row.platformRevenueUsd)], ['Reseller commission', analyticsUsd(row.resellerCostUsd)], ['Fondeka net revenue', analyticsUsd(row.netRevenueUsd)]
     ]} />
     <h3>Captured attribution & reward</h3><Facts rows={[
       ['Origin', row.origin ? resellerLabel(row.origin) : 'Not captured'], ['Attribution source', row.attributionSource], ['Reward mode', row.rewardMode], ['Decision reason', row.decisionReason], ['Canceled by enrollment', row.cancelledByEnrollment ? 'Yes' : 'No'],
@@ -51,6 +51,7 @@ export default function AnalyticsTable({ kind, filters, options, accountId = nul
   const metricColumns = [
     { key: 'salesCount', label: 'Successful sales', priority: 1, render: row => count(row.metrics?.salesCount) },
     { key: 'volume', label: 'Volume (USD)', priority: 1, render: row => money(row.metrics?.usd?.volume) },
+    { key: 'resellerCommission', label: 'Reseller commission', priority: 1, render: row => money(row.metrics?.usd?.resellerCost) },
     { key: 'netRevenue', label: 'Fondeka net revenue', priority: 1, render: row => <span>{money(row.metrics?.usd?.netRevenue)}{row.metrics?.rewardSyncPendingCount > 0 && <small className={styles.muted}> · {row.metrics.rewardSyncPendingCount} pending reward sync</small>}</span> },
     { key: 'ownSales', label: 'Own / invitee sales', render: row => `${count(row.metrics?.ownSalesCount)} / ${count(row.metrics?.inviteeSalesCount)}` },
     { key: 'lastActivityAt', label: 'Last activity', render: row => resellerDate(row.metrics?.lastActivityAt) }
@@ -74,14 +75,14 @@ export default function AnalyticsTable({ kind, filters, options, accountId = nul
     { key: 'status', label: 'Status', priority: 1, render: row => <span><TransactionStatusBadge value={row.status} />{row.refundedAt && <small> · Refunded</small>}</span> },
     { key: 'origin', label: 'Captured origin', render: row => row.origin ? resellerLabel(row.origin) : 'Not captured' },
     { key: 'amount', label: 'Native principal', render: row => `${analyticsDecimal(row.amount, locale)} ${row.currency || ''}` },
-    { key: 'volumeUsd', label: 'Volume (USD)', render: row => money(row.volumeUsd) }, { key: 'netRevenueUsd', label: 'Fondeka net revenue', render: row => money(row.netRevenueUsd) },
+    { key: 'volumeUsd', label: 'Volume (USD)', render: row => money(row.volumeUsd) }, { key: 'resellerCommission', label: 'Reseller commission', priority: 1, render: row => money(row.resellerCostUsd) }, { key: 'netRevenueUsd', label: 'Fondeka net revenue', render: row => money(row.netRevenueUsd) },
     { key: 'reward', label: 'Captured reward', render: row => row.rewardId == null ? 'No reward record' : `${analyticsDecimal(row.rewardPoints, locale)} ${row.rewardCurrency || ''} · ${resellerLabel(row.rewardStatus)}` },
     { key: 'actions', label: 'Actions', render: row => <button type="button" className="btn-neutral btn-sm" onClick={() => setActivity(row)}>Inspect purchase</button> }
   ];
   return <div className={styles.workspace}>
     <details className="filter-section"><summary>Table options</summary><div className="filter-section__body"><div className={styles.tableControls}><div className={styles.rankings}>
       {kind === 'breakdown' && <Field label="Group by"><select aria-label="Group by" value={groupBy} onChange={event => { setGroupBy(event.target.value); setPage(0); }}>{options.groupBy.map(value => <option key={value} value={value}>{resellerLabel(value)}</option>)}</select></Field>}
-      <Field label="Sort by"><select aria-label="Sort by" value={selectedOrder.sortBy} onChange={event => changeOrder({ ...selectedOrder, sortBy: event.target.value })}>{ANALYTICS_SORTS[kind].filter(value => options.ordering.includes(value)).map(value => <option key={value} value={value}>{resellerLabel(value)}</option>)}</select></Field>
+      <Field label="Sort by"><select aria-label="Sort by" value={selectedOrder.sortBy} onChange={event => changeOrder({ ...selectedOrder, sortBy: event.target.value })}>{ANALYTICS_SORTS[kind].filter(value => options.ordering.includes(value)).map(value => <option key={value} value={value}>{value === 'REWARD_COST_USD' ? 'Reseller commission (USD)' : resellerLabel(value)}</option>)}</select></Field>
       <Field label="Direction"><select aria-label="Direction" value={selectedOrder.direction} onChange={event => changeOrder({ ...selectedOrder, direction: event.target.value })}><option value="DESC">Highest / newest first</option><option value="ASC">Lowest / oldest first</option></select></Field>
       <Field label="Rows per page"><select aria-label="Rows per page" value={size} onChange={event => { setSize(Number(event.target.value)); setPage(0); }}>{[20, 25, 50, 100].filter(value => value <= options.maximumPageSize).map(value => <option key={value} value={value}>{value}</option>)}</select></Field>
     </div><button type="button" className="btn-neutral btn-sm" disabled={resource.loading} onClick={resource.reload}>Refresh table</button></div></div></details>

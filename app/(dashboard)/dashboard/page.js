@@ -93,6 +93,7 @@ const formatEnumLabel = (value) => {
     .join(' ');
 };
 
+const getResellerCostValue = (row) => Number(row?.usdResellerCost ?? row?.resellerCost) || 0;
 const getReferralCostValue = (row) => Number(row?.usdReferralCost ?? row?.referralCost) || 0;
 const getFxMarginValue = (row) => Number(row?.usdFxMarginAmount ?? row?.usdFxMargin ?? row?.fxMargin ?? row?.fxMarginRevenue) || 0;
 const getFeeValue = (row) => Number(row?.usdFee ?? row?.fee ?? row?.fees ?? row?.allFees) || 0;
@@ -113,7 +114,7 @@ const getUnpaidRevenueValue = (row) => {
   if (row?.usdUnpaidRevenue !== undefined && row?.usdUnpaidRevenue !== null) return Number(row.usdUnpaidRevenue) || 0;
   return 0;
 };
-const getNetRevenueValue = (row) => getRevenueValue(row) - getReferralCostValue(row);
+const getNetRevenueValue = (row) => getRevenueValue(row) - getReferralCostValue(row) - getResellerCostValue(row);
 const CARD_TRANSACTION_ACTIONS = new Set(['FUND_CARD', 'WITHDRAW_FROM_CARD', 'CARD_ONLINE_TRANSACTION']);
 
 const getCardTransactionsValue = (row, dashboardData) => {
@@ -619,6 +620,7 @@ export default function DashboardPage() {
           fxMargin: getFxMarginValue(p),
           interestRevenue: getInterestRevenueValue(p),
           referralCost: getReferralCostValue(p),
+          resellerCost: getResellerCostValue(p),
           netRevenue: getNetRevenueValue(p),
           label: p.date
         })),
@@ -670,7 +672,8 @@ export default function DashboardPage() {
   const totalUnpaidRevenue = useMemo(() => getUnpaidRevenueValue(totals), [totals]);
 
   const totalReferralCost = useMemo(() => getReferralCostValue(totals), [totals]);
-  const totalNetRevenue = useMemo(() => totalRevenue - totalReferralCost, [totalRevenue, totalReferralCost]);
+  const totalResellerCost = useMemo(() => getResellerCostValue(totals), [totals]);
+  const totalNetRevenue = useMemo(() => totalRevenue - totalReferralCost - totalResellerCost, [totalRevenue, totalReferralCost, totalResellerCost]);
 
   const providerFeesTotal = useMemo(
     () => timeseries.reduce((sum, point) => sum + (Number(point?.providerFees) || 0), 0),
@@ -1247,6 +1250,7 @@ export default function DashboardPage() {
                         if (name === 'fxMargin') return [formatCurrency(value), 'FX margin'];
                         if (name === 'interestRevenue') return [formatCurrency(value), 'Interest revenue'];
                         if (name === 'referralCost') return [formatCurrency(value), t('dashboard.referralCost')];
+                        if (name === 'resellerCost' || name === t('dashboard.resellerCost')) return [formatCurrency(value), t('dashboard.resellerCost')];
                         if (name === 'netRevenue' || name === t('dashboard.netRevenue')) return [formatCurrency(value), t('dashboard.netRevenue')];
                         return [value, name];
                       }}
@@ -1261,6 +1265,7 @@ export default function DashboardPage() {
                     <Line type="monotone" dataKey="fxMargin" name="FX margin" stroke="#0891b2" strokeWidth={2} dot={false} yAxisId="left" />
                     <Line type="monotone" dataKey="interestRevenue" name="Interest revenue" stroke="#4f46e5" strokeWidth={2} dot={false} yAxisId="left" />
                     <Line type="monotone" dataKey="referralCost" name={t('dashboard.referralCost')} stroke="#ea580c" strokeWidth={2} dot={false} yAxisId="left" />
+                    <Line type="monotone" dataKey="resellerCost" name={t('dashboard.resellerCost')} stroke="#be185d" strokeWidth={2} dot={false} yAxisId="left" />
                     <Line type="monotone" dataKey="netRevenue" name={t('dashboard.netRevenue')} stroke="#7c3aed" strokeWidth={2} dot={false} yAxisId="left" />
                   </LineChart>
                 </ResponsiveContainer>
@@ -1513,6 +1518,7 @@ export default function DashboardPage() {
               { key: 'interestRevenue', label: 'Interest revenue', render: (row) => formatCurrency(getInterestRevenueValue(row)) },
               { key: 'revenue', label: 'Revenue', render: (row) => formatCurrency(getRevenueValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               { key: 'netRevenue', label: t('dashboard.netRevenue'), render: (row) => formatCurrency(getNetRevenueValue(row)) }
             ]}
             rows={data?.services}
@@ -1535,6 +1541,7 @@ export default function DashboardPage() {
               { key: 'interestRevenue', label: 'Interest revenue', render: (row) => formatCurrency(getInterestRevenueValue(row)) },
               { key: 'revenue', label: 'Revenue', render: (row) => formatCurrency(getRevenueValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               { key: 'netRevenue', label: t('dashboard.netRevenue'), render: (row) => formatCurrency(getNetRevenueValue(row)) }
             ]}
             rows={data?.actions}
@@ -1556,6 +1563,7 @@ export default function DashboardPage() {
               { key: 'fxMargin', label: 'FX margin', render: (row) => formatCurrency(getFxMarginValue(row)) },
               { key: 'revenue', label: 'Revenue', render: (row) => formatCurrency(getRevenueValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               { key: 'netRevenue', label: t('dashboard.netRevenue'), render: (row) => formatCurrency(getNetRevenueValue(row)) }
             ]}
             rows={data?.paymentMethods}
@@ -1578,6 +1586,7 @@ export default function DashboardPage() {
               { key: 'commission', label: 'Commission', render: (row) => formatCurrency(row.commission) },
               { key: 'fxMargin', label: 'FX margin', render: (row) => formatCurrency(getFxMarginValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               {
                 key: 'revenue',
                 label: 'Total revenue',
@@ -1605,6 +1614,7 @@ export default function DashboardPage() {
               { key: 'commission', label: 'Commission', render: (row) => formatCurrency(row.commission) },
               { key: 'fxMargin', label: 'FX margin', render: (row) => formatCurrency(getFxMarginValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               {
                 key: 'revenue',
                 label: 'Total revenue',
@@ -1631,6 +1641,7 @@ export default function DashboardPage() {
               { key: 'fxMargin', label: 'FX margin', render: (row) => formatCurrency(getFxMarginValue(row)) },
               { key: 'revenue', label: 'Revenue', render: (row) => formatCurrency(getRevenueValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               { key: 'netRevenue', label: t('dashboard.netRevenue'), render: (row) => formatCurrency(getNetRevenueValue(row)) }
             ]}
             rows={data?.countries}
@@ -1656,6 +1667,7 @@ export default function DashboardPage() {
               { key: 'fxMargin', label: 'FX margin', render: (row) => formatCurrency(getFxMarginValue(row)) },
               { key: 'revenue', label: 'Revenue', render: (row) => formatCurrency(getRevenueValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               { key: 'netRevenue', label: t('dashboard.netRevenue'), render: (row) => formatCurrency(getNetRevenueValue(row)) }
             ]}
             rows={data?.topAccounts}
@@ -1678,6 +1690,7 @@ export default function DashboardPage() {
               { key: 'fxMargin', label: 'FX margin', render: (row) => formatCurrency(getFxMarginValue(row)) },
               { key: 'revenue', label: 'Revenue', render: (row) => formatCurrency(getRevenueValue(row)) },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
+              { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               { key: 'netRevenue', label: t('dashboard.netRevenue'), render: (row) => formatCurrency(getNetRevenueValue(row)) }
             ]}
             rows={data?.statuses}
@@ -1836,6 +1849,7 @@ export default function DashboardPage() {
                 { label: 'Interest revenue', value: formatCurrency(getInterestRevenueValue(totals)), tone: '#4f46e5' },
                 { label: t('dashboard.grossProfit'), value: formatCurrency(grossProfit), tone: '#2563eb' },
                 { label: t('dashboard.referralCost'), value: formatCurrency(totalReferralCost), tone: '#ea580c' },
+                { label: t('dashboard.resellerCost'), value: formatCurrency(totalResellerCost), tone: '#be185d' },
                 { label: t('dashboard.netRevenue'), value: formatCurrency(totalNetRevenue), tone: '#15803d' }
               ].map((item) => (
                 <div

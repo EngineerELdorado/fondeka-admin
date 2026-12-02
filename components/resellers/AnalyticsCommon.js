@@ -37,6 +37,7 @@ export function MetricCards({ metrics, resellerCount }) {
     {resellerCount != null && <div className={styles.metric}><span>Resellers</span><strong>{count(resellerCount)}</strong></div>}
     <div className={styles.metric}><span>Successful sales</span><strong>{count(metrics.salesCount)}</strong><small className={styles.muted}>{count(metrics.ownSalesCount)} own · {count(metrics.inviteeSalesCount)} invitee</small></div>
     <div className={styles.metric}><span>Sale volume</span><strong>{analyticsUsd(metrics.usd?.volume, locale)}</strong>{metrics.usd?.volume == null && metrics.usd?.knownVolume != null && <small className={styles.muted}>Known portion: {analyticsUsd(metrics.usd.knownVolume, locale)}</small>}</div>
+    <div className={styles.metric} title="Captured reseller commission for recognized sales in this period. Current available points are shown separately."><span>Reseller commission</span><strong>{analyticsUsd(metrics.usd?.resellerCost, locale)}</strong></div>
     <div className={`${styles.metric} ${styles.revenue}`}><span>Fondeka net revenue</span><strong>{analyticsUsd(metrics.usd?.netRevenue, locale)}</strong></div>
     {resellerCount == null && <div className={styles.metric}><span>Buyers / products</span><strong>{count(metrics.buyerCount)} / {count(metrics.productCount)}</strong></div>}
   </div>

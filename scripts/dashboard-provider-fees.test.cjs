@@ -6,13 +6,13 @@ const filename = path.join(__dirname, '../app/(dashboard)/dashboard/page.js');
 const walk = (node) => Array.isArray(node) ? node.flatMap(walk) : node?.props ? [node, ...walk(node.props.children)] : [];
 const text = (node) => Array.isArray(node) ? node.map(text).join('') : node?.props ? text(node.props.children) : node == null || typeof node === 'boolean' ? '' : String(node);
 
-async function fixture(t, french = false) {
+async function fixture(t, french = false, resellerCost = 0) {
   const originalInterval = global.setInterval, originalClear = global.clearInterval;
   global.setInterval = () => 1; global.clearInterval = () => {};
   let view;
   t.after(() => { view?.unmount(); global.setInterval = originalInterval; global.clearInterval = originalClear; });
   const labels = { 'dashboard.providerFees': french ? 'Frais fournisseur' : 'Provider fees', 'dashboard.completed': 'Completed', 'dashboard.grossProfit': 'Gross profit', 'dashboard.netRevenue': french ? 'Revenu net' : 'Net Revenue', 'dashboard.completedBreakdownTitle': 'Completed transactions' };
-  const state = { queries: [], response: { totals: { revenue: 100, referralCost: 10, completedCount: 5 }, timeseries: [{ date: '2026-11-01', providerFees: '2.25' }, { date: '2026-11-02', providerFees: 1.5 }, { date: '2026-11-03', providerFees: 0 }] } };
+  const state = { queries: [], response: { totals: { revenue: 100, referralCost: 10, resellerCost, completedCount: 5 }, timeseries: [{ date: '2026-11-01', providerFees: '2.25', revenue: 20, referralCost: 2, resellerCost }, { date: '2026-11-02', providerFees: 1.5 }, { date: '2026-11-03', providerFees: 0 }] } };
   const emptyOptions = { options: async () => [], list: async () => [] };
   view = await mountComponent(filename, { modules: {
     '@/lib/api': { api: { getDashboard: async (query) => { state.queries.push(new URLSearchParams(query)); return structuredClone(state.response); }, transactions: { fundedStuckReport: async () => ({}) }, paymentMethods: emptyOptions, paymentProviders: emptyOptions, billProducts: emptyOptions, billProviders: emptyOptions, countries: emptyOptions } },
@@ -87,4 +87,20 @@ test('every financial breakdown table shows its own provider fees and uses the N
   const line = f.view.nodes().find((node) => node.type === 'Line' && node.props.dataKey === 'netRevenue');
   assert.equal(line.props.name, 'Net Revenue');
   assert.doesNotMatch(f.view.text(), /Net profit/);
+});
+
+
+test('net revenue excludes reseller commissions once in cards, tables and the daily trend', async (t) => {
+  const f = await fixture(t, false, 15);
+  assert.equal(f.value('Gross profit'), '$100.00');
+  assert.equal(f.value('Net Revenue'), '$75.00');
+  const tables = f.view.nodes().filter((node) => node.props.columns?.some((column) => column.key === 'netRevenue'));
+  for (const table of tables) {
+    assert.equal(table.props.columns.find((c) => c.key === 'resellerCost').render({ resellerCost: 3 }), '$3.00');
+    assert.equal(table.props.columns.find((c) => c.key === 'netRevenue').render({ revenue: 20, referralCost: 2, resellerCost: 3, providerFees: 7 }), '$15.00');
+  }
+  const chart = f.view.nodes().find((node) => node.type === 'LineChart');
+  assert.equal(chart.props.data[0].netRevenue, 3);
+  assert.equal(chart.props.data[0].resellerCost, 15);
+  assert.ok(f.view.nodes().some((node) => node.type === 'Line' && node.props.dataKey === 'resellerCost'));
 });

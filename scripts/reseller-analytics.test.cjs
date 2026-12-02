@@ -94,6 +94,7 @@ test('rankings preserve financial filters, and endpoint ordering cannot leak an 
   const h = await load('lib/reseller-analytics.js'), opts = await options(), filters = { from: '2026-11-01', to: '2026-11-30', timeZone: 'UTC', statuses: 'COMPLETED', salesOnly: false };
   const inactive = h.analyticsRanking('inactive', filters); assert.equal(inactive.filters.activity, 'WITHOUT_ACTIVITY'); assert.equal(inactive.filters.salesOnly, false);
   const volume = h.analyticsRanking('volume', inactive.filters); assert.equal(volume.filters.activity, undefined); assert.equal(volume.sortBy, 'VOLUME_USD'); assert.equal(volume.filters.statuses, 'COMPLETED');
+  const commission = h.analyticsRanking('commission', filters); assert.equal(commission.sortBy, 'REWARD_COST_USD'); assert.equal(commission.filters.statuses, 'COMPLETED');
   assert.throws(() => h.analyticsPageQuery(filters, 'activities', { sortBy: 'SALES_COUNT' }, opts));
   assert.throws(() => h.analyticsPageQuery(filters, 'directory', { page: 100001 }, opts)); assert.throws(() => h.analyticsPageQuery(filters, 'directory', { size: 101 }, opts));
   assert.equal(h.analyticsPageQuery(filters, 'activities', {}, opts).sortBy, 'CREATED_AT'); assert.equal(h.analyticsPageQuery(filters, 'breakdown', { groupBy: 'MONTH' }, opts).groupBy, 'MONTH');
@@ -146,6 +147,31 @@ test('every analytics table renders nested backend pages and preserves server pa
 test('summary cards disclose incomplete USD and pending reward synchronization without zeroing unknown values', async t => {
   const f = await fixture(t, 'components/resellers/AnalyticsCommon.js', { resellerCount: 100, metrics: { ...metrics, usd: { ...metrics.usd, volume: null, netRevenue: null, knownVolume: '900.10', missingConversionCount: 2 } } }, {}, 'MetricCards');
   assert.match(f.view.text(), /Resellers100/); assert.match(f.view.text(), /Sale volumeUnavailable/); assert.match(f.view.text(), /Known portion: 900.10 USD/); assert.match(f.view.text(), /Fondeka net revenueUnavailable/); assert.match(f.view.text(), /2 sales have incomplete/); assert.match(f.view.text(), /2 transactions await reward synchronization/);
+});
+
+test('reseller commission appears in summary and profile cards and every aggregate table without substituting available points', async t => {
+  for (const resellerCount of [100, undefined]) {
+    const f = await fixture(t, 'components/resellers/AnalyticsCommon.js', { resellerCount, metrics }, {}, 'MetricCards');
+    assert.match(f.view.text(), /Reseller commission4.00 USD/);
+  }
+  for (const kind of ['directory', 'breakdown', 'invitees']) {
+    const f = await fixture(t, 'components/resellers/AnalyticsTables.js', { kind, ...(kind === 'invitees' ? { accountId: 42 } : {}) });
+    const column = f.table().columns.find(column => column.key === 'resellerCommission');
+    assert.equal(column.label, 'Reseller commission'); assert.equal(column.render({ metrics }), '4.00 USD');
+    assert.equal(column.render({ metrics: { usd: { resellerCost: null } } }), 'Unavailable');
+    assert.equal(column.render({ metrics: { usd: { resellerCost: 0 } } }), '0.00 USD');
+  }
+});
+
+test('purchase commission uses the captured USD cost independently of native reward points', async t => {
+  const f = await fixture(t, 'components/resellers/AnalyticsTables.js', { kind: 'activities' });
+  const column = f.table().columns.find(column => column.key === 'resellerCommission');
+  assert.equal(column.render({ resellerCostUsd: '2.50', rewardPoints: '5000', rewardCurrency: 'CDF' }), '2.50 USD');
+  assert.equal(column.render({ resellerCostUsd: 0 }), '0.00 USD');
+  assert.equal(column.render({ rewardPoints: 5, rewardCurrency: 'USD' }), 'Unavailable');
+  const d = await fixture(t, 'components/resellers/AnalyticsTables.js', { row: { transactionId: 7, resellerCostUsd: '2.50' } }, {}, 'ActivityDetails');
+  const rows = d.view.nodes().filter(node => node.type === 'facts').flatMap(node => node.props.rows);
+  assert.deepEqual(rows.find(([label]) => label === 'Reseller commission'), ['Reseller commission', '2.50 USD']);
 });
 
 test('workspace fetches summary totals for the full applied filter set, never from a displayed page, and drafts do not trigger reads', async t => {

@@ -137,7 +137,7 @@ Requires the backend cross-border support and migration `20270161_cross_border_t
 
 Open **Reseller program → Analytics** (`/dashboard/resellers`). This is the default reseller view for ADMIN and SUPER_ADMIN. Existing account links (`?accountId=…`) still open enrollment management. Management writes retain their existing SUPER_ADMIN authorization.
 
-The Analytics view includes a searchable directory, ranking presets, complete filtered summary cards, global activities and paginated breakdowns. **View reseller** opens activities, product/monthly breakdowns, invitees, current points/effective eligibility and account-specific rules/behavior. **Enrollment & account settings** returns to the existing management workspace.
+The Analytics view includes a searchable directory, ranking presets, complete filtered summary cards, global activities and paginated breakdowns. Reseller commission is shown in summary/profile cards and the directory, breakdown and invitee tables using `metrics.usd.resellerCost`; **Highest commission** ranks that captured cost. Activity rows/details use `resellerCostUsd` from the backend. Missing USD values remain unavailable. These amounts are the recorded commission for the selected transactions, separate from currently available/redeemable points. **View reseller** opens activities, product/monthly breakdowns, invitees, current points/effective eligibility and account-specific rules/behavior. **Enrollment & account settings** returns to the existing management workspace.
 
 All analytics requests are read-only under `/resellers/analytics`:
 
