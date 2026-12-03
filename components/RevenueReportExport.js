@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
+import { ReportExportProgress } from '@/components/ExportProgress';
 import { checkedReport, clearReportRecovery, previousReportMonth, readReportIntent, reportDownload, reportPollDelay, reportRequest, reportStorageKey, reportToday, shiftReportMonth, terminalReport } from '@/lib/revenue-reports';
 import styles from './RevenueReportExport.module.css';
 
@@ -161,9 +162,10 @@ export default function RevenueReportExport() {
         <p className={styles.description}>{text('Fondeka income less referral and reseller rewards. Provider charges and payment principal are excluded from income. Current-month reports end today.', 'Revenus Fondeka, déduction faite des récompenses de parrainage et de revente. Les frais des prestataires et le principal des paiements sont exclus des revenus. Le mois en cours s’arrête à aujourd’hui.')}</p>
         <button className="btn-primary" disabled={busy || !storageReady}>{text('Generate PDF', 'Générer le PDF')}</button>
       </form>}
-      {intent && <div className={styles.progress} aria-live="polite">
+      {intent && <div className={styles.progress}>
+        <ReportExportProgress key={intent.key} intent={intent} job={job} operation={operation} error={error} autoPaused={autoPaused} reads={reads} delay={reportPollDelay(reads)} visible={open && visible} expired={expired} />
         {legacyRevenue && <p>{text('This saved report shows revenue. Start a new report to obtain transaction net profit.', 'Ce rapport enregistré présente les revenus. Créez un nouveau rapport pour obtenir le bénéfice des transactions.')}</p>}
-        <strong>{job ? states[expired ? 'EXPIRED' : job.status] : text('Submission awaiting confirmation', 'Confirmation de la demande en attente')}</strong>
+        {(terminalReport(job) || expired) && <strong role="status">{states[expired ? 'EXPIRED' : job.status]}</strong>}
         <span>{job ? `${job.fromDate} → ${job.toDate}` : intent.request.month || `${intent.request.from} → ${intent.request.to}`} · {intent.request.language.toUpperCase()} · {intent.request.timeZone}</span>
         {job?.monthToDate && <small>{text('Month to date', 'Mois en cours')}</small>}
         {job?.id && <small>{text('Report reference: ', 'Référence : ')}{job.id}</small>}
@@ -174,7 +176,6 @@ export default function RevenueReportExport() {
           {intent.jobId ? <button className="btn-neutral" disabled={busy} onClick={() => check(true)}>{text('Check progress / refresh link', 'Vérifier / actualiser le lien')}</button> : <button className="btn-neutral" disabled={busy} onClick={submit}>{text('Retry this submission', 'Réessayer cette demande')}</button>}
           {(terminalReport(job) || expired || rejected) && <button className="btn-neutral" disabled={busy} onClick={reset}>{text('New report', 'Nouveau rapport')}</button>}
         </div>
-        {busy && <small>{operation === 'submit' ? text('Submitting…', 'Envoi…') : text('Checking…', 'Vérification…')}</small>}
         {job?.status === 'COMPLETED' && !download && !expired && <small>{text('Check progress to obtain a fresh download link.', 'Vérifiez l’avancement pour obtenir un nouveau lien de téléchargement.')}</small>}
         {autoPaused && !terminalReport(job) && !expired && <small>{text('Automatic checks paused. Use Check progress to continue.', 'Vérifications automatiques en pause. Cliquez sur Vérifier pour continuer.')}</small>}
       </div>}

@@ -7,6 +7,7 @@ import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
+import ExportProgress from '@/components/ExportProgress';
 import { DataTable } from '@/components/DataTable';
 import { auditMoney, canReadRefundAudit } from '@/lib/payout-refund-audit';
 import { initialProviderFilters, providerDocumentRequest, providerIssues, providerQuery } from '@/lib/provider-investigations';
@@ -38,6 +39,7 @@ function PreviewDialog({ preview, onClose, onDownload, downloading, error }) {
       <p className={styles.request}>{document.message}</p>
       <div className={base.notice}>Only this provider&apos;s recorded events are included. Credentials are redacted. Recorded errors do not establish the final settlement outcome; later responses are retained below.</div>
       {(document.missingRequests > 0 || document.missingResponses > 0) && <div className={styles.gaps}><strong>Evidence gaps</strong><span>{document.missingRequests} without a captured request · {document.missingResponses} without a captured response or saved reporting check</span></div>}
+      {downloading && <ExportProgress status="REQUESTING" />}
       <div className={styles.previewActions}><button className={base.primary} disabled={downloading} onClick={() => onDownload('pdf')}>{downloading ? 'Generating…' : 'Download PDF'}</button><button className={base.button} disabled={downloading} onClick={() => onDownload('json')}>Download JSON evidence</button><small>Review the document before sharing it with the provider.</small></div>
       <div className={styles.transactionList}>{document.transactions.map((tx, index) => <details className={styles.transaction} key={tx.id} open={index === 0}>
         <summary><span><small>{String(index + 1).padStart(2, '0')}</small><strong>{tx.reference}</strong></span><span>{auditMoney(tx.amount, tx.currency)}<em>Local: {tx.localStatus}</em></span></summary>
@@ -177,6 +179,7 @@ function Workspace() {
     <section className={base.overview}><div className={base.sectionTop}><div><h2>Prepare the provider document</h2><p>Review the payloads and responses, then download the PDF to share.</p></div><span className={styles.count}>{Number(count).toLocaleString()} transaction{count === 1 ? '' : 's'}</span></div>
       <div className={styles.details}><label><span>Document title · optional</span><input aria-label="Document title" maxLength={160} value={details.title} placeholder={`Transaction investigation - ${filters.provider || 'provider'}`} onChange={(e) => setDetails({ ...details, title: e.target.value })} /></label><label><span>Provider case reference · optional</span><input aria-label="Provider case reference" maxLength={120} value={details.caseReference} placeholder="Existing support ticket or case number" onChange={(e) => setDetails({ ...details, caseReference: e.target.value })} /></label><label className={styles.message}><span>Investigation request · optional</span><textarea aria-label="Investigation request" rows={3} maxLength={2000} value={details.message} placeholder="Please investigate these attempts and confirm the final settlement status, processing timestamps and reason for each error." onChange={(e) => setDetails({ ...details, message: e.target.value })} /></label></div>
       {count > limit && <div className={base.notice}>This selection exceeds {limit} transactions. Narrow the filters or select the transactions to include.</div>}
+      {preparing && <ExportProgress status="REQUESTING" destination="preview" />}
       <div className={styles.prepareActions}><span>{dirtyFilters ? 'Apply your filter changes before preparing a document.' : 'Credential fields are redacted automatically. The report includes references, timestamps, original recorded payloads and responses.'}</span><button className={base.primary} disabled={preparing || loading || dirtyFilters || count < 1 || count > limit} onClick={prepare}>{preparing ? 'Preparing preview…' : 'Preview document'}</button></div>
     </section>
     {openPreview && preview && <PreviewDialog preview={preview} downloading={downloading} error={error} onClose={() => setOpenPreview(false)} onDownload={download} />}

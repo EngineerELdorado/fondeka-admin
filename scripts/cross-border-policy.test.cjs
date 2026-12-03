@@ -191,6 +191,6 @@ test('refresh observes other administrators; late reads and writes cannot overwr
 
 test('French labels distinguish permission from inheritance', async t => {
   const f = await fixture(t, { locale: 'fr-CD', enabled: false });
-  assert.match(f.view.text(), /Autoriser les transactions transfrontalières/); assert.equal(f.control('Autorisation par défaut').value, 'domestic');
-  await f.change('Autorisation par défaut', 'allow'); await f.view.click('Enregistrer la valeur globale'); assert.match(f.view.text(), /Politique des transactions transfrontalières enregistrée/);
+  assert.match(f.view.text(), /Autoriser les transactions internationales/); assert.equal(f.control('Autorisation par défaut').value, 'domestic');
+  await f.change('Autorisation par défaut', 'allow'); await f.view.click('Enregistrer la valeur globale'); assert.match(f.view.text(), /Politique des transactions internationales enregistrée/);
 });

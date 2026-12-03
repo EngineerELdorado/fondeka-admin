@@ -9,6 +9,8 @@ import { PresentationSelect, NonRegulatorContent, PresentationLink as Link } fro
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/contexts/AuthContext';
+import ExportProgress from '@/components/ExportProgress';
 import { DataTable } from '@/components/DataTable';
 import { ReferralPromptPanel } from '@/components/ReferralPromptPanel';
 
@@ -413,6 +415,11 @@ const downloadText = (content, filename, contentType = 'text/plain;charset=utf-8
 };
 
 export default function ReferralCampaignsPage() {
+  const { session, adminProfile } = useAuth();
+  const exportActor = `${session?.tokens?.accessToken?.payload?.sub || adminProfile?.id || ''}:${adminProfile?.role || ''}`;
+  const exportOwner = useRef(exportActor); exportOwner.current = exportActor;
+  const exportRequest = useRef(null), [exportingLedger, setExportingLedger] = useState(false);
+  useEffect(() => { exportRequest.current?.abort(); exportRequest.current = null; setExportingLedger(false); return () => { exportRequest.current?.abort(); exportRequest.current = null; }; }, [exportActor]);
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
@@ -1062,6 +1069,8 @@ export default function ReferralCampaignsPage() {
   };
 
   const exportCsv = async () => {
+    if (exportRequest.current) return;
+    const owner = exportActor, abort = new AbortController(); exportRequest.current = abort; setExportingLedger(true);
     setError(null);
     setInfo(null);
     try {
@@ -1071,13 +1080,14 @@ export default function ReferralCampaignsPage() {
       const toIso = dateFilterIso(analyticsTo, { boundary: 'end' });
       if (fromIso) params.set('from', fromIso);
       if (toIso) params.set('to', toIso);
-      const csv = await api.referrals.exportRewardLedgerCsv(params);
+      const csv = await api.referrals.exportRewardLedgerCsv(params, { signal: abort.signal });
+      if (abort.signal.aborted || exportOwner.current !== owner) return;
       const filename = `referral-reward-ledger-${new Date().toISOString().slice(0, 10)}.csv`;
       downloadText(csv, filename, 'text/csv;charset=utf-8');
       setInfo('CSV export downloaded.');
     } catch (err) {
-      setError(err?.message || 'Failed to export CSV');
-    }
+      if (!abort.signal.aborted && exportOwner.current === owner) setError(err?.message || 'Failed to export CSV');
+    } finally { if (exportRequest.current === abort) { exportRequest.current = null; if (!abort.signal.aborted && exportOwner.current === owner) setExportingLedger(false); } }
   };
 
   const campaignColumns = [
@@ -1587,10 +1597,11 @@ export default function ReferralCampaignsPage() {
           <button type="button" className="btn-primary" onClick={fetchAnalytics} disabled={analyticsLoading}>
             {analyticsLoading ? 'Loading…' : 'Refresh analytics'}
           </button>
-          <button type="button" className="btn-neutral" onClick={exportCsv}>
+          <button type="button" className="btn-neutral" disabled={exportingLedger} aria-busy={exportingLedger} onClick={exportCsv}>
             Export reward ledger CSV
           </button>
         </div>
+        {exportingLedger && <ExportProgress status="REQUESTING" format="CSV" />}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '0.6rem' }}>
           <div className="card"><strong>Invites:</strong> {analytics?.funnel?.invites ?? '—'}</div>
           <div className="card"><strong>Signups:</strong> {analytics?.funnel?.signups ?? '—'}</div>

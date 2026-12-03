@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import MonthPicker from '@/components/MonthPicker';
+import { ReportExportProgress } from '@/components/ExportProgress';
 import { checkedReport, clearReportRecovery, previousReportMonth, readReportIntent, reportDownload, reportPollDelay, reportRequest, reportStorageKey, terminalReport } from '@/lib/expense-reports';
 import styles from './RevenueReportExport.module.css';
 
@@ -141,8 +142,9 @@ export default function ExpenseReportExport() {
         <p className={styles.description}>{text('Unfilled amounts and missing months are identified. No currency conversion or partial-month estimates are applied.', 'Les montants vides et les mois manquants sont signalés. Aucune conversion de devise ni estimation de mois partiel n’est appliquée.')}</p>
         <button className="btn-primary" disabled={busy || !storageReady}>{text('Generate PDF', 'Générer le PDF')}</button>
       </form>}
-      {intent && <div className={styles.progress} aria-live="polite">
-        <strong>{job ? states[expired ? 'EXPIRED' : job.status] : text('Submission awaiting confirmation', 'Confirmation de la demande en attente')}</strong>
+      {intent && <div className={styles.progress}>
+        <ReportExportProgress key={intent.key} intent={intent} job={job} operation={operation} error={error} autoPaused={autoPaused} reads={reads} delay={reportPollDelay(reads)} visible={open && visible} expired={expired} />
+        {(terminalReport(job) || expired) && <strong role="status">{states[expired ? 'EXPIRED' : job.status]}</strong>}
         <span>{job ? `${job.fromDate} → ${job.toDate}` : intent.request.month || `${intent.request.from} → ${intent.request.to}`} · {intent.request.language.toUpperCase()} · {intent.request.currency} · {intent.request.timeZone}</span>
         {job?.monthToDate && <small>{text('Month to date', 'Mois en cours')}</small>}
         {job?.id && <small>{text('Report reference: ', 'Référence : ')}{job.id}</small>}
@@ -153,7 +155,6 @@ export default function ExpenseReportExport() {
           {intent.jobId ? <button className="btn-neutral" disabled={busy} onClick={() => check(true)}>{text('Check progress / refresh link', 'Vérifier / actualiser le lien')}</button> : <button className="btn-neutral" disabled={busy} onClick={submit}>{text('Retry this submission', 'Réessayer cette demande')}</button>}
           {(terminalReport(job) || expired || rejected) && <button className="btn-neutral" disabled={busy} onClick={reset}>{text('New report', 'Nouveau rapport')}</button>}
         </div>
-        {busy && <small>{operation === 'submit' ? text('Submitting…', 'Envoi…') : text('Checking…', 'Vérification…')}</small>}
         {job?.status === 'COMPLETED' && !download && !expired && <small>{text('Check progress to obtain a fresh download link.', 'Vérifiez l’avancement pour obtenir un nouveau lien de téléchargement.')}</small>}
         {autoPaused && !terminalReport(job) && !expired && <small>{text('Automatic checks paused. Use Check progress to continue.', 'Vérifications automatiques en pause. Cliquez sur Vérifier pour continuer.')}</small>}
       </div>}

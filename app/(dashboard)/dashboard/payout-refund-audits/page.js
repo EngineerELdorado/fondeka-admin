@@ -7,6 +7,7 @@ import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
+import ExportProgress from '@/components/ExportProgress';
 import { DataTable } from '@/components/DataTable';
 import { RestrictionPreviewDialog, RecoveryAccountDialog } from '@/components/RefundRecoveryDialog';
 import { activeAudit, auditCsv, auditMoney, auditOutcomes, auditQuery, auditScope, canReadRefundAudit, creditTotals, outcomeInfo } from '@/lib/payout-refund-audit';
@@ -248,6 +249,7 @@ function Workspace() {
         <p className={styles.contextNote}>Not-found and declined results do not prove that a recipient was unpaid. Refund totals are historical credits; later recoveries are not deducted.</p>
       </section>
       <section className={styles.results} aria-label="Audit results">
+        {exporting && <ExportProgress status="REQUESTING" />}
         <div className={styles.sectionTop}><div className={styles.tabs} role="tablist" aria-label="Results view">{['accounts', 'transactions'].map((value) => <button key={value} role="tab" aria-selected={view === value} onClick={() => { setView(value); setPage(0); }}>{value === 'accounts' ? 'Accounts' : 'Transactions'}</button>)}</div><div className={styles.exports}><button className={styles.button} disabled={run.status !== 'COMPLETED' || denied} onClick={() => setRestrictionPreview(true)}>Restrict confirmed accounts</button><Link className={styles.button} style={{ textDecoration: 'none' }} href={providerReportHref()}>Provider document</Link><button className={styles.button} disabled={exporting || denied} onClick={() => exportReport('csv')}>{exporting ? 'Exporting…' : 'Export CSV'}</button><button className={styles.button} disabled={exporting || denied} onClick={() => exportReport('json')}>Evidence JSON</button></div></div>
         <details className="filter-section"><summary>Filters</summary><form className={styles.filters} onSubmit={apply}>
           <label className={styles.search}><span>Search</span><input aria-label="Search accounts or payouts" placeholder="Name, email, reference or ID" value={draft.query} maxLength={200} onChange={(e) => setDraft({ ...draft, query: e.target.value })} /></label>

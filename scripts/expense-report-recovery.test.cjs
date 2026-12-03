@@ -31,7 +31,7 @@ async function panel(t, options = {}) {
   const mount = async () => {
     const view = await mountComponent(path.join(root, 'components/ExpenseReportExport.js'), { props: {}, modules: {
       '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: state.profile }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) },
-      '@/lib/api': { api }, '@/lib/expense-reports': h, '@/components/MonthPicker': { __esModule: true, default: 'month-picker' }, './RevenueReportExport.module.css': { __esModule: true, default: {} }
+      '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api }, '@/lib/expense-reports': h, '@/components/MonthPicker': { __esModule: true, default: 'month-picker' }, './RevenueReportExport.module.css': { __esModule: true, default: {} }
     } }); views.push(view); await view.flush(); return view;
   };
   const view = await mount();
@@ -69,7 +69,7 @@ test('automatic expense checks pause while hidden and stop at twelve; a manual r
 test('status errors pause checks, retain the last job and never repeat creation', async t => {
   const p = await panel(t, { get: async () => { throw new Error('Progress unavailable'); } });
   await p.view.click('Export expense PDF'); await send(p.view); await p.tick();
-  assert.match(p.view.text(), /Progress unavailable/); assert.match(p.view.text(), /Queued/); assert.equal(await p.tick(), false);
+  assert.match(p.view.text(), /Progress unavailable/); assert.equal(p.view.nodes().find(node => node.type === 'report-export-progress').props.job.status, 'QUEUED'); assert.equal(await p.tick(), false);
   assert.equal(p.state.posts.length, 1); assert.equal(p.state.gets.length, 1);
 });
 

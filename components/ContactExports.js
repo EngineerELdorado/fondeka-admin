@@ -7,6 +7,7 @@ import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { ContactExportAudience } from '@/components/ContactExportAudience';
 import { isRegulatorRestrictedService } from '@/lib/regulator-presentation';
 import { api } from '@/lib/api';
+import ExportProgress from '@/components/ExportProgress';
 import { canExportContacts, contactAudienceFields, contactExportAudience, contactExportDownload, contactExportFields, contactExportJob, contactExportPayload, emptyContactAudience, isContactExportId } from '@/lib/contact-exports';
 
 const grid = { display: 'grid', gap: '0.85rem', minWidth: 0 };
@@ -29,6 +30,8 @@ export function ContactExports({ initialJobId = '' }) {
   const [initialised, setInitialised] = useState(false), [loadingJob, setLoadingJob] = useState(false), [jobReload, setJobReload] = useState(0);
   const [creating, setCreating] = useState(false), [error, setError] = useState(''), [jobError, setJobError] = useState('');
   const [now, setNow] = useState(Date.now);
+  const [statusReads, setStatusReads] = useState(0);
+  const [checksStopped, setChecksStopped] = useState(false);
   const createLock = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -67,21 +70,22 @@ export function ContactExports({ initialJobId = '' }) {
     let cancelled = false, timer, busy = false;
     const read = async () => {
       if (cancelled || busy || document.visibilityState === 'hidden') return;
-      clearTimeout(timer); busy = true; setLoadingJob(true);
+      clearTimeout(timer); busy = true; setLoadingJob(true); setChecksStopped(false);
       let poll = true;
       try {
         const response = await api.accounts.contactExports.get(jobId);
         if (cancelled) return;
         const next = contactExportJob(response, jobId);
-        setJob(next); setJobError(''); setNow(Date.now()); remember(next.jobId);
+        setJob(next); setJobError(''); setChecksStopped(false); setNow(Date.now()); remember(next.jobId);
         poll = ['QUEUED', 'RUNNING'].includes(next.status);
       } catch (err) {
         if (cancelled) return;
         setJobError(err?.status === 404 ? 'Export not found, or you do not have access to it. Check the job ID.' : displayError(err));
+        setChecksStopped([400, 403, 404].includes(err?.status));
         if ([400, 403, 404].includes(err?.status)) { setJob(null); poll = false; }
       } finally {
         busy = false;
-        if (!cancelled) { setLoadingJob(false); if (poll) timer = setTimeout(read, 4000); }
+        if (!cancelled) { setLoadingJob(false); setStatusReads(value => value + 1); if (poll) timer = setTimeout(read, 4000); }
       }
     };
     const onVisible = () => { if (document.visibilityState === 'visible') void read(); };
@@ -143,8 +147,9 @@ export function ContactExports({ initialJobId = '' }) {
 
     {jobId ? <section className="card" aria-label="Export progress" style={grid}>
       <div style={{ ...actions, justifyContent: 'space-between' }}><h2 style={{ margin: 0 }}>Latest export</h2><strong role="status">{status || (loadingJob ? 'Loading…' : 'Status unavailable')}</strong></div>
+      <ExportProgress runKey={jobId} status={status || 'WAITING'} format="CSV" checking={loadingJob} paused={checksStopped && !loadingJob} autoChecking={Boolean(active && !checksStopped && !loadingJob)} nextCheckDelayMs={4000} readCount={statusReads} createdAt={job?.createdAt} rowCount={job?.rowCount} />
       {job ? <>
-        <div>{statusCopy[status]} <strong>{job.rowCount.toLocaleString()} rows processed</strong></div>
+        {!active && <div>{statusCopy[status]} <strong>{job.rowCount.toLocaleString()} rows processed</strong></div>}
         {status === 'FAILED' && job.error ? <div role="alert" className="alert alert-error">{job.error}</div> : null}
         <div style={actions}>
           {download ? <a className="btn-primary" href={download} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer">Download CSV</a> : null}
@@ -183,6 +188,7 @@ export function ContactExports({ initialJobId = '' }) {
       {error ? <div role="alert" className="alert alert-error">{error}</div> : null}
       {active ? <div>One export is already queued or running. You can start another when it finishes.</div> : null}
       <div><button type="button" className="btn-primary" disabled={disabled || schemaLoading || !validation.payload} onClick={() => void start()}>{creating ? 'Starting export…' : 'Start contact export'}</button></div>
+      {creating && <ExportProgress status="SUBMITTING" format="CSV" />}
       <small style={{ color: 'var(--muted)' }}>Creates a CSV only. No campaign or email is sent. Exported contacts do not indicate marketing subscription status.</small>
     </section>
   </div>;

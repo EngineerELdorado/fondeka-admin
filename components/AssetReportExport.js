@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
+import { ReportExportProgress } from '@/components/ExportProgress';
 import { checkedReport, clearReportRecovery, readReportIntent, reportDownload, reportPollDelay, reportRequest, reportStorageKey, terminalReport } from '@/lib/asset-reports';
 import styles from './RevenueReportExport.module.css';
 
@@ -153,8 +154,9 @@ export default function AssetReportExport({ categories, selectedAsOf, selectedCa
         <p className={styles.description}>{text('Missing valuations are identified. Totals include held entries only. No automatic currency conversion is applied.', 'Les valorisations manquantes sont signalées. Les totaux comprennent uniquement les fiches détenues. Aucune conversion de devise n’est appliquée.')}</p>
         <button className="btn-primary" disabled={busy || !storageReady}>{text('Generate PDF', 'Générer le PDF')}</button>
       </form>}
-      {intent && <div className={styles.progress} aria-live="polite">
-        <strong>{job ? states[expired ? 'EXPIRED' : job.status] : text('Submission awaiting confirmation', 'Confirmation de la demande en attente')}</strong>
+      {intent && <div className={styles.progress}>
+        <ReportExportProgress key={intent.key} intent={intent} job={job} operation={operation} error={error} autoPaused={autoPaused} reads={reads} delay={reportPollDelay(reads)} visible={open && visible} expired={expired} />
+        {(terminalReport(job) || expired) && <strong role="status">{states[expired ? 'EXPIRED' : job.status]}</strong>}
         <span>{job?.asOf || intent.request.asOf} · {intent.request.language.toUpperCase()} · {intent.request.currency} · {intent.request.timeZone}</span>
         {job?.id && <small>{text('Report reference: ', 'Référence : ')}{job.id}</small>}
         {job?.errorMessage && <p>{job.errorMessage}</p>}
@@ -164,7 +166,6 @@ export default function AssetReportExport({ categories, selectedAsOf, selectedCa
           {intent.jobId ? <button className="btn-neutral" disabled={busy} onClick={() => check(true)}>{text('Check progress / refresh link', 'Vérifier / actualiser le lien')}</button> : <button className="btn-neutral" disabled={busy} onClick={submit}>{text('Retry this submission', 'Réessayer cette demande')}</button>}
           {(terminalReport(job) || expired || rejected) && <button className="btn-neutral" disabled={busy} onClick={reset}>{text('New report', 'Nouveau rapport')}</button>}
         </div>
-        {busy && <small>{operation === 'submit' ? text('Submitting…', 'Envoi…') : text('Checking…', 'Vérification…')}</small>}
         {job?.status === 'COMPLETED' && !download && !expired && <small>{text('Check progress to obtain a fresh download link.', 'Vérifiez l’avancement pour obtenir un nouveau lien de téléchargement.')}</small>}
         {autoPaused && !terminalReport(job) && !expired && <small>{text('Automatic checks paused. Use Check progress to continue.', 'Vérifications automatiques en pause. Cliquez sur Vérifier pour continuer.')}</small>}
       </div>}

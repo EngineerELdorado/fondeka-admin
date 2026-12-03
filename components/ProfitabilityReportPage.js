@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import MonthPicker from '@/components/MonthPicker';
+import { ReportExportProgress } from '@/components/ExportProgress';
 import { checkedReport, checkedAnalysis, clearReportRecovery, formatMoney, reportToday, readReportIntent, reportDownload, reportPollDelay, reportRequest, reportStorageKey, terminalReport } from '@/lib/profitability-reports';
 import Link from 'next/link';
 import { Bar, BarChart, CartesianGrid, Legend, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
@@ -181,8 +182,9 @@ export default function ProfitabilityReportPage() {
       </fieldset>
       <div className={styles.formFooter}><button className="btn-primary" disabled={busy || !storageReady}>{text('Generate company health report', 'Générer le rapport de santé financière')}</button></div>
     </form>}
-    {intent && !reportReady && <section className={`card ${styles.progress}`} aria-live="polite">
-      <div className={styles.progressHeading}><strong>{job ? states[expired ? 'EXPIRED' : job.status] : text('Submission awaiting confirmation', 'Confirmation de la demande en attente')}</strong><p>{job ? `${job.fromDate} → ${job.toDate}` : intent.request.month || `${intent.request.from} → ${intent.request.to}`}</p></div>
+    {intent && !reportReady && <section className={`card ${styles.progress}`}>
+      <ReportExportProgress key={intent.key} intent={intent} job={job} operation={operation} error={error} autoPaused={autoPaused} reads={reads} delay={reportPollDelay(reads)} visible={open && visible} expired={expired} format={intent.request.format} />
+      <div className={styles.progressHeading}>{(terminalReport(job) || expired) && <strong role="status">{states[expired ? 'EXPIRED' : job.status]}</strong>}<p>{job ? `${job.fromDate} → ${job.toDate}` : intent.request.month || `${intent.request.from} → ${intent.request.to}`}</p></div>
       <details className={styles.reportDetails}><summary>{text('Report details', 'Détails du rapport')}</summary><dl className={styles.metadataGrid}>
         {job?.id && <div><dt>{text('Report reference', 'Référence du rapport')}</dt><dd>{job.id}</dd></div>}
         <div><dt>{text('Currency', 'Devise')}</dt><dd>USD</dd></div>
@@ -190,7 +192,6 @@ export default function ProfitabilityReportPage() {
         <div><dt>{text('Format', 'Format')}</dt><dd>{intent.request.format}</dd></div>
         <div><dt>{text('Timezone', 'Fuseau horaire')}</dt><dd>{intent.request.timeZone}</dd></div>
       </dl></details>
-      {busy && <small>{operation === 'submit' ? text('Submitting…', 'Envoi…') : text('Checking report…', 'Vérification du rapport…')}</small>}
       {!terminalReport(job) && <small>{text('You may leave this page and return to check progress. Reloading does not create another report.', 'Vous pouvez quitter cette page puis revenir suivre l’avancement. Un rechargement ne crée pas un autre rapport.')}</small>}
       {autoPaused && !terminalReport(job) && <small>{text('Automatic checks paused after an error or 12 reads. Check progress manually to continue.', 'Vérifications automatiques en pause après une erreur ou 12 lectures. Cliquez sur Vérifier pour continuer.')}</small>}
       {job?.errorMessage && <p role="alert">{job.errorMessage}</p>}

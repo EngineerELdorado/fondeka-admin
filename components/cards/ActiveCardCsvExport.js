@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
+import ExportProgress from '@/components/ExportProgress';
 
 export default function ActiveCardCsvExport() {
   const { session, adminProfile, enableRegulatorMode } = useAuth();
@@ -66,6 +67,7 @@ export default function ActiveCardCsvExport() {
           <option value="ALL">All providers</option>
         </select>
         {error && <div role="alert" style={{ color: '#b91c1c' }}>{error}</div>}
+        {busy && <ExportProgress status="REQUESTING" format="CSV" />}
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem', flexWrap: 'wrap' }}>
           <button type="button" className="btn-neutral" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
           <button type="button" className="btn-primary" disabled={busy} aria-busy={busy} onClick={download}>{busy ? 'Exporting…' : 'Download CSV'}</button>

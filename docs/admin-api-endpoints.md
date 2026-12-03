@@ -116,9 +116,9 @@ Base URL: `${app.api.baseUrls.admin-api}` (default `/admin-api`). All endpoints 
   - `DELETE /feature-flags/{key}/overrides/{accountId}`
 - **QA rollout pattern**: keep feature globally disabled (`PUT /feature-flags/{key}` with `{ "enabled": false }`) and allow only QA account(s) with override `enabled=true`. Remove override after testing.
 
-### Cross-border transactions
+### International transactions
 
-Open **Feature flags → Allow cross-border transactions** (`/dashboard/feature-flags#cross-border-transactions`). ADMIN and SUPER_ADMIN can save the global default, country overrides and account overrides by ID or email. Existing override lists include Edit and Restore inheritance actions. Other readers have view-only controls.
+Open **Feature flags → Allow international transactions** (`/dashboard/feature-flags#cross-border-transactions`). ADMIN and SUPER_ADMIN can save the general default, country overrides and account overrides by ID or email. Existing override lists include Edit and Restore inheritance actions. Other readers have view-only controls.
 
 The flag key is `transactions.cross_border.enabled`. **Allow** sends `{"enabled":true}`; **Domestic only** sends `{"enabled":false}`. **Inherit** deletes the selected override. Account overrides take precedence over the account's country override, then the global default (true if absent). A country override refers to the account's registered country. CD and CG remain distinct.
 
@@ -132,6 +132,12 @@ The flag key is `transactions.cross_border.enabled`. **Allow** sends `{"enabled"
 Domestic-only policy keeps same-country transfers and Mobile Money operations available. Both participants must permit a cross-border Fondeka transfer. Bank and crypto rails have separate controls. Other eligibility and Business API country restrictions still apply. The dedicated editor sends only the Boolean; generic queue behavior and client presentation do not apply. Failed reads do not fabricate an enabled default, and uncertain saves read back the current policy without resubmitting the write.
 
 Requires the backend cross-border support and migration `20270161_cross_border_transactions_flag.sql`. No deployment or policy change is performed by adding these dashboard controls.
+
+**International permissions by action**, directly below the general policy (`#international-action-settings`), discovers all supported actions with `GET /feature-flags/cross-border-actions`. Choose an action to read its global setting and explicit country/account override lists. Only the selected action's override lists are fetched. The editor uses the server's canonical `featureFlagKey`; **Online checkout** is `COMMERCE_CHECKOUT_PAYMENT`, with no separate alias switch.
+
+Each action offers **Inherit**, **Allow international transactions**, and **Domestic only**. A nullable discovery `enabled` means inheritance; it is distinct from explicit false, even when both currently resolve to domestic-only. The displayed effective permission describes the global policy, not a customer's authorization. PUT sends only `{enabled}`; Inherit uses DELETE at the edited scope. Deleting a global action setting preserves its separate account/country overrides. Opening the page, choosing an action, or saving another scope never saves a computed value. Generic queue and presentation editors are hidden for these keys.
+
+Precedence is **account action → account general → country action → country general → global action → global general → true**. An account's general false remains stronger than a global action allowance. Creating a request moves no money; `PAY_REQUEST` controls its collection. Same-country operations and all existing eligibility requirements remain separate. The backend action-policy support must be deployed first; an unavailable discovery endpoint shows an error and retry, with no simulated settings. No additional migration or environment variable is needed.
 
 ## Reseller analytics
 
@@ -165,6 +171,8 @@ The expense client uses `GET/POST /expenses`, `GET /expenses/{id}`, `GET /expens
 
 Liquidity reads `/liquidity` for one complete snapshot, with separate currency totals for available funds, settlements, receivables, assets, liabilities and net position. Search/table filters affect the paginated `/liquidity/sources` list, not the overview totals. Missing balances stay unknown; zero is retained. The live `ARCHIVED_LOANS` row is read only and already counted in receivables. Manual sources use `POST /liquidity/sources`, `GET/PUT /liquidity/sources/{id}` and paginated `GET /liquidity/sources/{id}/history`. Editing reads the latest source first, preserves immutable reference/currency, uses the global `version` as `expectedVersion`, and requires a reason. Archiving is a full versioned update with `active:false`, preserving history. Category creation/editing/archiving uses `/liquidity/categories` and its independent version.
 
+The overview separates usable funds, incoming settlements and receivables, then shows **Total assets − Liabilities = Net position**. Colors, icons and short labels describe their roles; unknown and negative positions have distinct styles. This is presentation of the returned snapshot, with no new valuation, rounding or currency summation.
+
 **Starter registry** loads `/liquidity/template` only when opened. Importing via `/liquidity/imports` requires explicit currency, date and balance confirmation; none is silently inferred from a CDF label or a historical seed. Existing starter references, including inactive sources, block a new import. The three Avada settlement entries retain their distinct references. Opening a page or viewing a template never imports amounts or creates a payment.
 
 All finance writes persist an account-scoped, session-only canonical request and idempotency key before submission. An uncertain result freezes further changes in that register and offers replay of the exact request/key, including after reload. Definite rejections can be dismissed explicitly and reloaded before a deliberate new edit. Late reads and writes are aborted/ignored when their screen or admin changes. Logout/account switching clears recovery state. Requests use authenticated no-store transport, and no signed report URL, OTP, provider key or JWT is added to recovery data.
@@ -174,3 +182,9 @@ Deploy backend finance-register support and migration `20270165_admin_finance_re
 ## Notes
 - Dates use epoch milliseconds; decimals are numbers (BigDecimal).
 - Role enforcement: only `role=ADMIN` tokens can access these routes.
+
+## Shared export progress
+
+Revenue, expenses, assets and company-health reports, contact exports, active-card CSVs, referral ledgers, payout/refund audits and provider-investigation files share a persistent progress panel. Durable jobs display their actual queued/generating status, elapsed time and a countdown to the next existing progress check. The heading stays visible between reads. Paused checks retain the last known state and explain the manual check action. These timers do not estimate a completion percentage or change the backend polling schedule, retry limits, idempotency or session recovery.
+
+Request-based CSV/JSON/PDF downloads show preparation activity only while the request runs; document previews describe preview preparation. Completed downloads retain their existing controls. The panel respects reduced motion and stops its timer when hidden or unmounted. It stores no signed URLs and makes no extra status requests.

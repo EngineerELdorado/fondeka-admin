@@ -82,7 +82,7 @@ async function reportPanel(t, options = {}) {
   async function mount() {
     const view = await mountComponent(path.join(__dirname, '../components/RevenueReportExport.js'), { props: {}, modules: {
       '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: state.profile }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) },
-      '@/lib/api': { api }, '@/lib/revenue-reports': h, './RevenueReportExport.module.css': { __esModule: true, default: {} }
+      '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api }, '@/lib/revenue-reports': h, './RevenueReportExport.module.css': { __esModule: true, default: {} }
     } }); views.push(view); await view.flush(); return view;
   }
   const view = await mount();
@@ -209,7 +209,7 @@ test('authentication clears recovery on account changes and logout even when the
   let current = session('first-admin', 'first-token');
   const view = await mountComponent(path.join(__dirname, '../contexts/AuthContext.js'), { exportName: 'AuthProvider', props: { children: null }, modules: {
     'aws-amplify/auth': { fetchAuthSession: async () => current, signOut: async () => { throw new Error('Local sign out still required'); }, signIn() {}, confirmSignIn() {} },
-    '@/lib/api': { api: { setAuthToken() {}, admins: { me: async () => ({ id: 1, role: 'ADMIN', enableRegulatorMode: false }) } } },
+    '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api: { setAuthToken() {}, admins: { me: async () => ({ id: 1, role: 'ADMIN', enableRegulatorMode: false }) } } },
     '@/lib/regulator-presentation': { adminPresentationReady: (profile) => Boolean(profile && typeof profile.enableRegulatorMode === 'boolean') }, '@/lib/revenue-reports': h,
     '@/lib/profitability-reports': profitability, '@/lib/expense-reports': expenses, '@/lib/expense-budgets': budgets, '@/lib/asset-reports': assetReports, '@/lib/asset-register': assets, '@/lib/finance-registers': finance
   } });

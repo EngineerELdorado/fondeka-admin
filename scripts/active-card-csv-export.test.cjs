@@ -16,7 +16,7 @@ async function setup(t, { role = 'ADMIN', regulator = false, read } = {}) {
   const api = { cards: { exportActiveCsv: async (scope, options) => {
     state.requests.push({ scope, options }); return read ? read(scope, options) : csv;
   } } };
-  const view = await mountComponent(component, { modules: { '@/contexts/AuthContext': { useAuth: () => auth }, '@/lib/api': { api } } });
+  const view = await mountComponent(component, { modules: { '@/contexts/AuthContext': { useAuth: () => auth }, '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api } } });
   t.after(() => { view.unmount(); global.document = originalDocument; URL.createObjectURL = originalCreate; URL.revokeObjectURL = originalRevoke; });
   return { view, auth, state };
 }
