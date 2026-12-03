@@ -157,6 +157,20 @@ Summary cards use `/summary`, never sums of the displayed page. Separate request
 
 Deploy backend analytics support and migration `20270162_reseller_analytics_indexes.sql` before using this view. Missing endpoints show an unavailable/retry state. This dashboard implementation performs no production deployment or financial operation.
 
+## Individual expenses and liquidity
+
+ADMIN and SUPER_ADMIN can open **Expenses & budgets** (`/dashboard/expenses`) and **Liquidity** (`/dashboard/liquidity`). The existing monthly-budget and category editors remain available. **Add expense** records a separate individual payment with a required label/amount, a currency (USD initially), the admin device's current date and optional category, payee, reference and notes. The **Expense entries** tab lists/filter payments and shows complete posted totals per currency, independently of pagination. Details retain recorder/time and void evidence. Correct an incorrect payment by explicitly voiding it with a reason and creating its replacement; there is no expense edit/delete action. Individual payments add to manually recorded monthly actuals, so do not enter the same payment in both places.
+
+The expense client uses `GET/POST /expenses`, `GET /expenses/{id}`, `GET /expenses/totals` and `POST /expenses/{id}/void`. Totals omit `includeVoided`; changing table pages does not repeat the totals request. A failed totals read leaves valid table data visible. Categories come from every page of the existing `/expense-items` catalogue and remain optional. Expense and profitability PDF generation continues through the existing asynchronous export components; the backend includes individual payments automatically.
+
+Liquidity reads `/liquidity` for one complete snapshot, with separate currency totals for available funds, settlements, receivables, assets, liabilities and net position. Search/table filters affect the paginated `/liquidity/sources` list, not the overview totals. Missing balances stay unknown; zero is retained. The live `ARCHIVED_LOANS` row is read only and already counted in receivables. Manual sources use `POST /liquidity/sources`, `GET/PUT /liquidity/sources/{id}` and paginated `GET /liquidity/sources/{id}/history`. Editing reads the latest source first, preserves immutable reference/currency, uses the global `version` as `expectedVersion`, and requires a reason. Archiving is a full versioned update with `active:false`, preserving history. Category creation/editing/archiving uses `/liquidity/categories` and its independent version.
+
+**Starter registry** loads `/liquidity/template` only when opened. Importing via `/liquidity/imports` requires explicit currency, date and balance confirmation; none is silently inferred from a CDF label or a historical seed. Existing starter references, including inactive sources, block a new import. The three Avada settlement entries retain their distinct references. Opening a page or viewing a template never imports amounts or creates a payment.
+
+All finance writes persist an account-scoped, session-only canonical request and idempotency key before submission. An uncertain result freezes further changes in that register and offers replay of the exact request/key, including after reload. Definite rejections can be dismissed explicitly and reloaded before a deliberate new edit. Late reads and writes are aborted/ignored when their screen or admin changes. Logout/account switching clears recovery state. Requests use authenticated no-store transport, and no signed report URL, OTP, provider key or JWT is added to recovery data.
+
+Deploy backend finance-register support and migration `20270165_admin_finance_registers.sql` before using these controls. This dashboard change does not install opening balances, seed a registry, move money or deploy backend code.
+
 ## Notes
 - Dates use epoch milliseconds; decimals are numbers (BigDecimal).
 - Role enforcement: only `role=ADMIN` tokens can access these routes.

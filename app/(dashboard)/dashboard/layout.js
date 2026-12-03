@@ -19,6 +19,7 @@ const navItems = [
     { href: '/dashboard/reports/assets', labelKey: 'layout.nav.assetReports', label: 'Asset valuation reports' }
   ] },
   { href: '/dashboard/expenses', labelKey: 'layout.nav.expenses', label: 'Expense budgets', adminOnly: true },
+  { href: '/dashboard/liquidity', labelKey: 'layout.nav.liquidity', label: 'Liquidity', adminOnly: true },
   { href: '/dashboard/assets', labelKey: 'layout.nav.assets', label: 'Asset register', adminOnly: true },
   { href: '/dashboard/accounts/accounts', labelKey: 'layout.nav.accounts' },
   { href: '/dashboard/accounts/custom-fees', labelKey: 'layout.nav.accountsCustomFees', label: 'Accounts with Custom Fees' },

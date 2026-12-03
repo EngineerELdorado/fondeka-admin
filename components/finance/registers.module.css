@@ -1,0 +1,12 @@
+.page { display: grid; gap: 1.25rem; max-width: 1450px; margin: auto; min-width: 0; }
+.header, .actions, .tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.header { justify-content: space-between; }.header h1, .header h2, .panel h2, .panel h3 { margin: 0; }.header p, .muted { color: var(--muted); line-height: 1.6; margin: .4rem 0; }
+.panel, .notice, .totals { border: 1px solid var(--border); border-radius: 12px; padding: 1.15rem; background: var(--surface); display: grid; gap: 1rem; min-width: 0; }
+.notice { background: var(--accent-soft); }.notice p { margin: 0; line-height: 1.6; }.notice pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
+.grid, .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 1rem; align-items: start; }
+.fields label { display: grid; gap: .4rem; font-size: .9rem; font-weight: 600; }.fields input, .fields select, .fields textarea { width: 100%; min-width: 0; }.fields textarea { min-height: 90px; }.wide { grid-column: 1 / -1; }
+.fields .check { display: flex; flex-direction: row; align-items: center; gap: .6rem; }.check input { width: auto; }
+.form { display: grid; gap: 1.1rem; margin-top: 1rem; }.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: .85rem; }.card { display: grid; gap: .4rem; padding: 1rem; background: var(--surface-muted, var(--accent-soft)); border-radius: 10px; }.card strong { font-size: 1.3rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }.card small { color: var(--muted); }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .9rem; margin: .8rem 0; }.facts dt { font-size: .8rem; color: var(--muted); }.facts dd { margin: .25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.identity { display: grid; gap: .25rem; }.identity small { color: var(--muted); }.badge { display: inline-flex; border: 1px solid var(--border); padding: .2rem .55rem; border-radius: 999px; font-size: .8rem; }
+@media(max-width: 600px) { .panel, .notice, .totals { padding: .9rem; }.actions > button { flex: 1 1 auto; } }

@@ -6,6 +6,7 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import ExpenseReportExport from '@/components/ExpenseReportExport';
 import MonthPicker from '@/components/MonthPicker';
+import ExpenseEntries from '@/components/finance/ExpenseEntries';
 import { budgetRecoveryKey, checkedBudgetResult, clearBudgetRecovery, draftTotals, readBudgetIntent, updateBudgetRequest } from '@/lib/expense-budgets';
 import styles from './expenses.module.css';
 
@@ -18,6 +19,7 @@ export default function ExpenseBudgetsPage() {
   const catalogueController = useRef(null), historyController = useRef(null);
   const [ready, setReady] = useState(null), [intent, setIntent] = useState(null), [busy, setBusy] = useState(false), [rejected, setRejected] = useState(false);
   const [error, setError] = useState(''), [message, setMessage] = useState(''), [tab, setTab] = useState('budget');
+  const [createExpense, setCreateExpense] = useState(false);
   const [month, setMonth] = useState(() => new Date().toISOString().slice(0, 7)), [currency, setCurrency] = useState('USD');
   const [budget, setBudget] = useState(null), [loaded, setLoaded] = useState(false), [lines, setLines] = useState([]), [note, setNote] = useState('');
   const [source, setSource] = useState('EMPTY'), [copyMonth, setCopyMonth] = useState(''), [includeActuals, setIncludeActuals] = useState(false);
@@ -151,11 +153,11 @@ export default function ExpenseBudgetsPage() {
   const amount = value => value == null ? text('Not entered', 'Non renseigné') : value;
   if (!allowed) return <p role="alert">{text('Admin access is required.', 'Un accès administrateur est nécessaire.')}</p>;
   return <main className={styles.page}>
-    <header className={styles.header}><div><h1>{text('Expense budgets', 'Budgets de dépenses')}</h1><p>{text('Plan expenses, record actual amounts and backfill prior months.', 'Planifiez les dépenses, renseignez le réalisé et complétez les mois précédents.')}</p></div><ExpenseReportExport /></header>
-    <div className={styles.tabs}><button className="btn-neutral" aria-pressed={tab === 'budget'} onClick={() => setTab('budget')}>{text('Monthly budgets', 'Budgets mensuels')}</button><button className="btn-neutral" aria-pressed={tab === 'catalogue'} onClick={() => setTab('catalogue')}>{text('Expense categories', 'Catégories de dépenses')}</button></div>
+    <header className={styles.header}><div><h1>{text('Expenses & budgets', 'Dépenses et budgets')}</h1><p>{text('Record individual expenses, plan monthly budgets and review actual amounts.', 'Enregistrez les dépenses individuelles, planifiez les budgets mensuels et consultez le réalisé.')}</p></div><div className={styles.controls}><button type="button" className="btn-primary" disabled={frozen} onClick={() => { setTab('entries'); setCreateExpense(true); }}>{text('Add expense', 'Ajouter une dépense')}</button><ExpenseReportExport /></div></header>
+    <div className={styles.tabs}><button className="btn-neutral" aria-pressed={tab === 'entries'} onClick={() => { setTab('entries'); setCreateExpense(false); }}>{text('Expense entries', 'Dépenses individuelles')}</button><button className="btn-neutral" aria-pressed={tab === 'budget'} onClick={() => setTab('budget')}>{text('Monthly budgets', 'Budgets mensuels')}</button><button className="btn-neutral" aria-pressed={tab === 'catalogue'} onClick={() => setTab('catalogue')}>{text('Expense categories', 'Catégories de dépenses')}</button></div>
     {error && <p role="alert" className={styles.error}>{error}</p>}{message && <p role="status">{message}</p>}
     {currentIntent && <section className={styles.notice} aria-live="polite"><strong>{text('Saved change awaiting confirmation', 'Modification enregistrée en attente de confirmation')}</strong><p>{text('Retry with the same saved data. Other edits remain locked until the outcome is confirmed.', 'Réessayez avec les mêmes données enregistrées. Les autres modifications restent verrouillées jusqu’à confirmation.')}</p><button className="btn-primary" disabled={busy} onClick={() => mutate()}>{text('Retry saved change', 'Réessayer la modification')}</button>{rejected && <button className="btn-neutral" disabled={busy} onClick={abandonRejected}>{text('Dismiss rejected request and reload', 'Fermer la demande rejetée et recharger')}</button>}</section>}
-    {tab === 'budget' ? <>
+    {tab === 'entries' ? <ExpenseEntries createRequested={createExpense} onCreateHandled={() => setCreateExpense(false)} onManageCategories={() => setTab('catalogue')} /> : tab === 'budget' ? <>
       {!loaded && !currentIntent && !error && <p role="status">{text('Loading monthly budget…', 'Chargement du budget mensuel…')}</p>}
       <div className={styles.controls}><div style={{ flex: '1 1 340px', maxWidth: 480 }}><MonthPicker label={text('Month (past or future)', 'Mois (passé ou futur)')} locale={locale} disabled={frozen} value={month} onChange={setMonth} /></div><label>{text('Currency', 'Devise')}<input maxLength={3} disabled={frozen} value={currency} onChange={e => setCurrency(e.target.value.toUpperCase())} /></label><button className="btn-neutral" disabled={frozen} onClick={load}>{text('Reload', 'Recharger')}</button></div>
       {loaded && !budget && !currentIntent && <form className={styles.panel} onSubmit={create}><h2>{text('Create this month’s budget', 'Créer le budget de ce mois')}</h2><label>{text('Starting point', 'Point de départ')}<select value={source} disabled={frozen} onChange={e => setSource(e.target.value)}><option value="EMPTY">{text('Empty amounts with active categories', 'Montants vides et catégories actives')}</option><option value="COPY">{text('Copy a previous plan (actuals stay empty)', 'Copier un budget précédent (réalisé vide)')}</option><option value="CSV">{text('Use the supplied CSV template', 'Utiliser le modèle CSV fourni')}</option></select></label>

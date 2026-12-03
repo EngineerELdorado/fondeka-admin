@@ -196,6 +196,8 @@ test('authentication clears recovery on account changes and logout even when the
   const budgets = await import(url(read('lib/expense-budgets.js')));
   const assetReports = await import(url(read('lib/asset-reports.js')));
   const assets = await import(url(read('lib/asset-register.js').replace("'./expense-budgets'", JSON.stringify(url(read('lib/expense-budgets.js'))))));
+  const finance = await import(url(read('lib/finance-registers.js').replace("'./expense-budgets'", JSON.stringify(url(read('lib/expense-budgets.js'))))));
+  storage.setItem(finance.financeRecoveryKey(1, 'expenses'), 'individual expense'); storage.setItem(finance.financeRecoveryKey(1, 'liquidity'), 'balance revision');
   storage.setItem(assetReports.reportStorageKey(1), 'asset report'); storage.setItem(assets.assetRecoveryKey(1), 'asset revision');
   storage.setItem(profitability.reportStorageKey(1), 'company health report');
   storage.setItem(expenses.reportStorageKey(1), 'expense report');
@@ -209,7 +211,7 @@ test('authentication clears recovery on account changes and logout even when the
     'aws-amplify/auth': { fetchAuthSession: async () => current, signOut: async () => { throw new Error('Local sign out still required'); }, signIn() {}, confirmSignIn() {} },
     '@/lib/api': { api: { setAuthToken() {}, admins: { me: async () => ({ id: 1, role: 'ADMIN', enableRegulatorMode: false }) } } },
     '@/lib/regulator-presentation': { adminPresentationReady: (profile) => Boolean(profile && typeof profile.enableRegulatorMode === 'boolean') }, '@/lib/revenue-reports': h,
-    '@/lib/profitability-reports': profitability, '@/lib/expense-reports': expenses, '@/lib/expense-budgets': budgets, '@/lib/asset-reports': assetReports, '@/lib/asset-register': assets
+    '@/lib/profitability-reports': profitability, '@/lib/expense-reports': expenses, '@/lib/expense-budgets': budgets, '@/lib/asset-reports': assetReports, '@/lib/asset-register': assets, '@/lib/finance-registers': finance
   } });
   t.after(() => { view.unmount(); Object.assign(global, previous); }); await view.flush();
   const context = () => view.nodes().find((node) => node.props.value?.refreshSession).props.value;
@@ -219,12 +221,15 @@ test('authentication clears recovery on account changes and logout even when the
   current = session('second-admin', 'another-token'); await context().refreshSession(); await view.flush(); assert.equal(storage.getItem(h.reportStorageKey(1)), null); assert.equal(storage.getItem('unrelated'), 'kept');
   assert.equal(storage.getItem(profitability.reportStorageKey(1)), null); assert.equal(storage.getItem(expenses.reportStorageKey(1)), null); assert.equal(storage.getItem(budgets.budgetRecoveryKey(1)), null);
   assert.equal(storage.getItem(assetReports.reportStorageKey(1)), null); assert.equal(storage.getItem(assets.assetRecoveryKey(1)), null);
+  assert.equal(storage.getItem(finance.financeRecoveryKey(1, 'expenses')), null); assert.equal(storage.getItem(finance.financeRecoveryKey(1, 'liquidity')), null);
   storage.setItem(assetReports.reportStorageKey(2), 'second asset report'); storage.setItem(assets.assetRecoveryKey(2), 'second asset revision');
   storage.setItem(profitability.reportStorageKey(2), 'second company health report');
   storage.setItem(expenses.reportStorageKey(2), 'second expense report'); storage.setItem(budgets.budgetRecoveryKey(2), 'second expense budget');
+  storage.setItem(finance.financeRecoveryKey(2, 'expenses'), 'second individual expense'); storage.setItem(finance.financeRecoveryKey(2, 'liquidity'), 'second balance revision');
   storage.setItem(h.reportStorageKey(2), 'second request'); await context().logout(); await view.flush(); assert.equal(storage.getItem(h.reportStorageKey(2)), null); assert.equal(context().isAuthenticated, false);
   assert.equal(storage.getItem(profitability.reportStorageKey(2)), null); assert.equal(storage.getItem(expenses.reportStorageKey(2)), null); assert.equal(storage.getItem(budgets.budgetRecoveryKey(2)), null);
   assert.equal(storage.getItem(assetReports.reportStorageKey(2)), null); assert.equal(storage.getItem(assets.assetRecoveryKey(2)), null);
+  assert.equal(storage.getItem(finance.financeRecoveryKey(2, 'expenses')), null); assert.equal(storage.getItem(finance.financeRecoveryKey(2, 'liquidity')), null);
 });
 
 test('month selection offers named months and direct year changes, clamps future choices, and never submits from navigation', async (t) => {
