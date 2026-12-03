@@ -28,9 +28,10 @@ const send = (intent, signal) => {
     createCategory: () => api.liquidity.createCategory(request, key, options), updateCategory: () => api.liquidity.updateCategory(id, request, key, options),
     importRegistry: () => api.liquidity.importRegistry(request, key, options) })[operation]();
 };
-export function useFinanceWrite(actor, scope, onSaved) {
+export function useFinanceWrite(actor, scope, onSaved, onInvalid) {
   const owner = useRef(actor); owner.current = actor;
   const pending = useRef(null), controller = useRef(null), callback = useRef(onSaved); callback.current = onSaved;
+  const invalidCallback = useRef(onInvalid); invalidCallback.current = onInvalid;
   const [ready, setReady] = useState(null), [intent, setIntent] = useState(null), [busy, setBusy] = useState(false), [error, setError] = useState(''), [rejected, setRejected] = useState(false), [message, setMessage] = useState('');
   useEffect(() => {
     controller.current?.abort(); controller.current = null; pending.current = null;
@@ -57,7 +58,15 @@ export function useFinanceWrite(actor, scope, onSaved) {
       if (owner.current !== identity || abort.signal.aborted) return;
       sessionStorage.removeItem(financeRecoveryKey(actor, scope)); pending.current = null; setIntent(null); setMessage('Saved.'); callback.current?.(result);
     } catch (failure) {
-      if (owner.current === identity && !abort.signal.aborted) { setError(failure.message || 'Outcome unconfirmed. Retry the saved change.'); setRejected([400, 401, 403, 404, 409, 422, 429].includes(failure.status)); }
+      if (owner.current === identity && !abort.signal.aborted) {
+        setError(failure.message || 'Outcome unconfirmed. Retry the saved change.');
+        if (pending.current?.operation === 'createExpense' && [400, 422].includes(failure.status)) {
+          // A validation rejection did not record an expense. Keep the form so it
+          // can be corrected; an uncertain outcome must still replay its intent.
+          try { const request = pending.current.request; sessionStorage.removeItem(financeRecoveryKey(actor, scope)); pending.current = null; setIntent(null); invalidCallback.current?.(request); }
+          catch { setRejected(true); }
+        } else setRejected([400, 401, 403, 404, 409, 422, 429].includes(failure.status));
+      }
     } finally { if (controller.current === abort) { controller.current = null; if (owner.current === identity && !abort.signal.aborted) setBusy(false); } }
   }
   function dismiss() {
@@ -73,7 +82,7 @@ export function ReadStatus({ resource }) {
 }
 export function WriteStatus({ write }) {
   const text = useFinanceText();
-  return <>{write.error && <p className="alert alert-error" role="alert">{write.error}</p>}{write.message && <p role="status">{text('Saved.', 'Enregistré.')}</p>}{write.intent && <section className={styles.notice}>
+  return <>{write.busy && <p role="status">{text('Saving…', 'Enregistrement…')}</p>}{write.error && <p className="alert alert-error" role="alert">{write.error}</p>}{write.message && <p role="status">{text('Saved.', 'Enregistré.')}</p>}{write.intent && !write.busy && <section className={styles.notice}>
     <strong>{text('A saved change is awaiting confirmation', 'Une modification attend confirmation')}</strong>
     <p>{text('Retry the original change before recording another one.', 'Réessayez la modification initiale avant d’en enregistrer une autre.')}</p>
     <details><summary>{text('Review saved change', 'Consulter la modification')}</summary><pre>{JSON.stringify(write.intent.request, null, 2)}</pre></details>

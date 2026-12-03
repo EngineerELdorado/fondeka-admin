@@ -6,6 +6,7 @@ const { mountComponent } = require('./helpers/component-harness.cjs');
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 const data = value => 'data:text/javascript;base64,' + Buffer.from(value).toString('base64');
 const budgets = import(data(read('lib/expense-budgets.js'))), reports = import(data(read('lib/expense-reports.js')));
+const registers = import(data(read('lib/finance-registers.js').replace("'./expense-budgets'", JSON.stringify(data(read('lib/expense-budgets.js'))))));
 const id = '9265b38b-922e-4711-a084-d89b5ba67405';
 const memory = () => { const m = new Map(); return { get length() { return m.size; }, key: i => [...m.keys()][i], getItem: k => m.get(k) ?? null, setItem: (k,v) => m.set(k,String(v)), removeItem: k => m.delete(k) }; };
 const resource = (extra = {}) => ({ id, month: new Date().toISOString().slice(0,7), currency: 'USD', version: 0, updatedAt: new Date().toISOString(), note: null, lines: [{ expenseItemId: 1, nameEn: 'Hosting', nameFr: 'Hébergement', itemActive: true, planned: '10.00', actual: null, note: null }], totals: { planned: '10.00', actual: null }, ...extra });
@@ -48,7 +49,7 @@ async function page(t,options={}){
  const h=await budgets,state={profile:options.profile===undefined?{id:1,role:'ADMIN'}:options.profile,posts:[],reads:0};let saved=resource();const views=[];
  const api={expenses:{items:async()=>({content:[{id:1,version:0,nameEn:'Hosting',nameFr:'Hébergement',active:true,displayOrder:1}],page:{totalPages:1}}),byMonth:async()=>{state.reads++;return saved;},update:async(order,body,key)=>{state.posts.push({order,body,key});if(options.update)return options.update(order,body,key,state.posts.length);saved=resource({version:1,lines:body.lines.map(v=>({...v,nameEn:'Hosting',itemActive:true}))});return saved;}}};
  Object.assign(api.expenses, options.expenses);
- const mount=async()=>{const view=await mountComponent(path.join(__dirname,'../app/(dashboard)/dashboard/expenses/page.js'),{props:{},modules:{'@/contexts/AuthContext':{useAuth:()=>({adminProfile:state.profile})},'@/contexts/LocaleContext':{useLocale:()=>({locale:'en'})},'@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api':{api},'@/lib/expense-budgets':h,'@/components/ExpenseReportExport':{__esModule:true,default:'ReportExport'},'@/components/finance/ExpenseEntries':{__esModule:true,default:'expense-entries'},'@/components/MonthPicker':{__esModule:true,default:'month-picker'},'./expenses.module.css':{__esModule:true,default:{}}}});views.push(view);await view.flush();return view;};
+ const mount=async()=>{const view=await mountComponent(path.join(__dirname,'../app/(dashboard)/dashboard/expenses/page.js'),{props:{},modules:{'@/contexts/AuthContext':{useAuth:()=>({adminProfile:state.profile})},'@/contexts/LocaleContext':{useLocale:()=>({locale:'en'})},'@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api':{api},'@/lib/expense-budgets':h,'@/lib/finance-registers':await registers,'@/components/ExpenseReportExport':{__esModule:true,default:'ReportExport'},'@/components/finance/ExpenseEntries':{__esModule:true,default:'expense-entries'},'@/components/MonthPicker':{__esModule:true,default:'month-picker'},'./expenses.module.css':{__esModule:true,default:{}}}});views.push(view);await view.flush();return view;};
  t.after(()=>{views.forEach(v=>v.unmount());if(original)Object.defineProperty(global,'sessionStorage',original);else delete global.sessionStorage;});return {view:await mount(),mount,state,storage,h,api};
 }
 test('a lost budget response survives reload with exact intent and freezes other edits until replay is confirmed', {concurrency:false},async t=>{
@@ -69,6 +70,19 @@ const field = (view, label) => {
   return view.nodes().find(node => node.type === 'label' && node.props.children[0] === label).props.children.find(node => node?.props?.onChange).props;
 };
 const submitForm = async view => { await view.nodes().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }); await view.flush(); };
+
+test('the monthly view includes recorded expenses without requiring or creating a budget', async t => {
+  const p = await page(t, { expenses: { byMonth: async () => { throw Object.assign(new Error('Not entered'), { status: 404 }); } } });
+  const monthlyEntries = () => p.view.nodes().find(node => node.type === 'expense-entries');
+  assert.ok(monthlyEntries()); assert.equal(monthlyEntries().props.month, field(p.view, 'Month (past or future)').value); assert.equal(monthlyEntries().props.currency, 'USD');
+  assert.match(p.view.text(), /Create this month’s budget/);
+  await p.view.click('Add expense'); assert.equal(monthlyEntries().props.createRequested, true);
+  monthlyEntries().props.onCreateHandled(); await p.view.flush();
+  monthlyEntries().props.onRecorded({ spentOn: '2025-01-15', currency: 'CDF', status: 'POSTED' }); await p.view.flush();
+  assert.equal(field(p.view, 'Month (past or future)').value, '2025-01'); assert.equal(field(p.view, 'Currency').value, 'CDF');
+  assert.equal(monthlyEntries().props.month, '2025-01'); assert.equal(monthlyEntries().props.currency, 'CDF'); assert.equal(monthlyEntries().props.createRequested, false);
+  assert.equal(p.state.posts.length, 0, 'recorded entries must not be copied into monthly manual amounts');
+});
 
 test('CSV creation requires explicit period/currency confirmation and actual figures remain an independent choice', async t => {
   const calls = [], missing = async () => { throw Object.assign(new Error('Not entered'), { status: 404 }); };
@@ -109,9 +123,9 @@ test('copying a prior plan resolves the source in the selected currency and send
 
 test('the page labels partial totals and only shows variance once all amounts are entered', async t => {
   const p = await page(t);
-  assert.match(p.view.text(), /Partial actual total/); assert.match(p.view.text(), /Requires every planned and actual amount/);
+  assert.match(p.view.text(), /Partial manual actual total/); assert.match(p.view.text(), /Requires every planned and actual amount/);
   p.view.nodes().find(node => node.props['aria-label'] === 'Actual Hosting').props.onChange({ target: { value: '0' } }); await p.view.flush();
-  assert.doesNotMatch(p.view.text(), /Partial actual total/); assert.match(p.view.text(), /Positive means under budget/);
+  assert.doesNotMatch(p.view.text(), /Partial manual actual total/); assert.match(p.view.text(), /Excludes recorded expenses above/);
   assert.equal(p.state.posts.length, 0);
 });
 
@@ -194,4 +208,43 @@ test('expense PDF panel submits selected currency/comparison asynchronously and 
  field('Currency').props.onChange({target:{value:'CDF'}});field('Content').props.onChange({target:{value:'BUDGET_VS_ACTUAL'}});view.nodes().find(n=>n.type==='month-picker').props.onChange('2025-01');await view.flush();
  await view.nodes().find(n=>n.type==='form').props.onSubmit({preventDefault(){}});await view.flush();assert.equal(calls.length,1);assert.equal(calls[0].request.currency,'CDF');assert.equal(calls[0].request.mode,'BUDGET_VS_ACTUAL');assert.equal(calls[0].request.month,'2025-01');assert.doesNotMatch(view.text(),/Download PDF/);
  await view.button('Check progress / refresh link').onClick();await view.flush();const download=view.nodes().find(n=>n.type==='a'&&n.props.children==='Download PDF');assert.match(download.props.href,/^https:\/\//);const saved=JSON.parse(storage.getItem(h.reportStorageKey(1)));assert.equal(saved.jobId,id);assert.equal(saved.downloadUrl,undefined);assert.equal(saved.request.currency,'CDF');
+});
+
+test('slow category selectors do not delay the saved monthly budget or its expenses', async t => {
+  let finishCategories;
+  const p = await page(t, { expenses: { items: () => new Promise(resolve => { finishCategories = resolve; }) } });
+  assert.equal(p.state.reads, 1);
+  assert.ok(p.view.nodes().find(node => node.props['aria-label'] === 'Actual Hosting'));
+  assert.ok(p.view.nodes().find(node => node.type === 'expense-entries'));
+  assert.doesNotMatch(p.view.text(), /Loading monthly budget/);
+  assert.equal(field(p.view, 'Add a category').disabled, true);
+  finishCategories({ content: [], page: { totalPages: 0 } }); await p.view.flush();
+  assert.equal(field(p.view, 'Add a category').disabled, false);
+});
+
+test('failed category reads leave the budget visible and retry only its selector options', async t => {
+  let reads = 0;
+  const p = await page(t, { expenses: { items: async () => {
+    if (++reads === 1) throw new Error('Categories temporarily unavailable');
+    return { content: [], page: { totalPages: 0 } };
+  } } });
+  assert.ok(p.view.nodes().find(node => node.props['aria-label'] === 'Actual Hosting'));
+  assert.match(p.view.text(), /Categories temporarily unavailable/);
+  await p.view.click('Retry categories');
+  assert.equal(reads, 2); assert.equal(p.state.reads, 1);
+  assert.doesNotMatch(p.view.text(), /Categories temporarily unavailable/);
+});
+
+test('changing months reuses category options and hidden tabs perform no budget reads', async t => {
+  let categoryReads = 0;
+  const p = await page(t, { expenses: { items: async () => {
+    categoryReads++; return { content: [], page: { totalPages: 0 } };
+  } } });
+  assert.equal(categoryReads, 1);
+  field(p.view, 'Month (past or future)').onChange({ target: { value: '2025-01' } }); await p.view.flush();
+  assert.equal(categoryReads, 1); assert.equal(p.state.reads, 2);
+  await p.view.click('All expenses');
+  assert.equal(p.state.reads, 2); assert.equal(categoryReads, 1);
+  await p.view.click('Monthly expenses & budget');
+  assert.equal(p.state.reads, 3);
 });

@@ -42,15 +42,16 @@ async function fixture(t, file, { props = {}, handlers = {}, storage = memory(),
   const api = { expenses: {}, expenseEntries: {}, liquidity: {} };
   for (const [name, fallback] of Object.entries(defaults)) { const [scope, method] = name.split('.'); api[scope][method] = async (...args) => { state.calls.push({ name, args }); return (state.handlers[name] || fallback)(...args); }; }
   const common = await compileComponent(path.join(root, 'components/finance/RegisterCommon.js'));
+  const viewProps = { actor: '1', ...props };
   const mount = async () => {
-    const view = await mountComponent(path.join(root, file), { props: { actor: '1', ...props }, exportName, modules: hooks => {
+    const view = await mountComponent(path.join(root, file), { props: viewProps, exportName, modules: hooks => {
       const modules = { '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: state.profile }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) }, '@/lib/api': { api }, '@/lib/finance-registers': h,
         '@/components/ContentModal': { ContentModal: 'modal' }, '@/components/DataTable': { DataTable: 'data-table' }, './registers.module.css': { __esModule: true, default: {} } };
       return { ...modules, './RegisterCommon': common(hooks, modules) };
     } }); views.push(view); await view.flush(); return view;
   };
   t.after(() => { views.forEach(view => view.unmount()); if (previous) Object.defineProperty(global, 'sessionStorage', previous); else delete global.sessionStorage; });
-  return { view: await mount(), mount, state, h, storage };
+  return { view: await mount(), mount, state, h, storage, props: viewProps };
 }
 
 test('finance amounts preserve precision, blank and zero, and separate expense amounts from balance observations', async () => {
@@ -116,6 +117,93 @@ test('a failed totals read does not hide a successfully loaded expense table', a
   assert.equal(tables(f.view)[0].rows[0].id, id); assert.ok(f.view.nodes().filter(node => node.type?.name === 'ReadStatus').some(node => node.props.resource.error === 'Totals unavailable'));
 });
 
+test('monthly expense entries read only the selected calendar month/currency, including leap years, without writing monthly actuals', async t => {
+  const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', props: { month: '2024-02', currency: 'CDF' } });
+  const list = () => f.state.calls.filter(call => call.name === 'expenseEntries.list').at(-1).args[0];
+  const totals = () => f.state.calls.filter(call => call.name === 'expenseEntries.totals').at(-1).args[0];
+  assert.deepEqual(list(), { from: '2024-02-01', to: '2024-02-29', currency: 'CDF', includeVoided: false, page: 0, size: 20 });
+  assert.deepEqual(totals(), { from: '2024-02-01', to: '2024-02-29', currency: 'CDF', includeVoided: false });
+  assert.match(f.view.text(), /Expenses this month/);
+  assert.equal(f.view.nodes().filter(node => node.type === 'input' && node.props.type === 'date').length, 0, 'month picker owns the period');
+  tables(f.view)[0].onPageChange(1); await f.view.flush();
+  f.props.month = '2025-01'; f.props.currency = 'USD'; await f.view.flush();
+  assert.equal(list().from, '2025-01-01'); assert.equal(list().to, '2025-01-31'); assert.equal(list().currency, 'USD'); assert.equal(list().page, 0);
+  assert.ok(f.state.calls.every(call => !/create|update|void/.test(call.name)));
+});
+
+test('recording an expense closes the form, refreshes the list and totals and reports its own month to the page', async t => {
+  const recorded = [], rows = [];
+  const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', props: { onRecorded: result => recorded.push(result) }, handlers: {
+    'expenseEntries.list': query => page([...rows], query.page),
+    'expenseEntries.create': body => { const result = { ...entry, ...body }; rows.push(result); return result; }
+  } });
+  await f.view.click('Add expense'); await change(f.view, 'Label', 'Internet invoice'); await change(f.view, 'Amount', '35.50'); await change(f.view, 'Expense date', '2026-12-01');
+  await submit(f.view, 'Record expense');
+  assert.equal(f.view.nodes().some(node => node.type === 'modal'), false);
+  assert.equal(write(f.view).frozen, false); assert.equal(write(f.view).intent, null);
+  assert.equal(recorded.length, 1); assert.equal(recorded[0].spentOn, '2026-12-01'); assert.equal(recorded[0].currency, 'USD');
+  assert.equal(tables(f.view)[0].rows[0].label, 'Internet invoice');
+  assert.equal(f.state.calls.filter(call => call.name === 'expenseEntries.create').length, 1);
+  assert.equal(f.state.calls.filter(call => call.name === 'expenseEntries.totals').length, 2);
+  assert.equal(f.storage.getItem(f.h.financeRecoveryKey(1, 'expenses')), null);
+});
+
+test('a definite expense validation rejection keeps the draft editable and a correction uses a fresh intent', async t => {
+  let attempts = 0;
+  const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', handlers: {
+    'expenseEntries.create': body => { if (++attempts === 1) throw Object.assign(new Error('Choose a valid expense date'), { status: 400 }); return { ...entry, ...body }; }
+  } });
+  await f.view.click('Add expense'); await change(f.view, 'Label', 'Internet invoice'); await change(f.view, 'Amount', '35.50'); await change(f.view, 'Expense date', '2026-12-01');
+  await submit(f.view, 'Record expense');
+  assert.equal(write(f.view).frozen, false); assert.equal(write(f.view).intent, null); assert.equal(input(f.view, 'Label').value, 'Internet invoice'); assert.equal(input(f.view, 'Label').disabled, false);
+  assert.match(write(f.view).error, /Choose a valid expense date/);
+  await change(f.view, 'Expense date', '2026-12-02'); await submit(f.view, 'Record expense');
+  const calls = f.state.calls.filter(call => call.name === 'expenseEntries.create');
+  assert.equal(calls.length, 2); assert.notEqual(calls[0].args[1], calls[1].args[1]);
+  assert.equal(calls[1].args[0].spentOn, '2026-12-02'); assert.equal(f.view.nodes().some(node => node.type === 'modal'), false);
+});
+
+test('a recovered expense rejected by validation reopens its saved draft for correction', async t => {
+  const h = await helper, storage = memory(), request = h.expenseEntryRequest({ ...h.emptyExpenseEntry(), label: 'Internet invoice', amount: '35.50', spentOn: '2026-12-01' });
+  storage.setItem(h.financeRecoveryKey(1, 'expenses'), JSON.stringify({ actor: '1', operation: 'createExpense', key: id, request }));
+  const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', storage, handlers: {
+    'expenseEntries.create': () => { throw Object.assign(new Error('Choose a valid expense date'), { status: 400 }); }
+  } });
+  assert.equal(f.state.calls.some(call => call.name === 'expenseEntries.create'), false);
+  await write(f.view).save(); await f.view.flush();
+  assert.equal(input(f.view, 'Label').value, request.label); assert.equal(input(f.view, 'Amount').value, request.amount); assert.equal(input(f.view, 'Expense date').value, request.spentOn);
+  assert.equal(input(f.view, 'Label').disabled, false); assert.equal(f.view.nodes().find(node => node.type === 'textarea').props.value, '');
+  assert.equal(write(f.view).frozen, false); assert.equal(storage.getItem(h.financeRecoveryKey(1, 'expenses')), null);
+});
+
+test('a pending expense save prevents duplicate submissions and returns to the list only after confirmation', async t => {
+  let finish;
+  const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', handlers: {
+    'expenseEntries.create': body => new Promise(resolve => { finish = () => resolve({ ...entry, ...body }); })
+  } });
+  await f.view.click('Add expense'); await change(f.view, 'Label', 'Internet invoice'); await change(f.view, 'Amount', '35.50'); await change(f.view, 'Expense date', '2026-12-01');
+  await submit(f.view, 'Record expense'); await submit(f.view, 'Record expense');
+  assert.equal(write(f.view).busy, true); assert.equal(input(f.view, 'Label').disabled, true); assert.ok(f.view.nodes().some(node => node.type === 'modal'));
+  assert.equal(f.state.calls.filter(call => call.name === 'expenseEntries.create').length, 1);
+  finish(); await f.view.flush(); assert.equal(write(f.view).frozen, false); assert.equal(f.view.nodes().some(node => node.type === 'modal'), false);
+});
+
+test('an invalid monthly selection never requests an unscoped expense list or totals', async t => {
+  const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', props: { month: '2025-13', currency: 'USD' } });
+  assert.match(f.view.text(), /Choose a month/); assert.ok(!f.state.calls.some(call => call.name.startsWith('expenseEntries.')));
+  assert.throws(() => f.h.expenseMonthFilters('2025-02', 'USDX'));
+  assert.equal(f.h.expenseMonthFilters('2025-12', 'USD').to, '2025-12-31');
+});
+
+test('finance write feedback distinguishes a normal save in progress from an interrupted request', async t => {
+  const h = await helper, props = { write: { busy: true, intent: { request: { label: 'Invoice' } } } };
+  const view = await mountComponent(path.join(root, 'components/finance/RegisterCommon.js'), { props, exportName: 'WriteStatus', modules: {
+    '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) }, '@/lib/api': { api: {} }, '@/lib/finance-registers': h, './registers.module.css': { __esModule: true, default: {} }
+  } });
+  t.after(() => view.unmount()); assert.match(view.text(), /Saving…/); assert.doesNotMatch(view.text(), /awaiting confirmation|Retry saved change|Review saved change/);
+  props.write.busy = false; await view.flush(); assert.match(view.text(), /awaiting confirmation/); assert.match(view.text(), /Retry saved change/);
+});
+
 test('a lost expense submission is frozen and recovers after reload with the exact body, date and key', async t => {
   let attempts = 0;
   const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', handlers: { 'expenseEntries.create': body => { if (++attempts === 1) throw new Error('Lost response'); return { ...entry, ...body }; } } });
@@ -140,9 +228,9 @@ test('voiding uses the latest detail version and a deliberate reason, preserving
   assert.equal(f.state.calls.filter(call => call.name === 'expenseEntries.create').length, 0);
 });
 
-test('liquidity keeps currencies separate, shows missing balances and exposes no edit for recovering loans', async t => {
+test('liquidity keeps currencies separate and missing balances visible without a separate recovering-loans card', async t => {
   const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace' });
-  assert.match(f.view.text(), /Unknown USD/); assert.match(f.view.text(), /250000.00 CDF/); assert.match(f.view.text(), /Known portion only/); assert.match(f.view.text(), /Live · read only/);
+  assert.match(f.view.text(), /Unknown USD/); assert.match(f.view.text(), /250000.00 CDF/); assert.doesNotMatch(f.view.text(), /Recovering loans|Live · read only|positive outstanding loans/);
   assert.ok(f.view.nodes().filter(node => node.type === 'details' && node.props.className === 'filter-section').every(node => !node.props.open));
   assert.ok(f.state.calls.every(call => !/create|update|import|history|template/.test(call.name)));
 });
@@ -223,4 +311,20 @@ test('late filtered reads are aborted and do not replace newer financial rows', 
   const first = f.state.calls.find(call => call.name === 'expenseEntries.list'); const status = component(f.view, 'ReadStatus').resource; status.reload(); await f.view.flush(); assert.equal(first.args[1].signal.aborted, true);
   pending[0](page([{ ...entry, label: 'Old response' }], 0, 41)); await f.view.flush(); assert.equal(tables(f.view).length, 0);
   pending[1](page([{ ...entry, label: 'New response' }], 0, 41)); await f.view.flush(); assert.equal(tables(f.view)[0].rows[0].label, 'New response');
+});
+
+test('expense lists and totals do not wait for or fetch category selectors until needed', async t => {
+  let finishCategories;
+  const f = await fixture(t, 'components/finance/ExpenseEntries.js', { exportName: 'ExpenseEntriesWorkspace', handlers: {
+    'expenses.items': () => new Promise(resolve => { finishCategories = resolve; })
+  } });
+  assert.equal(f.state.calls.some(call => call.name === 'expenses.items'), false);
+  assert.equal(tables(f.view)[0].rows[0].id, id);
+  assert.match(f.view.text(), /1234.50 USD/);
+  await f.view.click('Add expense');
+  assert.equal(f.state.calls.filter(call => call.name === 'expenses.items').length, 1);
+  assert.equal(f.state.calls.filter(call => call.name === 'expenseEntries.list').length, 1);
+  assert.equal(f.state.calls.filter(call => call.name === 'expenseEntries.totals').length, 1);
+  finishCategories({ content: [category], page: { number: 0, size: 200, totalElements: 1, totalPages: 1 } }); await f.view.flush();
+  assert.equal(component(f.view, 'CategorySelect').categories[0].id, 1);
 });
