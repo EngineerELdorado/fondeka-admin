@@ -11,7 +11,7 @@ const category = { id: 1, version: 2, nameEn: 'Providers', nameFr: 'Prestataires
 const source = { id, revisionId, version: 9, revisionVersion: 4, name: 'Provider wallet', reference: 'PROVIDER-USD', currency: 'USD', categoryId: 1, categoryNameEn: 'Providers', kind: 'AVAILABLE', amount: '125.00', effectiveDate: '2026-10-21', active: false, note: 'Retain evidence', reason: 'Opening', recordedByAdminId: 1, recordedAt: '2026-12-01T10:00:00Z' };
 const entry = { id, version: 0, label: 'Internet invoice', amount: '35.50', currency: 'USD', spentOn: '2026-12-01', expenseItemId: null, payee: 'ISP', reference: 'INV-123', note: null, status: 'POSTED', createdByAdminId: 1, createdAt: '2026-12-01T10:00:00Z' };
 const page = (content, number = 0, total = content.length) => ({ content, page: { number, size: 20, totalElements: total, totalPages: Math.ceil(total / 20) } });
-const overview = () => ({ capturedAt: '2026-12-03T10:00:00Z', sources: [source], recoveringLoans: { key: 'ARCHIVED_LOANS', nameEn: 'Recovering loans', currency: 'USD', amount: '600.00', positiveLoanCount: 2, missingAmountCount: 1, complete: false, editable: false }, totals: [
+const overview = () => ({ capturedAt: '2026-12-03T10:00:00Z', sources: [source], customerFunds: { key: 'CUSTOMER_FUNDS', currency: 'USD', amount: '20.00', byCurrency: { USD: '20.00' }, editable: false, calculatedAt: '2026-12-03T10:00:00Z' }, recoveringLoans: { key: 'ARCHIVED_LOANS', nameEn: 'Recovering loans', currency: 'USD', amount: '600.00', positiveLoanCount: 2, missingAmountCount: 1, complete: false, editable: false }, totals: [
   { currency: 'USD', available: null, inTransit: '0.00', receivables: null, totalAssets: null, liabilities: '20.00', netPosition: null, unknownBalanceCount: 2, complete: false },
   { currency: 'CDF', available: '250000.00', inTransit: '0.00', receivables: '0.00', totalAssets: '250000.00', liabilities: '0.00', netPosition: '250000.00', unknownBalanceCount: 0, complete: true }
 ] });
@@ -35,6 +35,7 @@ async function fixture(t, file, { props = {}, handlers = {}, storage = memory(),
     'expenseEntries.create': body => ({ ...entry, ...body }), 'expenseEntries.void': (_id, body) => ({ ...entry, version: body.expectedVersion + 1, status: 'VOIDED', voidReason: body.reason }),
     'liquidity.overview': overview, 'liquidity.sources': query => page([source], query.page, 41), 'liquidity.getSource': () => source,
     'liquidity.categories': () => ({ content: [category], page: { number: 0, size: 200, totalElements: 1, totalPages: 1 } }), 'liquidity.history': (_id, query) => page([source], query.page, 41),
+    'liquidity.removeSource': (_id, expectedVersion) => ({ ...source, version: expectedVersion + 1, revisionVersion: expectedVersion + 1, active: false }),
     'liquidity.createSource': body => ({ ...source, ...body, version: 0, revisionVersion: 0 }), 'liquidity.updateSource': (_id, body) => ({ ...source, ...body, version: body.expectedVersion + 1 }),
     'liquidity.createCategory': body => ({ id: 2, version: 0, ...body }), 'liquidity.updateCategory': (_id, body) => ({ ...category, ...body, version: body.version + 1 }),
     'liquidity.template': starter, 'liquidity.importRegistry': body => ({ templateVersion: body.templateVersion, sources: starter().sources.map((row, i) => ({ ...source, ...row, id: `9265b38b-922e-4711-a084-${String(i).padStart(12, '0')}`, currency: body.currency, effectiveDate: body.effectiveDate })) })
@@ -235,6 +236,24 @@ test('liquidity keeps currencies separate and missing balances visible without a
   assert.ok(f.state.calls.every(call => !/create|update|import|history|template/.test(call.name)));
 });
 
+test('liquidity labels its backend-calculated liability as customer funds in both languages', async t => {
+  for (const locale of ['en', 'fr']) {
+    const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', locale });
+    assert.match(f.view.text(), locale === 'fr' ? /Fonds des clients/ : /Customer funds/);
+    assert.doesNotMatch(f.view.text(), /Amounts owed|Montants dus/);
+    assert.ok(!f.state.calls.some(call => call.name === 'liquidity.createSource' || call.name === 'liquidity.updateSource'));
+  }
+});
+
+test('liquidity refuses to present a legacy manual liability as current customer funds', async t => {
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', handlers: {
+    'liquidity.overview': () => { const result = overview(); delete result.customerFunds; return result; }
+  } });
+  assert.match(component(f.view, 'ReadStatus').resource.error, /Current customer funds could not be confirmed/);
+  assert.doesNotMatch(f.view.text(), /250000.00 CDF/);
+  assert.equal(tables(f.view)[0].rows[0].id, source.id, 'manual source management remains available');
+});
+
 test('balance editing sends the global version, preserves identity and disabled state, and keeps zero distinct from unknown', async t => {
   const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace' });
   await rowAction(f.view, 'Record balance'); assert.equal(component(f.view, 'CurrencyField').required, false); // Filter remains independent of the edit form.
@@ -327,4 +346,59 @@ test('expense lists and totals do not wait for or fetch category selectors until
   assert.equal(f.state.calls.filter(call => call.name === 'expenseEntries.totals').length, 1);
   finishCategories({ content: [category], page: { number: 0, size: 200, totalElements: 1, totalPages: 1 } }); await f.view.flush();
   assert.equal(component(f.view, 'CategorySelect').categories[0].id, 1);
+});
+
+test('deleting a settlement reads its latest version, asks for confirmation, then refreshes rows and totals', async t => {
+  const settlement = { ...source, active: true, kind: 'IN_TRANSIT', name: 'Received settlement', amount: '50.00' };
+  let removed = false;
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', handlers: {
+    'liquidity.sources': query => page(removed ? [] : [settlement], query.page),
+    'liquidity.getSource': () => ({ ...settlement, version: 12 }),
+    'liquidity.removeSource': (_id, version) => { removed = true; return { ...settlement, version: version + 1, revisionVersion: version + 1, active: false }; }
+  } });
+  await rowAction(f.view, 'Delete', settlement);
+  assert.match(f.view.text(), /For a received settlement, update the bank balance first/);
+  assert.equal(f.state.calls.some(call => call.name === 'liquidity.removeSource'), false);
+  await f.view.click('Confirm deletion');
+  const call = f.state.calls.find(call => call.name === 'liquidity.removeSource'); assert.equal(call.args[0], id); assert.equal(call.args[1], 12);
+  assert.equal(tables(f.view)[0].rows.length, 0); assert.equal(f.view.nodes().some(node => node.type === 'modal'), false);
+  assert.equal(f.state.calls.filter(call => call.name === 'liquidity.overview').length, 2);
+  assert.equal(f.state.calls.some(call => call.name === 'liquidity.updateSource'), false, 'deletion never silently credits a bank');
+});
+
+test('an interrupted liquidity deletion replays its exact target, version and key after reload', async t => {
+  const active = { ...source, active: true };
+  let attempts = 0;
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', handlers: {
+    'liquidity.getSource': () => active,
+    'liquidity.removeSource': (_id, version) => { if (++attempts === 1) throw new Error('Deletion response lost'); return { ...active, version: version + 1, revisionVersion: version + 1, active: false }; }
+  } });
+  await rowAction(f.view, 'Delete', active); await f.view.click('Confirm deletion');
+  assert.equal(write(f.view).frozen, true); assert.ok(f.storage.getItem(f.h.financeRecoveryKey(1, 'liquidity')));
+  f.view.unmount(); const restored = await f.mount(); await write(restored).save(); await restored.flush();
+  const calls = f.state.calls.filter(call => call.name === 'liquidity.removeSource'); assert.equal(calls.length, 2); assert.deepEqual(calls[0].args.slice(0, 3), calls[1].args.slice(0, 3));
+  assert.equal(f.storage.getItem(f.h.financeRecoveryKey(1, 'liquidity')), null);
+});
+
+test('removed sources have no delete action and a concurrently removed source cannot be confirmed', async t => {
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace' });
+  const actions = tables(f.view)[0].columns.find(column => column.key === 'actions'); assert.doesNotMatch(textOf(actions.render(source)), /Delete/);
+  await rowAction(f.view, 'Delete', { ...source, active: true });
+  assert.equal(f.view.button('Confirm deletion').disabled, true); assert.equal(f.state.calls.some(call => call.name === 'liquidity.removeSource'), false);
+});
+
+test('liquidity deletion requires an exact saved version and a matching inactive response', async () => {
+  const h = await helper, raw = { actor: '1', key: id, operation: 'deleteSource', id, request: { expectedVersion: 9 } };
+  const intent = h.readFinanceIntent(JSON.stringify(raw), 1, 'liquidity'); assert.deepEqual(intent.request, { expectedVersion: 9 }); assert.equal(intent.id, id);
+  const result = { ...source, active: false, version: 10, revisionVersion: 10 };
+  assert.equal(h.checkedFinanceWrite(result, intent), result);
+  for (const change of [{ active: true }, { version: 9 }, { revisionVersion: 4 }, { id: 'wrong' }]) assert.throws(() => h.checkedFinanceWrite({ ...result, ...change }, intent));
+  assert.equal(h.readFinanceIntent(JSON.stringify({ ...raw, request: { expectedVersion: -1 } }), 1, 'liquidity'), null);
+  assert.equal(h.readFinanceIntent(JSON.stringify(raw), 1, 'expenses'), null);
+});
+
+test('French liquidity deletion has a simple confirmation and settlement bank reminder', async t => {
+  const settlement = { ...source, active: true, kind: 'IN_TRANSIT' };
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', locale: 'fr', handlers: { 'liquidity.getSource': () => settlement } });
+  await rowAction(f.view, 'Supprimer', settlement); assert.match(f.view.text(), /mettez d’abord à jour le solde de la banque/); assert.ok(f.view.button('Confirmer la suppression'));
 });

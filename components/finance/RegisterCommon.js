@@ -27,6 +27,7 @@ const send = (intent, signal) => {
     updateExpenseBudget: () => api.expenses.update(id, request, key, options),
     createExpenseCategory: () => api.expenses.createItem(request, key, options), updateExpenseCategory: () => api.expenses.updateItem(id, request, key, options),
     createExpense: () => api.expenseEntries.create(request, key, options), voidExpense: () => api.expenseEntries.void(id, request, key, options),
+    deleteSource: () => api.liquidity.removeSource(id, request.expectedVersion, key, options),
     createSource: () => api.liquidity.createSource(request, key, options), updateSource: () => api.liquidity.updateSource(id, request, key, options),
     createCategory: () => api.liquidity.createCategory(request, key, options), updateCategory: () => api.liquidity.updateCategory(id, request, key, options),
     importRegistry: () => api.liquidity.importRegistry(request, key, options) })[operation]();
