@@ -5,9 +5,17 @@ import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
+import UmemeProviderDiagnostics from '@/components/UmemeProviderDiagnostics';
 import styles from './umeme-infrastructure.module.css';
 
 const mode = value => ['LEGACY', 'V1'].includes(value);
+const rolloutProducts = ['SOCODEE', 'VIRUNGA'];
+const snelCities = [
+  { code: 'SNEL_KINSHASA', label: 'SNEL Kinshasa', network: 'KINSHASA' },
+  { code: 'SNEL_GOMA', label: 'SNEL Goma', network: 'GOMA' },
+  { code: 'SNEL_BUKAVU', label: 'SNEL Bukavu', network: 'BKV' }
+];
+const knownProducts = [...rolloutProducts, ...snelCities.map(city => city.code)];
 const accountId = value => {
   const text = String(value).trim();
   if (!/^[1-9][0-9]{0,18}$/.test(text) || BigInt(text) > 9223372036854775807n) return null;
@@ -42,16 +50,22 @@ export default function UmemeInfrastructurePage() {
   const dirty = policy && settingsKey(defaultMode, products, accounts) !== settingsKey(policy.defaultMode, policy.productOverrides, Object.entries(policy.accountOverrides).map(([id, mode]) => ({ id, mode })));
   const frozen = busy || !canWrite || reloadRequired;
   const unavailableSelection = policy && !policy.v1Ready && (defaultMode === 'V1' || Object.values(products).includes('V1') || accounts.some(row => row.mode === 'V1'));
+  const selectableProducts = rolloutProducts.filter(code => policy?.supportedProducts.includes(code));
+  const supportedCities = snelCities.filter(city => policy?.supportedProducts.includes(city.code));
 
   const apply = value => {
+    // Older deployments advertise only the original rollout; never infer city availability.
+    const supportedProducts = value?.supportedProducts ?? rolloutProducts;
     if (!value || !Number.isSafeInteger(value.version) || value.version < 0 || !mode(value.defaultMode)
         || !value.productOverrides || !value.accountOverrides || typeof value.v1Ready !== 'boolean'
         || Array.isArray(value.productOverrides) || Array.isArray(value.accountOverrides)
-        || Object.entries(value.productOverrides).some(([key, value]) => !['SOCODEE', 'VIRUNGA'].includes(key) || !mode(value))
+        || !Array.isArray(supportedProducts) || supportedProducts.some(code => !knownProducts.includes(code))
+        || new Set(supportedProducts).size !== supportedProducts.length
+        || Object.entries(value.productOverrides).some(([key, value]) => !supportedProducts.includes(key) || !mode(value) || (key.startsWith('SNEL_') && value !== 'V1'))
         || Object.entries(value.accountOverrides).some(([id, value]) => !accountId(id) || !mode(value))) {
       throw new Error(say('The server has not returned a supported Umeme policy.', 'Le serveur n’a pas retourné une configuration Umeme compatible.'));
     }
-    setPolicy(value); setDefaultMode(value.defaultMode); setProducts(value.productOverrides);
+    setPolicy({ ...value, supportedProducts }); setDefaultMode(value.defaultMode); setProducts(value.productOverrides);
     setAccounts(Object.entries(value.accountOverrides).map(([id, mode]) => ({ id, mode })));
     setReloadRequired(false);
   };
@@ -93,7 +107,7 @@ export default function UmemeInfrastructurePage() {
 
   return <main className={styles.page}>
     <header className={styles.header}>
-      <div><Link href="/dashboard/bills" className={styles.back}>{say('← Bills', '← Factures')}</Link><h1>{say('Umeme infrastructure', 'Infrastructure Umeme')}</h1><p>{say('Choose how new SOCODEE and VIRUNGA payments are routed.', 'Choisissez le routage des nouveaux paiements SOCODEE et VIRUNGA.')}</p></div>
+      <div><Link href="/dashboard/bills" className={styles.back}>{say('← Bills', '← Factures')}</Link><h1>{say('Umeme infrastructure', 'Infrastructure Umeme')}</h1><p>{say('Manage electricity routing and inspect provider services.', 'Gérez le routage de l’électricité et consultez les services du prestataire.')}</p></div>
       <div className={styles.headerActions}>{policy && <span className={styles.revision}>{say('Revision', 'Révision')} {policy.version}</span>}<button className="btn-neutral" type="button" disabled={busy} onClick={load}>{busy && !saving ? say('Refreshing…', 'Actualisation…') : say('Refresh policy', 'Actualiser la configuration')}</button></div>
     </header>
 
@@ -118,19 +132,32 @@ export default function UmemeInfrastructurePage() {
         </details>}
       </section>
 
-      <div className={styles.precedence}><strong>{say('Routing priority', 'Priorité du routage')}</strong><ol><li>{say('Account exception', 'Exception du compte')}</li><li>{say('Product override', 'Exception du produit')}</li><li>{say('Global default', 'Choix global')}</li></ol></div>
+      {supportedCities.length > 0 && <section className={styles.panel} aria-labelledby="umeme-snel-title">
+        <div className={styles.sectionHeading}><div><h2 id="umeme-snel-title">{say('SNEL city products', 'Produits SNEL par ville')}</h2><p>{say('Always use V1. Global and account legacy choices do not reroute these products.', 'Utilisent toujours V1. Les choix globaux et par compte vers l’ancienne infrastructure ne modifient pas leur routage.')}</p></div><Link href="/dashboard/bills/products" className="btn-neutral">{say('Manage products', 'Gérer les produits')}</Link></div>
+        <div className={styles.cityGrid}>{supportedCities.map(city => <div key={city.code} className={styles.city}>
+          <div className={styles.cityHeading}><strong>{city.label}</strong><span className={styles.badge}>{say('V1 only', 'V1 uniquement')}</span></div>
+          <code>{city.code}</code><small>{say('Network', 'Réseau')} · {city.network}</small>
+        </div>)}</div>
+        <details className={styles.setupDetails}><summary>{say('Availability and delayed tokens', 'Disponibilité et codes différés')}</summary>
+          <p>{say('Enable or disable each city in the bill catalogue after checking fees, provider services and daily limits. These badges show routing, not activation or production approval. The original SNEL product is unchanged.', 'Activez ou désactivez chaque ville dans le catalogue après vérification des frais, des services et des limites journalières. Ces badges indiquent le routage, pas l’activation ni l’approbation en production. Le produit SNEL d’origine reste inchangé.')}</p>
+          <p>{say('Tokens usually arrive within 30 minutes, sometimes within 4 hours or the next morning. A pending payment must not be purchased again. Status refetch is inquiry-only, at most once every 15 minutes per sale.', 'Les codes arrivent généralement sous 30 minutes, parfois sous 4 heures ou le lendemain matin. Ne refaites pas un achat en attente. L’actualisation du statut consulte uniquement la vente, au plus une fois toutes les 15 minutes.')}</p>
+          <p><Link href="/dashboard/feature-flags">{say('Business API availability flags', 'Indicateurs de disponibilité de l’API Business')}</Link> · {say('Separate opt-in required for each city.', 'Activation distincte requise pour chaque ville.')}</p>
+        </details>
+      </section>}
+
+      <div className={styles.precedence}><strong>{say('SOCODEE / VIRUNGA routing', 'Routage SOCODEE / VIRUNGA')}</strong><ol><li>{say('Account exception', 'Exception du compte')}</li><li>{say('Product override', 'Exception du produit')}</li><li>{say('Global default', 'Choix global')}</li></ol></div>
       {!canWrite && <p className={styles.notice}>{say('View only. Only super administrators can change routing.', 'Consultation uniquement. Seuls les super administrateurs peuvent modifier le routage.')}</p>}
 
       <form onSubmit={save} className={styles.form}>
         <fieldset disabled={frozen} className={styles.fields}>
           <section className={styles.panel} aria-labelledby="umeme-default-title">
-            <div className={styles.sectionHeading}><div><h2 id="umeme-default-title">{say('Global default', 'Choix global')}</h2><p>{say('Used when no account or product exception applies.', 'Utilisé lorsqu’aucune exception de compte ou de produit ne s’applique.')}</p></div></div>
+            <div className={styles.sectionHeading}><div><h2 id="umeme-default-title">{say('Global default', 'Choix global')}</h2><p>{say('For SOCODEE and VIRUNGA when no account or product exception applies.', 'Pour SOCODEE et VIRUNGA lorsqu’aucune exception de compte ou de produit ne s’applique.')}</p></div></div>
             <label className={styles.defaultField}><span>{say('Default infrastructure', 'Infrastructure par défaut')}</span><select aria-label="Global default" value={defaultMode} onChange={event => { edited(); setDefaultMode(event.target.value); }}>{choices()}</select></label>
           </section>
 
           <section className={styles.panel} aria-labelledby="umeme-products-title">
-            <div className={styles.sectionHeading}><div><h2 id="umeme-products-title">{say('Product overrides', 'Exceptions par produit')}</h2><p>{say('Move a product independently, or let it follow the global default.', 'Migrez un produit séparément ou laissez-le suivre le choix global.')}</p></div><span className={styles.count}>{Object.keys(products).length} / 2</span></div>
-            <div className={styles.productRows}>{['SOCODEE', 'VIRUNGA'].map(code => <div className={styles.productRow} key={code}>
+            <div className={styles.sectionHeading}><div><h2 id="umeme-products-title">{say('Product overrides', 'Exceptions par produit')}</h2><p>{say('Move a product independently, or let it follow the global default.', 'Migrez un produit séparément ou laissez-le suivre le choix global.')}</p></div><span className={styles.count}>{selectableProducts.filter(code => products[code]).length} / {selectableProducts.length}</span></div>
+            <div className={styles.productRows}>{selectableProducts.map(code => <div className={styles.productRow} key={code}>
               <div><strong>{code}</strong><small>{products[code] ? say('Product override', 'Exception du produit') : say('Follows global default', 'Suit le choix global')}</small></div>
               <label><span className={styles.srOnly}>{say('Infrastructure for', 'Infrastructure pour')} {code}</span><select aria-label={code} value={products[code] || ''} onChange={event => {
                 edited(); const value = event.target.value; setProducts(previous => { const next = { ...previous }; if (value) next[code] = value; else delete next[code]; return next; });
@@ -139,8 +166,8 @@ export default function UmemeInfrastructurePage() {
           </section>
 
           <section className={styles.panel} aria-labelledby="umeme-accounts-title">
-            <div className={styles.sectionHeading}><div><h2 id="umeme-accounts-title">{say('Account exceptions', 'Exceptions par compte')} <span className={styles.count}>{accounts.length}</span></h2><p>{say('Use for a pilot rollout or to keep specific accounts on legacy. These take priority over product settings.', 'Utilisez-les pour un pilote ou pour garder certains comptes sur l’ancienne infrastructure. Elles priment sur les réglages des produits.')}</p></div><button className="btn-neutral" type="button" disabled={accounts.length >= 10000} onClick={() => { edited(); setAccounts(previous => [...previous, { id: '', mode: policy.v1Ready ? 'V1' : 'LEGACY' }]); }}>{say('Add account exception', 'Ajouter une exception de compte')}</button></div>
-            {!accounts.length ? <div className={styles.empty}><strong>{say('No account exceptions', 'Aucune exception de compte')}</strong><p>{say('All accounts follow their product setting or the global default.', 'Tous les comptes suivent le réglage de leur produit ou le choix global.')}</p></div> : <div className={styles.accountRows}>{accounts.map((row, index) => <div key={index} className={styles.accountRow}>
+            <div className={styles.sectionHeading}><div><h2 id="umeme-accounts-title">{say('Account exceptions', 'Exceptions par compte')} <span className={styles.count}>{accounts.length}</span></h2><p>{say('Pilot SOCODEE and VIRUNGA or keep specific accounts on legacy. These take priority over their product settings; SNEL city products remain V1.', 'Testez SOCODEE et VIRUNGA ou gardez certains comptes sur l’ancienne infrastructure. Ces exceptions priment sur leurs réglages produit ; les villes SNEL restent sur V1.')}</p></div><button className="btn-neutral" type="button" disabled={accounts.length >= 10000} onClick={() => { edited(); setAccounts(previous => [...previous, { id: '', mode: policy.v1Ready ? 'V1' : 'LEGACY' }]); }}>{say('Add account exception', 'Ajouter une exception de compte')}</button></div>
+            {!accounts.length ? <div className={styles.empty}><strong>{say('No account exceptions', 'Aucune exception de compte')}</strong><p>{say('SOCODEE and VIRUNGA follow their product setting or the global default.', 'SOCODEE et VIRUNGA suivent le réglage du produit ou le choix global.')}</p></div> : <div className={styles.accountRows}>{accounts.map((row, index) => <div key={index} className={styles.accountRow}>
               <label><span>{say('Account ID', 'Identifiant du compte')}</span><input aria-label={`Account ${index + 1}`} inputMode="numeric" placeholder={say('Enter account ID', 'Saisir l’identifiant')} value={row.id} onChange={event => { edited(); const id = event.target.value; setAccounts(previous => previous.map((item, at) => at === index ? { ...item, id } : item)); }} /></label>
               <label><span>{say('Infrastructure', 'Infrastructure')}</span><select aria-label={`Account mode ${index + 1}`} value={row.mode} onChange={event => { edited(); const mode = event.target.value; setAccounts(previous => previous.map((item, at) => at === index ? { ...item, mode } : item)); }}>{choices()}</select></label>
               <button className="btn-neutral" type="button" onClick={() => { edited(); setAccounts(previous => previous.filter((_, at) => at !== index)); }}>{say('Remove exception', 'Retirer l’exception')}</button>
@@ -154,7 +181,8 @@ export default function UmemeInfrastructurePage() {
         </footer>
         {unavailableSelection && <p className={styles.notice}>{say('This draft still selects V1 while the server is unconfigured. Restore server setup or switch every V1 choice to legacy before saving.', 'Ce brouillon sélectionne encore V1 alors que le serveur n’est pas configuré. Rétablissez sa configuration ou remplacez tous les choix V1 par l’ancienne infrastructure avant d’enregistrer.')}</p>}
       </form>
-      <div className={styles.footnote}><p>{say('SNEL and TV keep their existing flows.', 'Les parcours SNEL et TV restent inchangés.')}</p><p>{say('For rollback, choose legacy and remove V1 exceptions. Keep the V1 server integration enabled until pending V1 payments are reconciled.', 'Pour revenir à l’ancienne infrastructure, sélectionnez-la et retirez les exceptions V1. Gardez l’intégration V1 du serveur activée jusqu’au rapprochement des paiements V1 en attente.')}</p></div>
+      <UmemeProviderDiagnostics />
+      <div className={styles.footnote}><p>{say('The original SNEL product and TV keep their existing flows.', 'Le produit SNEL d’origine et la TV conservent leurs parcours actuels.')}</p><p>{say('To roll back SOCODEE/VIRUNGA, choose legacy and remove V1 exceptions. Stop new city-specific SNEL purchases through the bill catalogue. Keep V1 enabled until pending V1 payments are reconciled.', 'Pour revenir à l’ancienne infrastructure sur SOCODEE/VIRUNGA, retirez les exceptions V1 et sélectionnez l’ancienne infrastructure. Arrêtez les nouveaux achats SNEL par ville dans le catalogue. Gardez V1 activée jusqu’au rapprochement des paiements en attente.')}</p></div>
     </>}
   </main>;
 }

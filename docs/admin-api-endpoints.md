@@ -175,11 +175,23 @@ Liquidity reads `/liquidity` for one complete snapshot, with separate currency t
 
 The overview shows all six totals in one row on wide screens, with responsive wrapping on smaller screens. Net position remains **Total assets − Liabilities**. Colors, icons and short labels describe their roles; unknown and negative positions have distinct styles. This is presentation of the returned snapshot, with no new valuation, rounding or currency summation.
 
+**Customer funds / Fonds des clients** supplies the liabilities total. The backend reuses the dashboard's current customer-funds calculation, including accrued savings interest. USD uses the consolidated USD total; other currency rows use the matching native liability. The response includes a read-only `customerFunds` resource (`key: CUSTOMER_FUNDS`, `currency: USD`, decimal-string `amount`, `byCurrency`, `editable:false`, `calculatedAt`). Historical manual liability sources remain visible as reference records and no longer contribute to liabilities or net position. The dashboard requires this response basis and shows an unavailable state if an older backend omits it; deploy the backend calculation and dashboard together. No customer balances are changed.
+
 **Starter registry** loads `/liquidity/template` only when opened. Importing via `/liquidity/imports` requires explicit currency, date and balance confirmation; none is silently inferred from a CDF label or a historical seed. Existing starter references, including inactive sources, block a new import. The three Avada settlement entries retain their distinct references. Opening a page or viewing a template never imports amounts or creates a payment.
 
 All finance writes persist an account-scoped, session-only canonical request and idempotency key before submission. An uncertain result freezes further changes in that register and offers replay of the exact request/key, including after reload. Definite rejections can be dismissed explicitly and reloaded before a deliberate new edit. Late reads and writes are aborted/ignored when their screen or admin changes. Logout/account switching clears recovery state. Requests use authenticated no-store transport, and no signed report URL, OTP, provider key or JWT is added to recovery data.
 
 Deploy backend finance-register support and migration `20270165_admin_finance_registers.sql` before using these controls. This dashboard change does not install opening balances, seed a registry, move money or deploy backend code.
+
+## Umeme electricity infrastructure
+
+Open **Bills → Umeme infrastructure** (`/dashboard/bills/umeme-infrastructure`). SOCODEE and VIRUNGA retain global, product and account rollout controls, with account → product → global precedence. Only SUPER_ADMIN may save; other admins can inspect. Saves replace both override maps using the returned version. Failed or uncertain saves require a policy refresh before another write. Existing payments keep their pinned infrastructure.
+
+The page reads `supportedProducts` from `/umeme-infrastructure`. When advertised by the deployed backend, **SNEL Kinshasa**, **SNEL Goma** and **SNEL Bukavu** appear separately as **V1 only**, without legacy/inheritance selectors. Explicit V1 city overrides are preserved during unrelated saves. Original `SNEL` and TV flows remain unchanged. The bill-product editor includes the three city codes while keeping their shared `name: SNEL`. Availability is controlled in the catalogue; the page does not activate a city or infer production approval from `v1Ready`. Each city's Business API feature flag remains a separate opt-in in feature-flag administration.
+
+**Provider diagnostics** is collapsed by default and issues no request until an admin selects Services, Configuration or Provider wallet. It calls the corresponding `/umeme-infrastructure/provider/{services|configuration|portefeuille}` GET, one resource at a time, and displays the actual returned JSON. HTTP 429 honors `Retry-After` across these controls without automatic retries. Exiting cancels an outstanding request. Diagnostic errors do not lock routing forms or sign out an authenticated admin for a role denial.
+
+SNEL city guidance explains delayed tokens (usually 30 minutes, sometimes 4 hours or the next morning), catalogue availability and the inquiry-only status refetch gate of 15 minutes per sale. It offers no purchase resubmission. Deploy backend SNEL support and migrations `20270167`–`20270168` before using these city products. These dashboard changes perform no provider sales, activation or production deployment.
 
 ## Notes
 - Dates use epoch milliseconds; decimals are numbers (BigDecimal).

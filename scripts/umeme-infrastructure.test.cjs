@@ -14,6 +14,7 @@ async function fixture({ value = initial(), role = 'SUPER_ADMIN', fail = false, 
     } } },
     '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } } }) },
     '@/contexts/LocaleContext': { useLocale: () => ({ locale }) },
+    '@/components/UmemeProviderDiagnostics': { __esModule: true, default: () => null },
     '@/components/RegulatorPresentation': { PresentationLink: 'a' },
     './umeme-infrastructure.module.css': { __esModule: true, default: {} }
   } });
@@ -104,4 +105,47 @@ test('saving a global change keeps the other explicit product/account decisions 
   assert.deepEqual(f.calls[0], { version: 3, defaultMode: 'V1', productOverrides: { VIRUNGA: 'LEGACY' }, accountOverrides: { '42': 'V1', '9223372036854775807': 'LEGACY' } });
   assert.match(f.view.text(), /routing saved/); assert.doesNotMatch(f.view.text(), /Unsaved changes/);
   assert.equal(f.view.button('Save routing').disabled, true);
+});
+
+const cityPolicy = () => ({ ...initial(), supportedProducts: ['SOCODEE', 'VIRUNGA', 'SNEL_KINSHASA', 'SNEL_GOMA', 'SNEL_BUKAVU'] });
+test('city products are V1-only and never offer a legacy or inheritance selector', async () => {
+  const f = await fixture({ value: cityPolicy() });
+  for (const code of ['SNEL_KINSHASA', 'SNEL_GOMA', 'SNEL_BUKAVU']) {
+    assert.match(f.view.text(), new RegExp(code));
+    assert.equal(f.view.nodes().some(node => node.type === 'select' && node.props['aria-label'] === code), false);
+  }
+  assert.match(f.view.text(), /V1 only/); assert.match(f.view.text(), /30 minutes/); assert.match(f.view.text(), /15 minutes/);
+  assert.match(f.view.text(), /not activation or production approval/);
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.view.nodes().filter(node => node.type === 'details').every(node => !node.props.open), true);
+});
+
+test('unrelated routing saves preserve explicit V1 city mappings and account legacy exceptions', async () => {
+  const f = await fixture({ value: { ...cityPolicy(), productOverrides: { SNEL_GOMA: 'V1', VIRUNGA: 'LEGACY' }, accountOverrides: { '42': 'LEGACY' } } });
+  await f.change('SOCODEE', 'V1'); await f.save();
+  assert.deepEqual(f.calls[0].productOverrides, { SNEL_GOMA: 'V1', VIRUNGA: 'LEGACY', SOCODEE: 'V1' });
+  assert.deepEqual(f.calls[0].accountOverrides, { '42': 'LEGACY' });
+  assert.match(f.view.text(), /routing saved/);
+});
+
+test('older servers do not claim support for SNEL city products', async () => {
+  const f = await fixture();
+  assert.doesNotMatch(f.view.text(), /SNEL_GOMA/);
+  const partial = await fixture({ value: { ...cityPolicy(), supportedProducts: ['SOCODEE', 'SNEL_GOMA'] } });
+  assert.match(partial.view.text(), /SNEL_GOMA/); assert.doesNotMatch(partial.view.text(), /SNEL_BUKAVU/);
+  assert.equal(partial.view.nodes().some(node => node.type === 'select' && node.props['aria-label'] === 'VIRUNGA'), false);
+});
+
+test('invalid city legacy policy is unavailable instead of being silently dropped or republished', async () => {
+  const f = await fixture({ value: { ...cityPolicy(), productOverrides: { SNEL_GOMA: 'LEGACY' } } });
+  assert.match(f.view.text(), /not returned a supported Umeme policy/);
+  assert.equal(f.view.nodes().some(node => node.type === 'form'), false);
+  assert.equal(f.calls.length, 0);
+});
+
+test('French city guidance separates routing from catalogue activation', async () => {
+  const f = await fixture({ value: { ...cityPolicy(), v1Ready: false }, locale: 'fr' });
+  assert.match(f.view.text(), /V1 uniquement/); assert.match(f.view.text(), /pas l’activation/);
+  assert.match(f.view.text(), /le lendemain matin/); assert.match(f.view.text(), /Configuration V1 requise/);
+  assert.equal(f.calls.length, 0);
 });
