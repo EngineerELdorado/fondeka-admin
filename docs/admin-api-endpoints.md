@@ -190,3 +190,7 @@ Deploy backend finance-register support and migration `20270165_admin_finance_re
 Revenue, expenses, assets and company-health reports, contact exports, active-card CSVs, referral ledgers, payout/refund audits and provider-investigation files share a persistent progress panel. Durable jobs display their actual queued/generating status, elapsed time and a countdown to the next existing progress check. The heading stays visible between reads. Paused checks retain the last known state and explain the manual check action. These timers do not estimate a completion percentage or change the backend polling schedule, retry limits, idempotency or session recovery.
 
 Request-based CSV/JSON/PDF downloads show preparation activity only while the request runs; document previews describe preview preparation. Completed downloads retain their existing controls. The panel respects reduced motion and stops its timer when hidden or unmounted. It stores no signed URLs and makes no extra status requests.
+
+### Unified expense CRUD
+
+Use one expense table from `GET /admin-api/expenses/monthly?month=YYYY-MM&currency=USD`. All expenses share planned/actual/difference columns; a payment expense has planned zero and optional category. Use POST `/expenses`, PUT `/expenses/{id}` (with `expectedVersion`) and DELETE `/expenses/{id}?expectedVersion=N` with saved idempotency keys. Do not render separate individual/monthly expense views or add the payment actuals into a monthly budget row. See [the expense guide](admin-expense-budgets.md).

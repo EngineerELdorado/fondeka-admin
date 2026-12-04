@@ -23,7 +23,10 @@ export function useFinanceRead(actor, key, load, enabled = true) {
 }
 const send = (intent, signal) => {
   const { operation, id, request, key } = intent, options = { signal };
-  return ({ createExpense: () => api.expenseEntries.create(request, key, options), voidExpense: () => api.expenseEntries.void(id, request, key, options),
+  return ({ updateExpense: () => api.expenseEntries.update(id, request, key, options), deleteExpense: () => api.expenseEntries.remove(id, request.expectedVersion, key, options),
+    updateExpenseBudget: () => api.expenses.update(id, request, key, options),
+    createExpenseCategory: () => api.expenses.createItem(request, key, options), updateExpenseCategory: () => api.expenses.updateItem(id, request, key, options),
+    createExpense: () => api.expenseEntries.create(request, key, options), voidExpense: () => api.expenseEntries.void(id, request, key, options),
     createSource: () => api.liquidity.createSource(request, key, options), updateSource: () => api.liquidity.updateSource(id, request, key, options),
     createCategory: () => api.liquidity.createCategory(request, key, options), updateCategory: () => api.liquidity.updateCategory(id, request, key, options),
     importRegistry: () => api.liquidity.importRegistry(request, key, options) })[operation]();
@@ -60,10 +63,10 @@ export function useFinanceWrite(actor, scope, onSaved, onInvalid) {
     } catch (failure) {
       if (owner.current === identity && !abort.signal.aborted) {
         setError(failure.message || 'Outcome unconfirmed. Retry the saved change.');
-        if (pending.current?.operation === 'createExpense' && [400, 422].includes(failure.status)) {
+        if (['createExpense', 'updateExpense'].includes(pending.current?.operation) && [400, 422].includes(failure.status)) {
           // A validation rejection did not record an expense. Keep the form so it
           // can be corrected; an uncertain outcome must still replay its intent.
-          try { const request = pending.current.request; sessionStorage.removeItem(financeRecoveryKey(actor, scope)); pending.current = null; setIntent(null); invalidCallback.current?.(request); }
+          try { const request = pending.current.request, rejectedIntent = pending.current; sessionStorage.removeItem(financeRecoveryKey(actor, scope)); pending.current = null; setIntent(null); invalidCallback.current?.(request, rejectedIntent); }
           catch { setRejected(true); }
         } else setRejected([400, 401, 403, 404, 409, 422, 429].includes(failure.status));
       }
