@@ -36,8 +36,8 @@ async function fixture(t, options = {}) {
     upsertOverride: (requested, target, payload) => write('account', requested, target, payload), removeOverride: (requested, target) => write('account', requested, target, null),
     upsertOverrideByEmail: (requested, target, payload) => write('email', requested, target, payload), removeOverrideByEmail: (requested, target) => write('email', requested, target, null)
   } };
-  const props = options.directory ? { generalEnabled: true } : { flagKey: key, actionLabel: 'Pay a payment request' };
-  const view = await mountComponent(path.join(root, options.directory ? 'components/CrossBorderActionsPanel.js' : 'components/CrossBorderTransactionsPanel.js'), { props, modules: {
+  const props = options.bulk ? { rows: structuredClone(state.rows), onRowsRead: rows => { props.rows = rows; }, onBusy: busy => { state.busy = busy; } } : options.directory ? { generalEnabled: true } : { flagKey: key, actionLabel: 'Pay a payment request' };
+  const view = await mountComponent(path.join(root, options.directory || options.bulk ? 'components/CrossBorderActionsPanel.js' : 'components/CrossBorderTransactionsPanel.js'), { props, exportName: options.bulk ? 'CrossBorderActionsBulkEditor' : 'default', modules: {
     '@/lib/api': { api }, '@/lib/cross-border-policy': helper,
     '@/contexts/AuthContext': { useAuth: () => ({ session: state.auth }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) },
     '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/DataTable': { DataTable: 'data-table' },
@@ -165,4 +165,121 @@ test('action discovery, global DELETE and all scoped writes use no-store authent
   global.fetch = async () => Response.json({ message: 'Not allowed' }, { status: 403 });
   for (const operation of operations) await assert.rejects(operation(), err => err.status === 403 && err.message === 'Not allowed');
   assert.deepEqual(events, []);
+});
+
+const bulkChoice = 'Global permission for selected actions';
+const bulkApply = 'Apply to selected actions';
+test('multi-action selection writes nothing until Apply, then changes only selected global choices', async t => {
+  const f = await fixture(t, { bulk: true });
+  assert.equal(f.state.reads.length, 0); assert.equal(f.view.button(bulkApply).disabled, true);
+  await f.change('Select Pay a payment request', true); await f.change('Select Future backend action', true);
+  assert.match(f.view.text(), /2 actions selected/);
+  await f.change(bulkChoice, 'allow'); assert.deepEqual(f.state.writes, []);
+  await f.view.click(bulkApply);
+  assert.deepEqual(f.state.writes, [
+    { type: 'global', key, target: null, payload: { enabled: true } },
+    { type: 'global', key: 'transactions.cross_border.action.future_backend_action.enabled', target: null, payload: { enabled: true } }
+  ]);
+  assert.deepEqual(f.state.reads, ['discovery']);
+  assert.match(f.view.text(), /Global permission confirmed for 2 actions/); assert.equal(f.view.button(bulkApply).disabled, true);
+  assert.deepEqual(f.state.countries, [{ key, countryCode: 'CD', enabled: false }]);
+  assert.deepEqual(f.state.accounts, [{ key, accountId: 12, enabled: false }]);
+  assert.equal(f.state.rows.find(row => row.featureFlagKey === otherKey).enabled, true);
+});
+
+test('bulk domestic uses explicit false, inheritance DELETEs only explicit choices, and selection clearing has no side effects', async t => {
+  const f = await fixture(t, { bulk: true });
+  await f.view.click('Select all shown'); await f.change(bulkChoice, 'domestic'); await f.view.click(bulkApply);
+  assert.equal(f.state.writes.length, 2); assert.ok(f.state.writes.every(write => write.payload.enabled === false));
+  await f.change(bulkChoice, 'inherit'); await f.view.click(bulkApply);
+  assert.equal(f.state.writes.length, 5); assert.ok(f.state.writes.slice(2).every(write => write.payload === null));
+  await f.view.click('Clear selection'); assert.match(f.view.text(), /Choose actions/); assert.equal(f.view.button(bulkApply).disabled, true);
+  await f.view.click(bulkApply); assert.equal(f.state.writes.length, 5);
+});
+
+test('search selects only matching actions and removing a selection never removes a saved policy', async t => {
+  const f = await fixture(t, { bulk: true });
+  await f.change('Search actions', 'checkout'); await f.view.click('Select all shown');
+  assert.match(f.view.text(), /1 action selected/);
+  await f.change('Search actions', 'PAY_REQUEST'); await f.view.click('Select all shown');
+  assert.match(f.view.text(), /2 actions selected/);
+  f.control('Remove Pay a payment request').onClick(); await f.view.flush(); await f.change(bulkChoice, 'domestic'); await f.view.click(bulkApply);
+  assert.deepEqual(f.state.writes, [{ type: 'global', key: otherKey, target: null, payload: { enabled: false } }]);
+  assert.equal(f.state.rows[0].enabled, null);
+});
+
+test('a bulk request failure stops the sequence, refreshes once and never repeats confirmed updates on a deliberate retry', async t => {
+  let reject = true;
+  const f = await fixture(t, { bulk: true, write: (state, _type, requested, _target, payload) => {
+    if (requested === otherKey && reject) throw failure(429, 'Wait before another update');
+    state.rows = state.rows.map(row => row.featureFlagKey === requested ? { ...row, enabled: payload.enabled, effectiveGlobalEnabled: payload.enabled } : row);
+  } });
+  await f.view.click('Select all shown'); await f.change(bulkChoice, 'domestic'); await f.view.click(bulkApply);
+  // The already-domestic third action requires no write.
+  assert.deepEqual(f.state.writes.map(write => write.key), [key, otherKey]);
+  assert.match(f.view.text(), /Stopped after 1 accepted update/); assert.match(f.view.text(), /Response not confirmed/);
+  assert.deepEqual(f.state.reads, ['discovery']);
+  reject = false; await f.view.click(bulkApply);
+  assert.deepEqual(f.state.writes.map(write => write.key), [key, otherKey, otherKey]);
+  assert.match(f.view.text(), /Global permission confirmed for 3 actions/);
+});
+
+test('lost responses do not resubmit, and unattempted actions remain visibly pending', async t => {
+  const f = await fixture(t, { bulk: true, write: (state, _type, requested, _target, payload) => {
+    state.rows = state.rows.map(row => row.featureFlagKey === requested ? { ...row, enabled: payload?.enabled ?? null, effectiveGlobalEnabled: payload?.enabled ?? false } : row);
+    throw failure(503, 'Lost response');
+  } });
+  await f.view.click('Select all shown'); await f.change(bulkChoice, 'inherit'); await f.view.click(bulkApply);
+  assert.equal(f.state.writes.length, 1); assert.equal(f.state.writes[0].key, otherKey);
+  assert.match(f.view.text(), /Not attempted/); assert.match(f.view.text(), /Current: Inherit/);
+  assert.equal(f.state.reads.length, 1);
+});
+
+test('failed read-back blocks all further bulk writes until an explicit successful refresh', async t => {
+  let broken = true;
+  const f = await fixture(t, { bulk: true, read: state => { if (broken) throw failure(502, 'Unavailable'); return state.rows; } });
+  await f.change('Select Pay a payment request', true); await f.change(bulkChoice, 'allow'); await f.view.click(bulkApply);
+  assert.match(f.view.text(), /Some updates may have been saved/); assert.equal(f.view.button(bulkApply).disabled, true);
+  await f.view.click(bulkApply); assert.equal(f.state.writes.length, 1);
+  broken = false; await f.view.click('Refresh saved settings');
+  assert.match(f.view.text(), /Current settings loaded/); assert.equal(f.view.button(bulkApply).disabled, true);
+});
+
+test('bulk writes are sequential, duplicate clicks are locked, and exit stops remaining writes', async t => {
+  let release;
+  const f = await fixture(t, { bulk: true, write: () => new Promise(resolve => { release = resolve; }) });
+  await f.view.click('Select all shown'); await f.change(bulkChoice, 'inherit'); await f.view.click(bulkApply);
+  assert.match(f.view.text(), /Saving action 1 of 2/); assert.equal(f.view.button(bulkApply).disabled, true);
+  await f.view.click(bulkApply); assert.equal(f.state.writes.length, 1);
+  f.view.unmount(); release(); await f.view.flush();
+  assert.equal(f.state.writes.length, 1); assert.deepEqual(f.state.reads, []);
+});
+
+test('account switching stops a bulk save and clears selections and results from the previous admin', async t => {
+  let release;
+  const f = await fixture(t, { bulk: true, write: () => new Promise(resolve => { release = resolve; }) });
+  await f.view.click('Select all shown'); await f.change(bulkChoice, 'inherit'); await f.view.click(bulkApply);
+  f.state.auth = session('ADMIN', 'another-admin'); await f.view.flush(); release(); await f.view.flush();
+  assert.equal(f.state.writes.length, 1); assert.deepEqual(f.state.reads, []); assert.match(f.view.text(), /Choose actions/);
+  assert.equal(f.control(bulkChoice).value, '');
+});
+
+test('bulk permissions enforce admin write roles and retain French labels', async t => {
+  for (const role of ['ASSISTANT', 'CUSTOMER']) {
+    const f = await fixture(t, { bulk: true, role }); assert.equal(f.control(bulkChoice), undefined); assert.deepEqual(f.state.writes, []);
+  }
+  const f = await fixture(t, { bulk: true, role: 'SUPER_ADMIN', locale: 'fr-CD' });
+  await f.change('Sélectionner Payer une demande de paiement', true);
+  await f.change('Autorisation globale des opérations sélectionnées', 'allow'); await f.view.click('Appliquer aux opérations sélectionnées');
+  assert.deepEqual(f.state.writes[0].payload, { enabled: true }); assert.match(f.view.text(), /Autorisation globale confirmée pour 1 opération/);
+});
+
+test('verification notices another admin changing a selected action that originally needed no update', async t => {
+  const f = await fixture(t, { bulk: true, write: (state, _type, requested) => {
+    state.rows = state.rows.map(row => row.featureFlagKey === requested ? { ...row, enabled: true, effectiveGlobalEnabled: true } : row.featureFlagKey === otherKey ? { ...row, enabled: false, effectiveGlobalEnabled: false } : row);
+  } });
+  await f.change('Select Pay a payment request', true); await f.change('Select Online checkout', true);
+  await f.change(bulkChoice, 'allow'); await f.view.click(bulkApply);
+  assert.equal(f.state.writes.length, 1); assert.match(f.view.text(), /saved choices changed or could not be verified/);
+  assert.doesNotMatch(f.view.text(), /Global permission confirmed/); assert.equal(f.view.button(bulkApply).disabled, false);
 });

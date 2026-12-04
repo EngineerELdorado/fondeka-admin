@@ -17,4 +17,29 @@
 .actionCode { color: var(--muted); font-size: .75rem; overflow-wrap: anywhere; }
 .effective { flex-basis: 100%; color: var(--muted); border-top: 1px solid var(--border); padding-top: .6rem; }
 .effective strong { display: inline; color: var(--text); font-weight: 600; }
+.bulkEditor { display: grid; gap: .85rem; min-width: 0; }
+.actionPicker { border: 1px solid var(--border); border-radius: 10px; }
+.actionPicker > summary { cursor: pointer; padding: .85rem 1rem; font-size: 14px; font-weight: 600; }
+.pickerContent { display: grid; gap: .8rem; padding: 0 1rem 1rem; }
+.actionOptions { max-height: 290px; overflow-y: auto; display: grid; gap: .25rem; }
+.actionOption { display: flex; gap: .65rem; align-items: center; padding: .6rem .5rem; border-radius: 7px; cursor: pointer; margin: 0; }
+.actionOption:hover { background: var(--bg); }
+.actionOption input[type="checkbox"] { width: 18px; height: 18px; margin: 0; flex: 0 0 18px; accent-color: var(--accent); }
+.actionOption span { display: grid; gap: .2rem; min-width: 0; }
+.actionOption strong { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.actionOption small { color: var(--muted); font-size: 12px; }
+.selectedActions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.selectedActions button { display: inline-flex; gap: .6rem; align-items: center; max-width: 100%; padding: .35rem .65rem; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font-size: 12px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.selectedActions button span { color: var(--muted); font-size: 16px; }
+.bulkToolbar { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
+.bulkToolbar .field { flex: 1 1 240px; }
+.bulkToolbar button { min-height: 42px; }
+.individualActions { border-top: 1px solid var(--border); padding-top: 1rem; }
+.individualActions > summary, .batchResults > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+.individualActions > .field { margin-top: 1rem; }
+.batchResults ul { display: grid; gap: .65rem; padding: 0; list-style: none; margin: .8rem 0 0; }
+.batchResults li { display: grid; gap: .2rem; font-size: 13px; }
+.batchResults li span { color: var(--muted); font-size: 12px; }
+.actionPicker > summary:focus-visible, .individualActions > summary:focus-visible, .batchResults > summary:focus-visible, .selectedActions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 600px) { .global > .actions, .global > div { width: 100%; }.global .field { width: 100%; }.global > .actions > button { width: 100%; } }
+@media (max-width: 480px) { .bulkToolbar > button { width: 100%; } }
