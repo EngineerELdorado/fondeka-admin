@@ -143,7 +143,8 @@ test('the feature settings screen mounts one dedicated receipt panel instead of 
     '@/components/BusinessApiLivePaymentsPanel': { __esModule: true, default: 'api-payments-panel' }, '@/components/BusinessApiMobileMoneyCountriesPanel': { __esModule: true, default: 'api-countries-panel' },
     '@/components/resellers/CardVisibilityPanel': { __esModule: true, default: 'reseller-panel' }, '@/components/BillReceiptDocumentsPanel': { __esModule: true, default: 'receipt-documents-panel', BILL_RECEIPT_DOCUMENT_FLAG_KEY: key },
     '@/components/CrossBorderActionsPanel': { InternationalTransactionsSettings: 'international-policy-panel' },
-    '@/lib/cross-border-policy': await load('lib/cross-border-policy.js')
+    '@/lib/cross-border-policy': await load('lib/cross-border-policy.js'),
+    '@/lib/feature-flags-workspace': await load('lib/feature-flags-workspace.js'), './feature-flags.module.css': new Proxy({}, { get: (_v, name) => String(name) })
   } });
   t.after(() => view.unmount()); await view.flush();
   assert.equal(view.nodes().filter(node => node.type === 'receipt-documents-panel').length, 1);

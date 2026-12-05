@@ -13,6 +13,7 @@ import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
 import TableText from '@/components/TableCell';
 import { TV_FLOWS, tvSubscriptionFlowPayload } from '@/lib/manual-tv';
+import BillProductApiAvailability, { supportsBillProductApi, useBillProductApiAvailability } from '@/components/bills/BillProductApiAvailability';
 
 const emptyState = {
   name: '',
@@ -180,6 +181,7 @@ const DetailGrid = ({ rows }) => { const { enableRegulatorMode } = useAuth(); re
   </div>); };
 
 export default function BillProductsPage() {
+  const apiAvailability = useBillProductApiAvailability();
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
@@ -319,6 +321,7 @@ export default function BillProductsPage() {
     },
     { key: 'rank', label: 'Rank' },
     { key: 'active', label: 'Active' },
+    { key: 'apiAvailability', label: 'API opt-in', render: row => <BillProductApiAvailability product={row} settings={apiAvailability} /> },
     {
       key: 'available',
       label: 'Available',
@@ -340,7 +343,7 @@ export default function BillProductsPage() {
         </div>
       )
     }
-  ], []);
+  ], [apiAvailability]);
 
   const openCreate = () => {
     setDraft(emptyState);
@@ -351,6 +354,7 @@ export default function BillProductsPage() {
   };
 
   const openEdit = (row) => {
+    if (supportsBillProductApi(row)) void apiAvailability.readCode(row.code);
     setSelected(row);
     setDraft({
       name: row.name ?? '',
@@ -393,6 +397,7 @@ export default function BillProductsPage() {
   };
 
   const openDetail = (row) => {
+    if (supportsBillProductApi(row)) void apiAvailability.readCode(row.code);
     setSelected(row);
     setShowDetail(true);
     setInfo(null);
@@ -749,7 +754,7 @@ export default function BillProductsPage() {
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <div style={{ fontWeight: 800, fontSize: '20px' }}>Bill Products</div>
-          <div style={{ color: 'var(--muted)' }}>Manage billable products (code/name/rank).</div>
+          <div style={{ color: 'var(--muted)' }}>Manage products and their Business API opt-in.</div>
         </div>
         <Link href="/dashboard/bills" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           ← Bills hub
@@ -828,6 +833,7 @@ export default function BillProductsPage() {
         >
           {loading ? 'Loading…' : 'Refresh'}
         </button>
+        <button type="button" className="btn-neutral" disabled={Boolean(apiAvailability.busy)} onClick={() => void apiAvailability.refresh()}>Refresh API settings</button>
         <button
           type="button"
           onClick={openCreate}
@@ -839,6 +845,9 @@ export default function BillProductsPage() {
 
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}
       {info && <div className="card" style={{ color: '#15803d', fontWeight: 700 }}>{info}</div>}
+      {apiAvailability.error && <div className="alert alert-error" role="alert">API settings: {apiAvailability.error} Product management remains available.</div>}
+
+      <small style={{ color: 'var(--muted)' }}>API opt-in is the global product setting. Account overrides, category rollout and product activation still apply.</small>
 
       <DataTable columns={columns} rows={rows} page={page} pageSize={size} onPageChange={setPage} emptyLabel="No bill products found" />
 
@@ -860,6 +869,7 @@ export default function BillProductsPage() {
       {showEdit && (
         <Modal title={`Edit bill product ${selected?.id}`} onClose={closeEdit}>
           {renderForm()}
+          {supportsBillProductApi(selected) && <BillProductApiAvailability product={selected} settings={apiAvailability} detailed disabled={draft.code !== selected.code || draft.type !== selected.type || draft.giftCard !== Boolean(selected.giftCard)} />}
           {formError && <div style={{ color: '#b91c1c', fontWeight: 700 }}>{formError}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
             <button type="button" onClick={closeEdit} disabled={formSaving} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)' }}>
@@ -874,6 +884,7 @@ export default function BillProductsPage() {
 
       {showDetail && (
         <Modal title={`Details ${selected?.id}`} onClose={() => setShowDetail(false)}>
+          {supportsBillProductApi(selected) && <BillProductApiAvailability product={selected} settings={apiAvailability} detailed />}
           <DetailGrid
             rows={[
               { label: 'ID', value: selected?.id },

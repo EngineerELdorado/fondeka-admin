@@ -1,0 +1,59 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const path = require('node:path');
+const { mountComponent } = require('./helpers/component-harness.cjs');
+const root = path.join(__dirname, '..');
+const load = file => import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, file), 'utf8')).toString('base64')}`);
+
+test('settings categories and search preserve canonical flag keys and handle readable names', async () => {
+  const h = await load('lib/feature-flags-workspace.js');
+  for (const [key, category] of Object.entries({ 'business_api.bill_products.snel_goma.enabled': 'api', 'wallet.inter_transfer.enabled': 'payments', 'transactions.cross_border.enabled': 'payments', 'commerce.enabled': 'commerce', 'trusted_device_enforcement': 'security', 'savings.enabled': 'savings', 'crypto.enabled': 'crypto', 'outbox.dispatch.test': 'advanced', 'customer_service.enabled': 'general' })) assert.equal(h.featureFlagArea(key), category);
+  assert.ok(h.matchesFeatureFlagSearch('SNEL Goma', 'business_api.bill_products.snel_goma.enabled'));
+  assert.ok(h.matchesFeatureFlagSearch('épargne', 'Epargne'));
+  assert.equal(h.matchesFeatureFlagView({ key: 'business_api.bill_products.snel_goma.enabled' }, { area: 'payments', query: '' }), false);
+  assert.ok(h.featureFlagSectionVisible({ area: 'api', query: 'live payments' }, 'api', 'API settings', '', ['business_api.live_payments.enabled']));
+  assert.equal(h.featureFlagSectionVisible({ area: 'security', query: '' }, 'api', 'API settings'), false);
+});
+
+async function fixture(t) {
+  const writes = [], rows = [{ key: 'business_api.bill_products.snel_goma.enabled', enabled: false }, { key: 'business_api.bill_products.canal_plus_rwanda.enabled', enabled: true }, { key: 'auto_refund', enabled: true }, { key: 'enableRegulatorMode', enabled: false }];
+  const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/feature-flags/page.js'), { props: {}, modules: {
+    '@/lib/api': { api: { featureFlags: { list: async () => rows, update: (...args) => { writes.push(args); } }, cryptoProducts: { list: async () => [] } } },
+    '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: value => value }) }, '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { 'cognito:groups': ['ADMIN'] } } } }, enableRegulatorMode: false }) },
+    '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/RegulatorPresentation': { PresentationSelect: 'select', NonRegulatorContent: 'div', PresentationLink: 'a', RegulatorField: 'div' },
+    '@/lib/regulator-presentation': { isRegulatorRestrictedService: () => false, isRegulatorRestrictedRecord: () => false },
+    '@/components/BusinessApiLivePaymentsPanel': { __esModule: true, default: 'api-live-panel' }, '@/components/BusinessApiMobileMoneyCountriesPanel': { __esModule: true, default: 'api-countries-panel' },
+    '@/components/resellers/CardVisibilityPanel': { __esModule: true, default: 'reseller-card-panel' }, '@/components/BillReceiptDocumentsPanel': { __esModule: true, default: 'receipt-panel', BILL_RECEIPT_DOCUMENT_FLAG_KEY: 'bill_payments.receipt_document.enabled' }, '@/components/CrossBorderActionsPanel': { InternationalTransactionsSettings: 'international-panel' },
+    '@/lib/cross-border-policy': await load('lib/cross-border-policy.js'), '@/lib/feature-flags-workspace': await load('lib/feature-flags-workspace.js'), './feature-flags.module.css': { __esModule: true, default: new Proxy({}, { get: (_v, key) => key }) }
+  } });
+  t.after(() => view.unmount()); await view.flush();
+  const search = async value => { view.nodes().find(node => node.props['aria-label'] === 'Search feature flags').props.onChange({ target: { value } }); await view.flush(); };
+  return { view, writes, search };
+}
+
+test('search filters generic rows without changing values or calling mutation endpoints', async t => {
+  const f = await fixture(t); await f.search('snel goma');
+  assert.match(f.view.text(), /Snel Goma|SNEL Goma/); assert.doesNotMatch(f.view.text(), /Canal\+ Rwanda · API opt-in/);
+  assert.ok(f.view.nodes().some(node => node.props.role === 'switch' && node.props.checked === false));
+  assert.deepEqual(f.writes, []);
+  await f.view.click('Clear search'); assert.match(f.view.text(), /Canal\+ Rwanda · API opt-in/);
+});
+
+test('categories narrow the generic flag rows and no-result searches offer recovery', async t => {
+  const f = await fixture(t);
+  f.view.nodes().find(node => node.type === 'button' && node.props.children?.[0] === 'Business API').props.onClick(); await f.view.flush();
+  const apiRows = f.view.nodes().filter(node => node.type === 'code').map(node => node.props.children);
+  assert.ok(apiRows.includes('business_api.bill_products.snel_goma.enabled')); assert.ok(!apiRows.includes('auto_refund'));
+  await f.search('no such setting 123'); assert.match(f.view.text(), /No saved flags match/); assert.deepEqual(f.writes, []);
+});
+
+test('dedicated panels stay reachable, disclosures start collapsed, and destructive controls remain available inside details', async t => {
+  const f = await fixture(t);
+  for (const type of ['receipt-panel', 'international-panel', 'api-live-panel', 'api-countries-panel', 'reseller-card-panel']) assert.ok(f.view.nodes().some(node => node.type === type));
+  const sections = f.view.nodes().filter(node => node.type?.name === 'CollapsibleSection');
+  assert.ok(sections.length > 10); assert.ok(sections.every(node => !node.props.defaultOpen));
+  const metadata = f.view.nodes().find(node => node.type === 'details' && node.props.className === 'flagDetails');
+  assert.ok(metadata); assert.ok(!metadata.props.open);
+  assert.ok(f.view.nodes().some(node => node.type === 'button' && node.props.children === 'featureFlags.delete'));
+});

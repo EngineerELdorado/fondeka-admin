@@ -79,7 +79,8 @@ async function productEditor(row) {
     '@/components/CountrySelect': { CountrySelect: 'select' }, '@/components/RegulatorPresentation': { PresentationSelect: 'select', NonRegulatorContent: 'div', PresentationLink: 'a' },
     '@/lib/regulator-presentation': { regulatorVisibleFields: (values) => values, isRegulatorRestrictedRecord: () => false }, '@/contexts/AuthContext': { useAuth: () => ({ session: session('ADMIN'), enableRegulatorMode: false }) },
     '@/lib/api': { api: { countries: { options: async () => [] }, billProducts: { list: async () => page(rows), create: async (body) => writes.push({ body }), update: async (id, body) => writes.push({ id, body }) } } },
-    '@/components/DataTable': { DataTable: 'data-table' }, '@/components/TableCell': { __esModule: true, default: 'span' }, '@/lib/manual-tv': h
+    '@/components/DataTable': { DataTable: 'data-table' }, '@/components/TableCell': { __esModule: true, default: 'span' }, '@/lib/manual-tv': h,
+    '@/components/bills/BillProductApiAvailability': { __esModule: true, default: 'api-availability', supportsBillProductApi: () => false, useBillProductApiAvailability: () => ({ busy: false, error: '', refresh() {}, readCode() {} }) }
   } });
   await view.flush();
   if (row) { const table = view.nodes().find((node) => node.type === 'data-table'); nodes(table.props.columns.find((column) => column.key === 'actions').render(row)).find((node) => node.type === 'button' && node.props.children === 'Edit').props.onClick(); await view.flush(); }

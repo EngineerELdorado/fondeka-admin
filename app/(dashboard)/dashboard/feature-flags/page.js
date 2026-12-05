@@ -15,6 +15,8 @@ import CardVisibilityPanel from '@/components/resellers/CardVisibilityPanel';
 import BillReceiptDocumentsPanel, { BILL_RECEIPT_DOCUMENT_FLAG_KEY } from '@/components/BillReceiptDocumentsPanel';
 import { InternationalTransactionsSettings } from '@/components/CrossBorderActionsPanel';
 import { isCrossBorderPolicyKey } from '@/lib/cross-border-policy';
+import { FEATURE_FLAG_AREAS, featureFlagArea, featureFlagSectionVisible, matchesFeatureFlagView } from '@/lib/feature-flags-workspace';
+import styles from './feature-flags.module.css';
 
 const LABELS = {
   trusted_device_enforcement: 'Enforce Trusted Device',
@@ -287,6 +289,8 @@ const formatKeyPart = (value) =>
 const formatLabel = (key) => {
   if (LABELS[key]) return LABELS[key];
   const raw = String(key || '');
+  const apiProduct = raw.match(/^business_api\.bill_products\.([a-z][a-z0-9_]*)\.enabled$/);
+  if (apiProduct) return `${formatKeyPart(apiProduct[1]).replace(/\bSnel\b/g, 'SNEL').replace(/\bDrc\b/g, 'DRC').replace(/\bCanal Plus\b/g, 'Canal+')} · API opt-in`;
   if (!raw.includes('.')) return formatKeyPart(raw);
   return raw
     .split('.')
@@ -398,43 +402,14 @@ const normalizeCountryOverride = (entry) => {
   };
 };
 
-function CollapsibleSection({ title, subtitle = null, count = null, borderColor = null, children, defaultOpen = false }) {
+function CollapsibleSection({ title, subtitle = null, count = null, children, defaultOpen = false, view, category = 'general', searchTerms = [], hidden = false }) {
   const { enableRegulatorMode } = useAuth();
   if (enableRegulatorMode !== false && isRegulatorRestrictedService(title)) return null;
-  return (
-    <details
-      open={defaultOpen}
-      className="card"
-      style={{
-        maxWidth: '720px',
-        display: 'grid',
-        gap: '0.75rem',
-        borderColor: borderColor || 'var(--border)'
-      }}
-    >
-      <summary
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          gap: '1rem',
-          flexWrap: 'wrap',
-          cursor: 'pointer',
-          listStyle: 'none'
-        }}
-      >
-        <div style={{ display: 'grid', gap: '0.2rem' }}>
-          <div style={{ fontWeight: 800 }}>{title}</div>
-          {subtitle ? <div style={{ color: 'var(--muted)', fontSize: '13px' }}>{subtitle}</div> : null}
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--muted)', fontSize: '12px' }}>
-          {count !== null ? <span>{count}</span> : null}
-          <span>Expand</span>
-        </div>
-      </summary>
-      <div style={{ display: 'grid', gap: '0.75rem' }}>{children}</div>
-    </details>
-  );
+  const visible = featureFlagSectionVisible(view, category, title, subtitle, searchTerms);
+  return <details hidden={hidden || !visible} open={defaultOpen || Boolean(view?.query.trim())} className={styles.section} data-settings-section={title}>
+    <summary><strong>{title}</strong><span className={styles.sectionSummaryEnd}>{count !== null && <span>{count}</span>}<svg className={styles.sectionChevron} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg></span></summary>
+    <div className={styles.sectionBody}>{subtitle && <p className={styles.sectionSubtitle}>{subtitle}</p>}{children}</div>
+  </details>;
 }
 
 function FeatureFlagMeta({ flag }) {
@@ -495,7 +470,34 @@ const withOverrideIdentity = async (entry) => {
 };
 
 export default function FeatureFlagsPage() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
+  const fr = String(locale).startsWith('fr');
+  const say = (en, french) => fr ? french : en;
+  const [settingsArea, setSettingsArea] = useState('all');
+  const [settingsQuery, setSettingsQuery] = useState('');
+  const flagView = { area: settingsArea, query: settingsQuery };
+  useEffect(() => { if (typeof window !== 'undefined') setSettingsQuery(new URLSearchParams(window.location.search).get('q') || ''); }, []);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let timer;
+    const reveal = () => {
+      if (!window.location.hash) return;
+      setSettingsArea('all');
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        let target;
+        try { target = document.getElementById(decodeURIComponent(window.location.hash.slice(1))); } catch { return; }
+        if (!target) return;
+        const nested = target.querySelector('details');
+        if (nested) nested.open = true;
+        let parent = target.closest('details');
+        while (parent) { parent.open = true; parent = parent.parentElement?.closest('details'); }
+        target.scrollIntoView({ block: 'start' });
+      }, 0);
+    };
+    reveal(); window.addEventListener('hashchange', reveal);
+    return () => { clearTimeout(timer); window.removeEventListener('hashchange', reveal); };
+  }, []);
   const { session, refreshSession, refreshAdminProfile, enableRegulatorMode } = useAuth();
   const canManageRegulatorMode = useMemo(() => {
     const access = session?.tokens?.accessToken?.payload || {};
@@ -1487,84 +1489,26 @@ export default function FeatureFlagsPage() {
   const renderFlag = (flag) => {
     const label = formatResolvedLabel(flag.key);
     const warning = WARNINGS[flag.key];
-    return (
-      <div key={flag.key} data-testid={flag.key === REGULATOR_MODE_KEY ? 'regulator-mode-flag' : undefined} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
-          <div>
-            <div style={{ fontWeight: 700 }}>{label}</div>
-            <div style={{ color: 'var(--muted)', fontSize: '13px' }}>{flag.key}</div>
-            <FeatureFlagMeta flag={flag} />
-          </div>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            {flag.key !== REGULATOR_MODE_KEY || canManageRegulatorMode ? <button
-              type="button"
-              onClick={() => openEditDialog(flag)}
-              disabled={savingKey === flag.key}
-              style={{
-                border: `1px solid var(--border)`,
-                background: 'var(--surface)',
-                padding: '0.45rem 0.7rem',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                color: 'var(--text)'
-              }}
-            >
-              Edit
-            </button> : null}
-            <button
-              type="button"
-              onClick={() => openOverridesDialog(flag.key)}
-              disabled={savingKey === flag.key}
-              style={{
-                border: `1px solid var(--border)`,
-                background: 'var(--surface)',
-                padding: '0.45rem 0.7rem',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                color: 'var(--text)'
-              }}
-            >
-              {t('featureFlags.overrides')}
-            </button>
-            {flag.key !== REGULATOR_MODE_KEY || canManageRegulatorMode ? <RegulatorField field={flag}><label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}>
-              <input type="checkbox" aria-label={flag.key === REGULATOR_MODE_KEY ? 'Review mode global setting' : undefined} style={flag.key === REGULATOR_MODE_KEY ? { width: 'auto' } : undefined} checked={Boolean(flag.enabled)} onChange={() => handleToggle(flag.key)} disabled={loading || savingKey === flag.key} />
-              {flag.enabled ? t('featureFlags.enabled') : t('featureFlags.disabled')}
-            </label></RegulatorField> : null}
-            {flag.key !== REGULATOR_MODE_KEY ? <button
-              type="button"
-              onClick={() => setDeleteConfirm({ key: flag.key })}
-              disabled={savingKey === flag.key}
-              style={{
-                border: `1px solid var(--border)`,
-                background: 'var(--surface)',
-                padding: '0.45rem 0.7rem',
-                borderRadius: '10px',
-                cursor: 'pointer',
-                color: 'var(--text)'
-              }}
-            >
-              {t('featureFlags.delete')}
-            </button> : null}
-          </div>
+    const editable = flag.key !== REGULATOR_MODE_KEY || canManageRegulatorMode;
+    return <div key={flag.key} className={styles.flagRow} data-testid={flag.key === REGULATOR_MODE_KEY ? 'regulator-mode-flag' : undefined}>
+      <div className={styles.flagMain}>
+        <div className={styles.flagIdentity}><strong>{label}</strong><code>{flag.key}</code></div>
+        <div className={styles.flagActions}>
+          {editable && <button type="button" className="btn-neutral btn-sm" onClick={() => openEditDialog(flag)} disabled={savingKey === flag.key}>{say('Edit', 'Modifier')}</button>}
+          <button type="button" className="btn-neutral btn-sm" onClick={() => openOverridesDialog(flag.key)} disabled={savingKey === flag.key}>{t('featureFlags.overrides')}</button>
+          {editable && <RegulatorField field={flag}><label className={styles.flagSwitch}><input type="checkbox" role="switch" aria-label={flag.key === REGULATOR_MODE_KEY ? 'Review mode global setting' : `${say('Enable', 'Activer')} ${label}`} checked={Boolean(flag.enabled)} onChange={() => handleToggle(flag.key)} disabled={loading || savingKey === flag.key} />{flag.enabled ? t('featureFlags.enabled') : t('featureFlags.disabled')}</label></RegulatorField>}
         </div>
-        {flag.key === REGULATOR_MODE_KEY ? <div style={{ display: 'grid', gap: '0.35rem', fontSize: '13px', color: 'var(--muted)' }}>
-          <strong data-testid="regulator-mode-global-status">Global setting: {flag.enabled ? 'Enabled' : 'Disabled'}{flag.isDefault ? ' (default)' : ''}</strong>
-          <div>{warning}</div>
-          <div>{REGULATOR_MODE_HELP}</div>
-          <div>Allow up to 30 seconds for other processes to refresh their caches, then refresh account data in the client.</div>
-          {!canManageRegulatorMode ? <div>Read only. An administrator can change Review mode.</div> : null}
-        </div> : null}
-        {flag.key !== REGULATOR_MODE_KEY && !flag.enabled && warning && <div style={{ color: '#b45309', fontWeight: 600 }}>{warning}</div>}
-        {flag.key === CUSTOMER_SERVICE_ENABLED_KEY && (
-          <div style={{ display: 'grid', gap: '0.25rem', color: 'var(--muted)', fontSize: '12px' }}>
-            <div>Default is enabled when the flag is missing or null.</div>
-            <div>Account overrides can hide the customer service FAB for specific users.</div>
-            <div>The audience policy is an additional condition, including for accounts with an enabled override.</div>
-            <Link href="/dashboard/customer-service-visibility-policy">Manage customer service audience</Link>
-          </div>
-        )}
       </div>
-    );
+      {flag.key === REGULATOR_MODE_KEY ? <div style={{ display: 'grid', gap: '.35rem', fontSize: '13px', color: 'var(--muted)' }}>
+        <strong data-testid="regulator-mode-global-status">Global setting: {flag.enabled ? 'Enabled' : 'Disabled'}{flag.isDefault ? ' (default)' : ''}</strong><div>{warning}</div><div>{REGULATOR_MODE_HELP}</div>
+        <div>Allow up to 30 seconds for other processes to refresh their caches, then refresh account data in the client.</div>
+        {!canManageRegulatorMode && <div>Read only. An administrator can change Review mode.</div>}
+      </div> : <details className={styles.flagDetails}><summary>{say('Behavior and reset', 'Comportement et réinitialisation')}</summary><div><FeatureFlagMeta flag={flag} /><button type="button" className="btn-neutral btn-sm" onClick={() => setDeleteConfirm({ key: flag.key })} disabled={savingKey === flag.key}>{t('featureFlags.delete')}</button></div></details>}
+      {flag.key !== REGULATOR_MODE_KEY && !flag.enabled && warning && <div style={{ color: 'var(--text)', borderLeft: '3px solid var(--warning)', paddingLeft: '.6rem', fontSize: '13px' }}>{warning}</div>}
+      {flag.key === CUSTOMER_SERVICE_ENABLED_KEY && <div style={{ color: 'var(--muted)', fontSize: '12px', display: 'grid', gap: '.25rem' }}>
+        <div>Default is enabled when the flag is missing or null.</div><div>Account overrides can hide the customer service FAB for specific users.</div><div>The audience policy is an additional condition, including for accounts with an enabled override.</div><Link href="/dashboard/customer-service-visibility-policy">Manage customer service audience</Link>
+      </div>}
+    </div>;
   };
 
   const renderCryptoSpreadSection = () => {
@@ -1725,10 +1669,12 @@ export default function FeatureFlagsPage() {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div>
-        <div style={{ fontSize: 'var(--font-heading)', fontWeight: 800 }}>{t('featureFlags.title')}</div>
-        <div style={{ color: 'var(--muted)' }}>{t('featureFlags.description')}</div>
+    <main className={styles.page}>
+      <header className={styles.heading}><div><h1>{t('featureFlags.title')}</h1><p>{say('Find a setting, review its scope, and manage its availability.', 'Trouvez un réglage, vérifiez sa portée et gérez sa disponibilité.')}</p></div><button type="button" className="btn-neutral" disabled={loading || Boolean(savingKey)} onClick={loadFlags}>{say('Refresh settings', 'Actualiser les réglages')}</button></header>
+      <div className={styles.toolbar}>
+        <label className={styles.search}>{say('Find a setting', 'Rechercher un réglage')}<input type="search" aria-label={say('Search feature flags', 'Rechercher des fonctionnalités')} value={settingsQuery} onChange={event => setSettingsQuery(event.target.value)} placeholder={say('Search by name or flag key…', 'Rechercher par nom ou clé…')} /></label>
+        {settingsQuery && <button className="btn-neutral btn-sm" type="button" onClick={() => setSettingsQuery('')}>{say('Clear search', 'Effacer la recherche')}</button>}
+        <span className={styles.resultCount} role="status">{loading ? say('Loading settings…', 'Chargement des réglages…') : `${flags.filter(flag => !isHiddenFeatureFlag(flag.key) && matchesFeatureFlagView(flag, flagView, formatResolvedDisplayLabel(flag.key))).length} ${say('flags', 'fonctionnalités')}`}</span>
       </div>
 
       {error && (
@@ -1742,23 +1688,29 @@ export default function FeatureFlagsPage() {
         </div>
       )}
 
-      <CollapsibleSection title="Review mode" subtitle="Global presentation setting and customer overrides">
+      <div className={styles.workspace}>
+        <nav className={styles.navigation} aria-label={say('Settings categories', 'Catégories de réglages')}>
+          {FEATURE_FLAG_AREAS.map(area => <button key={area.key} type="button" aria-pressed={settingsArea === area.key} onClick={() => setSettingsArea(area.key)}>{fr ? area.fr : area.en}<small>{flags.filter(flag => !isHiddenFeatureFlag(flag.key) && (area.key === 'all' || featureFlagArea(flag.key) === area.key)).length}</small></button>)}
+        </nav>
+        <div className={styles.content}>
+      {settingsQuery.trim() && !flags.some(flag => !isHiddenFeatureFlag(flag.key) && matchesFeatureFlagView(flag, flagView, formatResolvedDisplayLabel(flag.key))) && <div className={styles.empty} role="status">{say('No saved flags match this search in the selected area. Clear the search or choose another area.', 'Aucune fonctionnalité enregistrée ne correspond dans cette catégorie. Effacez la recherche ou choisissez une autre catégorie.')}</div>}
+      <CollapsibleSection view={flagView} category="general" searchTerms={[REGULATOR_MODE_KEY]} title="Review mode" subtitle="Global presentation setting and customer overrides">
         {loading ? <div role="status">Loading Review mode…</div> : regulatorModeFlag
           ? renderFlag(regulatorModeFlag)
           : <div role="alert">Review mode settings are unavailable. Refresh the feature flags to retry.</div>}
       </CollapsibleSection>
 
-      <BillReceiptDocumentsPanel />
-      <InternationalTransactionsSettings />
+      <CollapsibleSection view={flagView} category="payments" title={say('Receipt documents', 'Documents de reçu')} searchTerms={[BILL_RECEIPT_DOCUMENT_FLAG_KEY]}><BillReceiptDocumentsPanel /></CollapsibleSection>
+      <CollapsibleSection view={flagView} category="payments" title={say('International transactions', 'Transactions internationales')} searchTerms={['international permissions by action', 'transactions.cross_border', 'pay_request', 'request_payment', 'convert_fiat', 'commerce_checkout_payment', ...flags.filter(flag => isCrossBorderPolicyKey(flag.key)).map(flag => flag.key)]}><InternationalTransactionsSettings /></CollapsibleSection>
 
-      <div id="business-api-settings"><CollapsibleSection title="API settings" subtitle="LIVE payment default and Mobile Money country availability">
+      <div id="business-api-settings"><CollapsibleSection view={flagView} category="api" searchTerms={[BUSINESS_API_LIVE_PAYMENTS_KEY, "mobile money countries"]} title="API settings" subtitle="LIVE payment default and Mobile Money country availability">
         <BusinessApiLivePaymentsPanel />
         <BusinessApiMobileMoneyCountriesPanel />
       </CollapsibleSection></div>
 
-      <div id="reseller-card-visibility"><CollapsibleSection title="Reseller card visibility" subtitle="Business Tools card · global default and account overrides"><CardVisibilityPanel /></CollapsibleSection></div>
+      <div id="reseller-card-visibility"><CollapsibleSection view={flagView} category="commerce" searchTerms={["business_tools.reseller.visible"]} title="Reseller card visibility" subtitle="Business Tools card · global default and account overrides"><CardVisibilityPanel /></CollapsibleSection></div>
 
-      <CollapsibleSection title={t('featureFlags.createUpdate')}>
+      <CollapsibleSection view={flagView} category="advanced" title={t('featureFlags.createUpdate')}>
         <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1.2fr auto', gap: '0.65rem', alignItems: 'end' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="flagKey">{t('featureFlags.key')}</label>
@@ -1908,8 +1860,8 @@ export default function FeatureFlagsPage() {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection
-        title="Commerce"
+      <CollapsibleSection view={flagView}
+        category="commerce" searchTerms={COMMERCE_SURFACE_FLAGS.map(item => item.key)} title="Commerce"
         subtitle="Commerce flags default to enabled when no database row exists. If Commerce is off, Storefront, Marketplace, and POS are effectively off."
         borderColor="#0f766e"
       >
@@ -1968,8 +1920,8 @@ export default function FeatureFlagsPage() {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection
-        title="Marketplace product types"
+      <CollapsibleSection view={flagView}
+        category="commerce" searchTerms={MARKETPLACE_PRODUCT_TYPE_FLAGS.map(item => item.key)} title="Marketplace product types"
         subtitle="Gates marketplace visibility and checkout by product type. Storefront, public store pages, and POS are not affected."
         borderColor="#0f766e"
       >
@@ -2020,8 +1972,8 @@ export default function FeatureFlagsPage() {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection
-        title="Customer App Services"
+      <CollapsibleSection view={flagView}
+        category="general" searchTerms={CUSTOMER_APP_SERVICE_FLAGS.map(item => item.key)} title="Customer App Services"
         subtitle="Services are available by default unless disabled globally, by country, or by account."
         borderColor="#16a34a"
       >
@@ -2060,8 +2012,8 @@ export default function FeatureFlagsPage() {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection
-        title="Account verification requirements"
+      <CollapsibleSection view={flagView}
+        category="security" searchTerms={ACCOUNT_VERIFICATION_REQUIREMENT_FLAGS.map(item => item.key)} title="Account verification requirements"
         subtitle="Force verification checks globally, by country, or for one account."
         borderColor="#7c3aed"
       >
@@ -2101,8 +2053,8 @@ export default function FeatureFlagsPage() {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection
-        title="IBAN account overrides"
+      <CollapsibleSection view={flagView}
+        category="payments" title="IBAN account overrides"
         subtitle="Account-level overrides win over the currency product defaults. Delete an override to return to the global currency behavior."
         borderColor="#0ea5e9"
       >
@@ -2197,8 +2149,8 @@ export default function FeatureFlagsPage() {
       </CollapsibleSection>
 
       {cryptoCollectionGateFlag && (
-        <NonRegulatorContent><CollapsibleSection
-          title={t('featureFlags.cryptoVerifiedTitle')}
+        <NonRegulatorContent><CollapsibleSection view={flagView}
+          category="crypto" title={t('featureFlags.cryptoVerifiedTitle')}
           subtitle={CRYPTO_COLLECTION_GATE_KEY}
           borderColor="#f59e0b"
         >
@@ -2255,8 +2207,8 @@ export default function FeatureFlagsPage() {
       )}
 
       {cryptoCollectionPublicEndpointsFlag && (
-        <NonRegulatorContent><CollapsibleSection
-          title={t('featureFlags.cryptoPublicTitle')}
+        <NonRegulatorContent><CollapsibleSection view={flagView}
+          category="crypto" title={t('featureFlags.cryptoPublicTitle')}
           subtitle={CRYPTO_COLLECTION_PUBLIC_ENDPOINTS_KEY}
           borderColor="#0284c7"
         >
@@ -2293,7 +2245,7 @@ export default function FeatureFlagsPage() {
       )}
 
       {notificationPermissionWelcomeFlag && (
-        <CollapsibleSection
+        <CollapsibleSection view={flagView}
           title="Request notification permission on Welcome screen"
           subtitle={NOTIFICATION_PERMISSION_WELCOME_KEY}
           borderColor="#2563eb"
@@ -2319,8 +2271,8 @@ export default function FeatureFlagsPage() {
       )}
 
       {interTransferFlag && (
-        <NonRegulatorContent><CollapsibleSection
-          title={t('featureFlags.internalTransferTitle')}
+        <NonRegulatorContent><CollapsibleSection view={flagView}
+          category="payments" title={t('featureFlags.internalTransferTitle')}
           subtitle={INTER_TRANSFER_FLAG_KEY}
           borderColor="#14b8a6"
         >
@@ -2375,7 +2327,7 @@ export default function FeatureFlagsPage() {
       )}
 
       {transactionAuthGlobalFlag && transactionAuthAndroidFlag && transactionAuthIosFlag && (
-        <CollapsibleSection title={t('featureFlags.payoutAuthTitle')} borderColor="#f97316">
+        <CollapsibleSection view={flagView} category="security" searchTerms={[TRANSACTION_AUTH_GLOBAL_KEY, TRANSACTION_AUTH_ANDROID_KEY, TRANSACTION_AUTH_IOS_KEY]} title={t('featureFlags.payoutAuthTitle')} borderColor="#f97316">
           <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
             {t('featureFlags.payoutAuthHelp')}
           </div>
@@ -2464,7 +2416,7 @@ export default function FeatureFlagsPage() {
       )}
 
       {appOpenAuthGlobalFlag && appOpenAuthAndroidFlag && appOpenAuthIosFlag && (
-        <CollapsibleSection title={t('featureFlags.appOpenTitle')} borderColor="#0ea5e9">
+        <CollapsibleSection view={flagView} category="security" searchTerms={[APP_OPEN_AUTH_GLOBAL_KEY, APP_OPEN_AUTH_ANDROID_KEY, APP_OPEN_AUTH_IOS_KEY]} title={t('featureFlags.appOpenTitle')} borderColor="#0ea5e9">
           <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
             {t('featureFlags.appOpenHelp')}
           </div>
@@ -2550,7 +2502,7 @@ export default function FeatureFlagsPage() {
       )}
 
       {trustedDeviceGlobalFlag && trustedDeviceAndroidFlag && trustedDeviceIosFlag && trustedDeviceWebFlag && (
-        <CollapsibleSection title={t('featureFlags.trustedDeviceTitle')} borderColor="#f59e0b">
+        <CollapsibleSection view={flagView} category="security" searchTerms={[TRUSTED_DEVICE_GLOBAL_KEY, TRUSTED_DEVICE_ANDROID_KEY, TRUSTED_DEVICE_IOS_KEY, TRUSTED_DEVICE_WEB_KEY]} title={t('featureFlags.trustedDeviceTitle')} borderColor="#f59e0b">
           <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
             {t('featureFlags.globalOffIgnored')}
           </div>
@@ -2640,8 +2592,8 @@ export default function FeatureFlagsPage() {
       )}
 
       {!loading && savingsFlags.length > 0 && (
-        <NonRegulatorContent><CollapsibleSection
-          title={t('featureFlags.savings')}
+        <NonRegulatorContent><CollapsibleSection view={flagView}
+          category="savings" searchTerms={savingsFlags.map(item => item.key)} title={t('featureFlags.savings')}
           subtitle={t('featureFlags.savingsDescription')}
           count={`${savingsFlags.length} flags`}
           borderColor="#16a34a"
@@ -2734,13 +2686,13 @@ export default function FeatureFlagsPage() {
         </CollapsibleSection></NonRegulatorContent>
       )}
 
-      <div style={{ display: 'grid', gap: '0.85rem', maxWidth: '720px' }}>
+      <div style={{ display: 'grid', gap: '0.85rem', minWidth: 0 }}>
         {loading && <div className="card">{t('featureFlags.loading')}</div>}
         {!loading && groupedFlags.length === 0 && <div className="card">{t('featureFlags.none')}</div>}
         {groupedFlags.map((group) => (
           <Fragment key={group.key}>
-            <CollapsibleSection title={group.label} count={group.key === 'airtime' ? `${group.flags.length} flags · operator overrides` : `${group.flags.length} flags`}>
-              <div style={{ display: 'grid', gap: '0.75rem' }}>
+            <CollapsibleSection view={flagView} hidden={group.key !== 'airtime' && !group.flags.some(flag => matchesFeatureFlagView(flag, flagView, formatResolvedLabel(flag.key)))} category={group.flags.length ? [...new Set(group.flags.map(flag => featureFlagArea(flag.key)))] : featureFlagArea(group.key + ".")} searchTerms={group.flags.map(flag => `${flag.key} ${formatResolvedLabel(flag.key)}`)} title={group.label} count={group.key === 'airtime' ? `${group.flags.filter(flag => matchesFeatureFlagView(flag, flagView, formatResolvedLabel(flag.key))).length} flags · operator overrides` : `${group.flags.filter(flag => matchesFeatureFlagView(flag, flagView, formatResolvedLabel(flag.key))).length} flags`}>
+              <div className={styles.flagList}>
                 {group.key === 'airtime' && (
                   <div
                     style={{
@@ -2777,7 +2729,7 @@ export default function FeatureFlagsPage() {
                     </Link>
                   </div>
                 )}
-                {group.flags.map(renderFlag)}
+                {group.flags.filter(flag => matchesFeatureFlagView(flag, flagView, formatResolvedLabel(flag.key))).map(renderFlag)}
               </div>
             </CollapsibleSection>
             {SHOW_CRYPTO_SPREAD_SECTION && group.key === 'crypto' && renderCryptoSpreadSection()}
@@ -2785,7 +2737,7 @@ export default function FeatureFlagsPage() {
         ))}
 
         {!loading && actionLimitFlags.length > 0 && (
-          <CollapsibleSection title="Action Limit Settings" count={`${actionLimitFlags.length} actions`}>
+          <CollapsibleSection view={flagView} category="security" searchTerms={actionLimitFlags.map(item => item.key)} title="Action Limit Settings" count={`${actionLimitFlags.length} actions`}>
             <div style={{ color: 'var(--muted)', fontSize: '13px' }}>{ACTION_LIMIT_EXPLANATION}</div>
             <div style={{ display: 'grid', gap: '0.75rem' }}>
               {actionLimitFlags.map((flag) => (
@@ -2854,6 +2806,9 @@ export default function FeatureFlagsPage() {
             </div>
           </CollapsibleSection>
         )}
+      </div>
+
+        </div>
       </div>
 
       {confirm && canPresentFlag(confirm.key) && (
@@ -3291,7 +3246,7 @@ export default function FeatureFlagsPage() {
           </div>
         </div>
       )}
-    </div>
+    </main>
   );
 }
   const loadOverrideEntries = async (key) => {

@@ -1,0 +1,13 @@
+.setting { display: grid; gap: .35rem; min-width: 115px; max-width: 260px; }
+.switchRow { display: flex; align-items: center; gap: .55rem; font-size: 13px; }
+.switchRow input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.enabled { color: var(--accent); font-weight: 600; }
+.muted { color: var(--muted); font-size: 13px; }
+.error { color: var(--danger); }
+.setting small { font-size: 12px; line-height: 1.5; max-width: 32ch; }
+.detailed { max-width: none; padding: 1rem; margin-top: 1rem; border: 1px solid var(--border); border-radius: 10px; }
+.detailed h3 { margin: 0 0 .35rem; font-size: 1rem; }
+.detailed code { color: var(--muted); font-size: 12px; }
+.detailed p { margin: .25rem 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.detailed small { max-width: none; }
+.detailed a { color: var(--accent); font-size: 13px; width: fit-content; }

@@ -109,12 +109,21 @@ Base URL: `${app.api.baseUrls.admin-api}` (default `/admin-api`). All endpoints 
 - **Stub failure modes**: `GET /qa/stub-failure-modes` returns shared trigger tokens (`1111`, `2222`, `3333`, `4444`, `5555`, `6666`, `stub_*`), expected outcome per mode, and per-provider injection fields to indicate where QA should place each trigger.
 
 ## Feature flags
+
+The dashboard (`/dashboard/feature-flags`) groups controls into customer app, Business API, payments/wallets, commerce/resellers, security, savings/loans, crypto and operations. Category navigation and search by name/key narrow the view without writing settings. Sections start collapsed; matching search results expand and existing hash links reveal their target. `?q=<flag-key>` opens a filtered view. Generic rows keep the saved toggle, Edit and Overrides actions together; behavior metadata and reset/delete are in a separate disclosure. Existing scopes, permissions, confirmation dialogs and regulator filtering are preserved.
+
 - **Global flags**: `GET /feature-flags`, `GET /feature-flags/{key}`, `PUT /feature-flags/{key}` body `{ enabled }`, `DELETE /feature-flags/{key}`.
 - **Per-account overrides**:
   - `GET /feature-flags/{key}/overrides`
   - `PUT /feature-flags/{key}/overrides/{accountId}` body `{ enabled }`
   - `DELETE /feature-flags/{key}/overrides/{accountId}`
 - **QA rollout pattern**: keep feature globally disabled (`PUT /feature-flags/{key}` with `{ "enabled": false }`) and allow only QA account(s) with override `enabled=true`. Remove override after testing.
+
+### Bill-product API opt-in
+
+Open **Bills → Products** (`/dashboard/bills/products`). The **API opt-in** column manages each product's global `business_api.bill_products.<lowercase_code>.enabled` flag, independently of the ordinary Active/Available fields. The same control appears in saved product details and editing, with an advanced-settings link filtered to that flag for account overrides. It saves immediately through the existing feature-flag API; no API field is added to the bill-product CRUD payload. Unsaved code/type/gift-card changes must be saved before changing that product's API opt-in.
+
+Only ADMIN/SUPER_ADMIN may toggle it. Electricity, water and television products are supported; gift cards and other categories show **Not supported**. API opt-in does not bypass category rollout, account overrides, activation, country, provider or payment configuration. The page reads all flag metadata once, with no request per table row. Missing or failed reads remain unavailable, with an explicit reload instead of an invented default. Timeout/5xx or malformed save responses get one read-back, never an automatic second PUT. Failed recovery blocks another change until reloaded. These dashboard controls use existing backend support and require no new migration.
 
 ### International transactions
 
