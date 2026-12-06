@@ -1505,7 +1505,7 @@ export default function DashboardPage() {
           </div>
           <Table
             columns={[
-              { key: 'service', label: 'Service', render: (row) => formatEnumLabel(row.service) },
+              { key: 'service', label: 'Service', render: (row) => ({ BUSINESS_API: 'Api transactions', BUSINESS_TOOLS: 'Business activations' }[row.service] || formatEnumLabel(row.service)) },
               {
                 key: 'count',
                 label: 'Count',

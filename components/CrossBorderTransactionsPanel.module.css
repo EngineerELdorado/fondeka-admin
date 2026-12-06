@@ -40,6 +40,23 @@
 .batchResults ul { display: grid; gap: .65rem; padding: 0; list-style: none; margin: .8rem 0 0; }
 .batchResults li { display: grid; gap: .2rem; font-size: 13px; }
 .batchResults li span { color: var(--muted); font-size: 12px; }
+.destinations { max-width: 720px; min-width: 0; }
+.destinations button:disabled { opacity: .5; cursor: default; box-shadow: none; }
+.destinations [role="alert"] { border-left: 3px solid var(--danger); padding: .6rem .8rem; font-size: 13px; }
+.destinations > summary { cursor: pointer; font-size: 1.05rem; }
+.destinations > summary small { display: inline-block; margin-left: .75rem; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.destinationBody { display: grid; gap: 1rem; margin-top: 1rem; min-width: 0; }
+.destinationSelection { display: grid; gap: .55rem; padding: 1rem; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.destinationSelection > span { font-size: 14px; }
+.destinationSelection > small { color: var(--muted); font-size: 12px; }
+.destinationSelection .fields { margin-top: .5rem; }
+.destinationSelection .fields > button, .destinationCountryEditor .fields > button { min-height: 42px; }
+.destinationList { display: grid; gap: .4rem; max-height: 300px; overflow-y: auto; margin-top: .7rem; }
+.destinationList button { display: grid; gap: .25rem; padding: .7rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 7px; cursor: pointer; text-align: left; }
+.destinationList button span { font-size: 12px; color: var(--muted); }
+.destinationCountryEditor { display: grid; gap: .75rem; margin-top: .8rem; min-width: 0; }
+.destinationCountryEditor > button { justify-self: start; }
+.destinations > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .actionPicker > summary:focus-visible, .individualActions > summary:focus-visible, .batchResults > summary:focus-visible, .selectedActions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (max-width: 600px) { .global > .actions, .global > div { width: 100%; }.global .field { width: 100%; }.global > .actions > button { width: 100%; } }
 @media (max-width: 480px) { .bulkToolbar > button { width: 100%; } }

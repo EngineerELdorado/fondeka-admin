@@ -41,7 +41,8 @@ async function fixture(t, options = {}) {
     '@/lib/api': { api }, '@/lib/cross-border-policy': helper,
     '@/contexts/AuthContext': { useAuth: () => ({ session: state.auth }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) },
     '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/DataTable': { DataTable: 'data-table' },
-    './CrossBorderTransactionsPanel': { __esModule: true, default: 'policy-editor' }, './CrossBorderTransactionsPanel.module.css': new Proxy({}, { get: (_v, name) => String(name) })
+    './CrossBorderTransactionsPanel': { __esModule: true, default: 'policy-editor' }, './CrossBorderTransactionsPanel.module.css': new Proxy({}, { get: (_v, name) => String(name) }),
+    './CrossBorderDestinationsPanel': { __esModule: true, default: 'destinations-panel' }
   } });
   t.after(() => view.unmount()); await view.flush();
   const control = label => view.nodes().find(item => item.props['aria-label'] === label)?.props;

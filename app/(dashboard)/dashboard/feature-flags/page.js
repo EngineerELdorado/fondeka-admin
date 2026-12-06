@@ -483,6 +483,7 @@ export default function FeatureFlagsPage() {
     const reveal = () => {
       if (!window.location.hash) return;
       setSettingsArea('all');
+      setSettingsQuery('');
       clearTimeout(timer);
       timer = setTimeout(() => {
         let target;
@@ -1701,7 +1702,7 @@ export default function FeatureFlagsPage() {
       </CollapsibleSection>
 
       <CollapsibleSection view={flagView} category="payments" title={say('Receipt documents', 'Documents de reçu')} searchTerms={[BILL_RECEIPT_DOCUMENT_FLAG_KEY]}><BillReceiptDocumentsPanel /></CollapsibleSection>
-      <CollapsibleSection view={flagView} category="payments" title={say('International transactions', 'Transactions internationales')} searchTerms={['international permissions by action', 'transactions.cross_border', 'pay_request', 'request_payment', 'convert_fiat', 'commerce_checkout_payment', ...flags.filter(flag => isCrossBorderPolicyKey(flag.key)).map(flag => flag.key)]}><InternationalTransactionsSettings /></CollapsibleSection>
+      <CollapsibleSection view={flagView} category="payments" title={say('International transactions', 'Transactions internationales')} searchTerms={['international permissions by action', 'allowed international destinations', 'destinations internationales autorisées', 'transactions.cross_border', 'pay_request', 'request_payment', 'convert_fiat', 'commerce_checkout_payment', ...flags.filter(flag => isCrossBorderPolicyKey(flag.key)).map(flag => flag.key)]}><InternationalTransactionsSettings /></CollapsibleSection>
 
       <div id="business-api-settings"><CollapsibleSection view={flagView} category="api" searchTerms={[BUSINESS_API_LIVE_PAYMENTS_KEY, "mobile money countries"]} title="API settings" subtitle="LIVE payment default and Mobile Money country availability">
         <BusinessApiLivePaymentsPanel />

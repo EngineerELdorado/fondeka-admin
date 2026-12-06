@@ -24,7 +24,7 @@ const COPY = {
     precedence: 'Account override → account country override → global default. Without a configured global value, cross-border transactions are allowed.',
     countryHelp: 'A country choice applies to accounts registered there. An explicit account choice takes precedence.',
     accountHelp: 'Inherit removes the account override and uses its country policy, then the global default.',
-    scope: 'Domestic only keeps same-country operations available. Both accounts must permit a cross-border transfer. Bank and crypto rails have separate controls.',
+    scope: 'Domestic only keeps same-country operations available. Destination exceptions can allow specific international payments. Both accounts must permit a cross-border transfer. Bank and crypto rails have separate controls.',
     readOnly: 'Read only. ADMIN and SUPER_ADMIN can change this policy.',
     failed: 'Unable to load or save the cross-border policy.', reload: 'Refresh the saved policy before making another change.',
     uncertain: 'The save outcome could not be confirmed. The current policy has been reloaded; review it before saving again.',
@@ -35,7 +35,7 @@ const COPY = {
     actionPrecedence: 'Account action → account general → country action → country general → global action → global general → allowed by default.',
     actionCountryHelp: 'Inherit removes this action’s country choice. An account setting still takes precedence; otherwise the country’s general choice applies before global settings.',
     actionAccountHelp: 'Inherit removes this action’s account choice. The account’s general choice applies next, before country and global settings.',
-    actionScope: 'The effective global permission is not an account’s authorization. Domestic only permits same-country operations; it does not disable the action.',
+    actionScope: 'The effective global permission is not an account’s authorization. Domestic only permits same-country operations; it does not disable the action. Destination exceptions can allow specific international payments.',
     noActionCountries: 'No explicit country choices for this action.', noActionAccounts: 'No explicit account choices for this action.'
   },
   fr: {
@@ -50,7 +50,7 @@ const COPY = {
     precedence: 'Exception du compte → exception du pays du compte → valeur globale. Sans valeur globale configurée, les transactions transfrontalières sont autorisées.',
     countryHelp: 'Le choix du pays s’applique aux comptes qui y sont enregistrés. Une exception du compte est prioritaire.',
     accountHelp: 'Hériter supprime l’exception du compte et applique la politique de son pays, puis la valeur globale.',
-    scope: 'Les opérations nationales restent disponibles. Les deux comptes doivent autoriser un transfert transfrontalier. Les services bancaires et crypto ont des contrôles distincts.',
+    scope: 'Les opérations nationales restent disponibles. Des exceptions de destination peuvent autoriser certains paiements internationaux. Les deux comptes doivent autoriser un transfert transfrontalier. Les services bancaires et crypto ont des contrôles distincts.',
     readOnly: 'Lecture seule. ADMIN et SUPER_ADMIN peuvent modifier cette politique.',
     failed: 'Impossible de charger ou d’enregistrer la politique.', reload: 'Actualisez la politique enregistrée avant toute nouvelle modification.',
     uncertain: 'L’enregistrement n’a pas pu être confirmé. La politique actuelle a été rechargée ; vérifiez-la avant un nouvel enregistrement.',
@@ -61,7 +61,7 @@ const COPY = {
     actionPrecedence: 'Opération du compte → général du compte → opération du pays → général du pays → opération globale → général global → autorisé par défaut.',
     actionCountryHelp: 'Hériter supprime le choix du pays pour cette opération. Un choix du compte reste prioritaire ; sinon le choix général du pays précède les paramètres globaux.',
     actionAccountHelp: 'Hériter supprime le choix du compte pour cette opération. Le choix général du compte s’applique ensuite, avant les paramètres du pays et globaux.',
-    actionScope: 'L’autorisation globale effective n’est pas celle d’un compte. Le choix national permet les opérations dans le même pays ; il ne désactive pas l’opération.',
+    actionScope: 'L’autorisation globale effective n’est pas celle d’un compte. Le choix national permet les opérations dans le même pays ; il ne désactive pas l’opération. Des exceptions de destination peuvent autoriser certains paiements internationaux.',
     noActionCountries: 'Aucun choix explicite par pays pour cette opération.', noActionAccounts: 'Aucun choix explicite par compte pour cette opération.'
   }
 };

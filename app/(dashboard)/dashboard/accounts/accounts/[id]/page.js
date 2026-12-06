@@ -25,6 +25,7 @@ import { announcementPopupDraft, notificationAnnouncementPayload } from '@/lib/a
 import { useToast } from '@/contexts/ToastContext';
 import { BusinessToolsAccountPanel } from '@/components/BusinessToolsAccountPanel';
 import BusinessApiMobileMoneyCountriesPanel from '@/components/BusinessApiMobileMoneyCountriesPanel';
+import CrossBorderDestinationsPanel from '@/components/CrossBorderDestinationsPanel';
 import ResellerAccountPanel from '@/components/resellers/AccountWorkspace';
 import { SandboxHistoryLink } from '@/components/business-api-sandbox/Common';
 import { AccountRegulatorModePanel } from '@/components/AccountRegulatorModePanel';
@@ -4240,6 +4241,8 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
       {account && resolvedAccountId !== null && resolvedAccountId !== undefined ? (
         <AccountRegulatorModePanel accountId={resolvedAccountId} refreshKey={account} accountLoading={loading} />
       ) : null}
+
+      {account && resolvedAccountId !== null && resolvedAccountId !== undefined ? <CrossBorderDestinationsPanel key={`international-destinations-${resolvedAccountId}`} accountId={resolvedAccountId} /> : null}
 
       {resolvedAccountId !== null && resolvedAccountId !== undefined ? (
         <BusinessToolsAccountPanel accountId={resolvedAccountId} />

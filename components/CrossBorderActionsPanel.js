@@ -6,11 +6,12 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { crossBorderActions, crossBorderActionLabel, crossBorderChoice, crossBorderPayload } from '@/lib/cross-border-policy';
 import CrossBorderTransactionsPanel from './CrossBorderTransactionsPanel';
+import CrossBorderDestinationsPanel from './CrossBorderDestinationsPanel';
 import styles from './CrossBorderTransactionsPanel.module.css';
 
 export function InternationalTransactionsSettings() {
   const [generalEnabled, setGeneralEnabled] = useState(null);
-  return <><CrossBorderTransactionsPanel onPolicyRead={(_key, policy) => setGeneralEnabled(policy.enabled)} /><CrossBorderActionsPanel generalEnabled={generalEnabled} /></>;
+  return <><CrossBorderTransactionsPanel onPolicyRead={(_key, policy) => setGeneralEnabled(policy.enabled)} /><CrossBorderActionsPanel generalEnabled={generalEnabled} /><CrossBorderDestinationsPanel /></>;
 }
 
 export default function CrossBorderActionsPanel({ generalEnabled } = {}) {
