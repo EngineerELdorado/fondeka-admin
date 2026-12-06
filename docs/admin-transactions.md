@@ -63,3 +63,12 @@ This guide explains how the Admin Dashboard can query transactions with rich fil
 - The transaction-list endpoint is read-only. **Retry payout** opens the separately authorized payout-failover manual approval flow for supported wallet/Business API payouts; it does not execute a generic status change or provider resend. See [manual payout approvals](provider-failover-guide.md#11-approve-one-manual-payout-retry).
 - Filters can be combined freely to trace transactions from any available identifier (references, PMP, user/account, amounts, refund state).
 - `startDate`/`endDate` default to the widest range if not provided.
+
+
+## HTTP endpoints in the investigation timeline
+
+Each provider request, response or error now has an HTTP details row above the collapsed payload. It shows the recorded method, full URL (or path when only a path was recorded), available HTTP status and a **Copy endpoint** button. Copying copies plain text; it never sends or retries a provider request.
+
+This applies to every provider and transaction type. The preferred source is `httpExchange.method`, `httpExchange.url`/`path` and `httpExchange.httpStatus` from the backend. Older saved method/path payload metadata and operations such as `GET /api/v1/orders/123` also work. The original payload remains separately available. Endpoint information follows the same regulator visibility restrictions as raw provider evidence.
+
+Older events without a recorded destination show **HTTP endpoint · Not recorded for this event**. The UI does not guess from today's provider settings, another event, a callback URL or a payment/receipt link. Explicit pre-provider guards are labelled as local events. Incoming callbacks and internal transaction events do not acquire a fake outbound endpoint. Credentials in URI user information, sensitive query parameters and fragments are removed from displayed/copied endpoints.

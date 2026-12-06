@@ -5,6 +5,7 @@ import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
 
 import ResponsiveTable from '@/components/ResponsiveTable';
 import TransactionStatusBadge from '@/components/TransactionStatusBadge';
+import ProviderEndpoint from '@/components/transactions/ProviderEndpoint';
 
 import { CatalogSelect } from '@/components/CatalogSelect';
 import { RegulatorRecord, PresentationSelect, NonRegulatorContent, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
@@ -3756,6 +3757,7 @@ export default function TransactionsPage() {
                                   ]}
                                 />
                               )}
+                              <NonRegulatorContent><ProviderEndpoint event={item} onCopy={copyToClipboard} /></NonRegulatorContent>
                               {hasPayload || hasError || hasLastError ? (
                                 <details className="transaction-timeline-payload">
                                   <summary style={{ cursor: 'pointer', fontWeight: 800 }}>Payload</summary>

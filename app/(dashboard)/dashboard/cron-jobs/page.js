@@ -7,11 +7,13 @@ import { DataTable } from '@/components/DataTable';
 import { api } from '@/lib/api';
 
 const cronLabels = {
-  COMMERCE_SETTLEMENT: 'Commerce settlement'
+  COMMERCE_SETTLEMENT: 'Commerce settlement',
+  'commerce.credit_reminders': 'Commerce credit reminders'
 };
 
 const cronDescriptions = {
   COMMERCE_SETTLEMENT: 'Settles eligible held Commerce merchant proceeds after the configured hold period.',
+  'commerce.credit_reminders': 'Reminds store owners about unpaid POS credit sales that are due or overdue. Pausing stops new reminders from being queued.',
   'loan.due_reminder': 'Sends loan repayment reminders on D-3, D-2, D-1, and D0 (UTC-day logic). Penalty notifications continue via penalty cron after due date.',
   'reloadly_recharge_catalog.sync': 'Worker-side scheduler that enqueues Reloadly mobile recharge catalog refresh events. Pausing it leaves cached recharge data in place but it will become stale over time.',
   'zendit_recharge_catalog.sync': 'Worker-side scheduler that enqueues Zendit mobile recharge catalog refresh events. Use manual sync on the Recharge Catalog Sync page if you need an immediate refresh.',
@@ -28,7 +30,7 @@ const getCronGroup = (key) => {
   if (['reloadly_utilities_catalog.sync', 'zendit_utilities_catalog.sync'].includes(value)) return 'Utility Bill Catalog Sync';
   if (['exchangerate_api.fiat_refresh_rates', 'maplerad.fiat_refresh_rates'].includes(value)) return 'Fiat FX Rates';
   if (value === 'wallet_currency.audit') return 'Wallet Currency Audit';
-  if (value === 'COMMERCE_SETTLEMENT') return 'Commerce';
+  if (['COMMERCE_SETTLEMENT', 'commerce.credit_reminders'].includes(value)) return 'Commerce';
   return 'Other';
 };
 

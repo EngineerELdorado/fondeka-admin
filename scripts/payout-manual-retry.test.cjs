@@ -263,6 +263,7 @@ async function transactions({ supported = true, role = 'ADMIN', transaction = nu
     '@/contexts/AuthContext': { useAuth: () => ({ session, enableRegulatorMode: false }) }, '@/contexts/ToastContext': { useToast: () => ({ pushToast() {} }) },
     '@/lib/payout-failover': await load('lib/payout-failover.js'), '@/lib/payout-manual-retry': h,
     '@/lib/manual-tv': await load('lib/manual-tv.js'),
+    '@/components/transactions/ProviderEndpoint': { __esModule: true, default: 'provider-endpoint' },
     '@/lib/api': { api: { payoutFailover: { capabilities: async () => ({ providers: [{ provider: 'PAWAPAY', sourceSupported: true, targetSupported: true }], errorCodes: [], actions: ['WITHDRAW_FROM_WALLET'], maximumProviders: 3, requiresConfirmedNonPayment: true, allowsManualResubmit: supported }) },
       transactions: { list: async () => ({ content: [row], totalPages: 1, totalElements: 1 }), get: async () => row, getReceipt: async () => null,
         manualReconciliationEligibility: async () => ({ transactionId: row.transactionId, action: row.action, status: row.status, completable: true, nextExpirationDateSupported: dateSupported }),
