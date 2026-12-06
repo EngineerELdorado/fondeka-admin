@@ -23,14 +23,18 @@ export default function CrossBorderActionsPanel({ generalEnabled } = {}) {
   const [selection, setSelection] = useState({ scope: '', key: '' });
   const [bulkBusy, setBulkBusy] = useState(false);
   const [editorRevision, setEditorRevision] = useState(0);
+  const [pickerRevision, setPickerRevision] = useState(0);
   const active = useRef(scope), sequence = useRef(0); active.current = scope;
   const previousGeneral = useRef(generalEnabled);
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ restoreSelection = false } = {}) => {
     const request = ++sequence.current;
     setResource(previous => ({ scope, rows: previous.scope === scope ? previous.rows : null, error: '', busy: true }));
     try {
       const rows = crossBorderActions(await api.featureFlags.crossBorderActions());
-      if (request === sequence.current && active.current === scope) setResource({ scope, rows, error: '', busy: false });
+      if (request === sequence.current && active.current === scope) {
+        setResource({ scope, rows, error: '', busy: false });
+        if (restoreSelection) setPickerRevision(previous => previous + 1);
+      }
     } catch (error) {
       if (request === sequence.current && active.current === scope) setResource(previous => ({ scope, rows: previous.scope === scope ? previous.rows : null, error: error?.message || 'International action settings are unavailable.', busy: false }));
     }
@@ -44,12 +48,20 @@ export default function CrossBorderActionsPanel({ generalEnabled } = {}) {
   const rows = resource.scope === scope ? resource.rows : null;
   const selected = rows?.find(row => selection.scope === scope && row.featureFlagKey === selection.key);
   const choice = row => row.enabled == null ? t('Inherit', 'Hériter') : row.enabled ? t('Allow international', 'Autoriser à l’international') : t('Domestic only', 'National uniquement');
+  const allowed = rows?.filter(row => row.enabled === true) || [];
+  const inheritedAllowed = rows?.filter(row => row.enabled === null && row.effectiveGlobalEnabled).length || 0;
   return <section id="international-action-settings" className={`card ${styles.panel}`} aria-labelledby="international-action-title">
-    <div className={styles.header}><h2 id="international-action-title">{t('International permissions by action', 'Autorisations internationales par opération')}</h2><button type="button" className="btn-neutral btn-sm" disabled={resource.busy || bulkBusy} onClick={() => void refresh()}>{t('Refresh actions', 'Actualiser les opérations')}</button></div>
+    <div className={styles.header}><h2 id="international-action-title">{t('International permissions by action', 'Autorisations internationales par opération')}</h2><button type="button" className="btn-neutral btn-sm" disabled={resource.busy || bulkBusy} onClick={() => void refresh({ restoreSelection: true })}>{t('Refresh actions', 'Actualiser les opérations')}</button></div>
     <p className={styles.description}>{t('Select several actions and apply the same global permission. Account and country overrides keep their priority.', 'Sélectionnez plusieurs opérations et appliquez la même autorisation globale. Les exceptions par compte et par pays restent prioritaires.')}</p>
     {resource.busy && <p role="status">{t('Loading action settings…', 'Chargement des opérations…')}</p>}
     {resource.error && <div className="alert alert-error" role="alert">{resource.error}</div>}
-    {rows && <CrossBorderActionsBulkEditor key={scope} rows={rows} unavailable={resource.busy || Boolean(resource.error)} onBusy={setBulkBusy} onRowsRead={next => {
+    {rows && <section className={styles.savedAllowances} aria-label={t('Saved global action allowances', 'Autorisations globales enregistrées par opération')}>
+      <strong>{resource.busy || resource.error ? t('Last loaded global allowances', 'Dernières autorisations globales chargées') : t('Saved global action allowances', 'Autorisations globales enregistrées par opération')}</strong>
+      {allowed.length ? <ul>{[...allowed].sort((a, b) => crossBorderActionLabel(a.action, locale).localeCompare(crossBorderActionLabel(b.action, locale), locale)).map(row => <li key={row.featureFlagKey}>{crossBorderActionLabel(row.action, locale)}</li>)}</ul> : <p className={styles.help}>{t('No explicit global action allowances are saved.', 'Aucune autorisation globale explicite n’est enregistrée par opération.')}</p>}
+      {inheritedAllowed > 0 && <p className={styles.help}>{t(`${inheritedAllowed} ${inheritedAllowed === 1 ? 'action also inherits' : 'actions also inherit'} Allow from the general policy.`, `${inheritedAllowed} ${inheritedAllowed === 1 ? 'opération hérite' : 'opérations héritent'} aussi de l’autorisation générale.`)}</p>}
+      <small>{t('Global settings only. Account and country overrides can change the effective permission.', 'Réglages globaux uniquement. Les exceptions par compte et par pays peuvent modifier l’autorisation effective.')}</small>
+    </section>}
+    {rows && <CrossBorderActionsBulkEditor key={`${scope}:${pickerRevision}`} rows={rows} unavailable={resource.busy || Boolean(resource.error)} onBusy={setBulkBusy} onRowsRead={next => {
       if (active.current !== scope) return;
       ++sequence.current;
       setResource({ scope, rows: next, error: '', busy: false });
@@ -82,13 +94,20 @@ export function CrossBorderActionsBulkEditor({ rows = [], unavailable = false, o
     .flatMap(value => Array.isArray(value) ? value : typeof value === 'string' ? value.split(',') : []).map(value => String(value).trim().toUpperCase());
   const canWrite = groups.some(group => ['ADMIN', 'SUPER_ADMIN'].includes(group));
   const owner = JSON.stringify([access.sub || identity.sub || '', canWrite]);
-  const [selection, setSelection] = useState([]), [query, setQuery] = useState(''), [permission, setPermission] = useState('');
+  const [selectionDraft, setSelectionDraft] = useState(null), [query, setQuery] = useState(''), [permissionDraft, setPermissionDraft] = useState(null);
+  const savedSelection = rows.filter(row => row.enabled === true).map(row => row.featureFlagKey);
+  const selection = selectionDraft ?? savedSelection;
+  const permission = permissionDraft ?? (savedSelection.length ? 'allow' : '');
+  const setSelection = next => setSelectionDraft(previous => typeof next === 'function' ? next(previous ?? savedSelection) : next);
+  const setPermission = setPermissionDraft;
   const [progress, setProgress] = useState(''), [error, setError] = useState(''), [info, setInfo] = useState('');
   const [results, setResults] = useState([]), [needsRefresh, setNeedsRefresh] = useState(false), [denied, setDenied] = useState(false);
   const mounted = useRef(false), lock = useRef(false), active = useRef(owner); active.current = owner;
+  const previousOwner = useRef(owner);
   useEffect(() => {
+    const sameOwner = previousOwner.current === owner; previousOwner.current = owner;
     mounted.current = true; lock.current = false;
-    setSelection([]); setQuery(''); setPermission(''); setResults([]); setError(''); setInfo(''); setProgress(''); setNeedsRefresh(false); setDenied(false);
+    setSelectionDraft(sameOwner ? null : []); setQuery(''); setPermissionDraft(sameOwner ? null : ''); setResults([]); setError(''); setInfo(''); setProgress(''); setNeedsRefresh(false); setDenied(false);
     return () => { mounted.current = false; };
   }, [owner]);
   useEffect(() => {
@@ -125,6 +144,7 @@ export function CrossBorderActionsBulkEditor({ rows = [], unavailable = false, o
       plan = validated.filter(row => selection.includes(row.featureFlagKey) && crossBorderChoice(row.enabled) !== permission);
     } catch (failure) { setError(failure.message); return; }
     if (!plan.length) return;
+    setSelection([...selection]);
     lock.current = true; onBusy?.(true); setInfo(''); setError(''); setResults([]);
     const outcomes = [];
     let stopped = null;
@@ -185,7 +205,7 @@ export function CrossBorderActionsBulkEditor({ rows = [], unavailable = false, o
       </select></label>
       <button type="button" className="btn-primary btn-sm" disabled={disabled || !permission || !changes.length} onClick={() => void apply()}>{t('Apply to selected actions', 'Appliquer aux opérations sélectionnées')}</button>
     </div>
-    <p className={styles.help}>{t('Only selected global action settings change. Inherit removes their explicit global choices. Account and country overrides are preserved.', 'Seuls les choix globaux sélectionnés changent. Hériter supprime leurs choix globaux explicites. Les exceptions par compte et par pays sont conservées.')}</p>
+    <p className={styles.help}>{t('Only selected global action settings change. Clearing the selection does not disable saved permissions. Inherit removes explicit global choices. Account and country overrides are preserved.', 'Seuls les choix globaux sélectionnés changent. Effacer la sélection ne désactive pas les autorisations enregistrées. Hériter supprime les choix globaux explicites. Les exceptions par compte et par pays sont conservées.')}</p>
     {progress && <p role="status">{progress}</p>}
     {error && <div className="alert alert-error" role="alert">{error}</div>}{info && <div className="alert alert-success" role="status">{info}</div>}
     {(needsRefresh || denied) && <button className="btn-neutral btn-sm" type="button" disabled={Boolean(progress)} onClick={() => void reload()}>{t('Refresh saved settings', 'Actualiser les réglages enregistrés')}</button>}

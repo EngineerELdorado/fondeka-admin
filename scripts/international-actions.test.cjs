@@ -170,11 +170,80 @@ test('action discovery, global DELETE and all scoped writes use no-store authent
 
 const bulkChoice = 'Global permission for selected actions';
 const bulkApply = 'Apply to selected actions';
+test('opening the bulk editor restores explicit allowances without selecting inherited or domestic settings', async t => {
+  const f = await fixture(t, { bulk: true, state: { rows: [row('PAY_REQUEST', null, true), row('COMMERCE_CHECKOUT_PAYMENT', true, true), row('FUTURE_BACKEND_ACTION', false, false)] } });
+  assert.equal(f.control('Select Online checkout').checked, true);
+  assert.equal(f.control('Select Pay a payment request').checked, false);
+  assert.equal(f.control('Select Future backend action').checked, false);
+  assert.equal(f.control(bulkChoice).value, 'allow');
+  assert.equal(f.view.button(bulkApply).disabled, true);
+  assert.deepEqual(f.state.writes, []);
+  assert.equal(f.view.nodes().find(node => node.type === 'details').props.open, undefined);
+});
+
+test('reopening after a save restores the server values and never repeats the save', async t => {
+  const f = await fixture(t, { bulk: true });
+  await f.change('Select Pay a payment request', true); await f.view.click(bulkApply);
+  assert.equal(f.state.writes.length, 1);
+  const reopened = await fixture(t, { bulk: true, state: { rows: structuredClone(f.state.rows) } });
+  assert.equal(reopened.control('Select Online checkout').checked, true);
+  assert.equal(reopened.control('Select Pay a payment request').checked, true);
+  assert.equal(reopened.control(bulkChoice).value, 'allow');
+  assert.equal(reopened.view.button(bulkApply).disabled, true);
+  assert.deepEqual(reopened.state.writes, []);
+});
+
+test('changing a restored allowance preserves the editing selection through verification', async t => {
+  const f = await fixture(t, { bulk: true });
+  await f.change(bulkChoice, 'domestic'); await f.view.click(bulkApply);
+  assert.deepEqual(f.state.writes, [{ type: 'global', key: otherKey, target: null, payload: { enabled: false } }]);
+  assert.equal(f.control('Select Online checkout').checked, true);
+  assert.equal(f.control(bulkChoice).value, 'domestic');
+  assert.equal(f.view.button(bulkApply).disabled, true);
+  await f.view.click('Clear selection');
+  f.props.rows = f.props.rows.map(item => ({ ...item, enabled: true, effectiveGlobalEnabled: true })); await f.view.flush();
+  assert.match(f.view.text(), /Choose actions/);
+  assert.equal(f.state.writes.length, 1);
+});
+
+test('the directory shows saved allowances independently of the picker and refreshes from the server', async t => {
+  let broken = false;
+  const f = await fixture(t, { directory: true, read: state => { if (broken) throw failure(502, 'Unavailable'); return state.rows; } });
+  const saved = () => f.view.nodes().find(node => node.props['aria-label'] === 'Saved global action allowances');
+  const badges = () => f.view.nodes().filter(node => node.type === 'li').map(node => node.props.children);
+  const picker = () => f.view.nodes().find(node => node.type === f.view.modules.CrossBorderActionsBulkEditor);
+  assert.ok(saved()); assert.deepEqual(badges(), ['Online checkout']);
+  const initialKey = picker().key;
+  f.props.generalEnabled = false; await f.view.flush(); assert.equal(picker().key, initialKey);
+  f.state.rows = [row('PAY_REQUEST', true, true), row('COMMERCE_CHECKOUT_PAYMENT', null, true)];
+  await f.view.click('Refresh actions');
+  assert.notEqual(picker().key, initialKey);
+  assert.deepEqual(badges(), ['Pay a payment request']);
+  assert.match(f.view.text(), /1 action also inherits Allow/);
+  const refreshedKey = picker().key;
+  broken = true; await f.view.click('Refresh actions');
+  assert.equal(picker().key, refreshedKey); assert.equal(picker().props.unavailable, true);
+  assert.match(f.view.text(), /Last loaded global allowances/); assert.deepEqual(badges(), ['Pay a payment request']);
+  assert.deepEqual(f.state.writes, []);
+});
+
+test('saved allowance badges follow verified saves and are available without write controls', async t => {
+  const f = await fixture(t, { directory: true });
+  const picker = f.view.nodes().find(node => node.type === f.view.modules.CrossBorderActionsBulkEditor);
+  picker.props.onRowsRead([row('PAY_REQUEST', true, true)]); await f.view.flush();
+  assert.deepEqual(f.view.nodes().filter(node => node.type === 'li').map(node => node.props.children), ['Pay a payment request']);
+  const readonly = await fixture(t, { directory: true, role: 'ASSISTANT' });
+  assert.ok(readonly.control('Saved global action allowances'));
+  assert.deepEqual(readonly.state.writes, []);
+  const empty = await fixture(t, { directory: true, locale: 'fr', state: { rows: [row('PAY_REQUEST', null, false)] } });
+  assert.match(empty.view.text(), /Aucune autorisation globale explicite/);
+});
+
 test('multi-action selection writes nothing until Apply, then changes only selected global choices', async t => {
   const f = await fixture(t, { bulk: true });
   assert.equal(f.state.reads.length, 0); assert.equal(f.view.button(bulkApply).disabled, true);
   await f.change('Select Pay a payment request', true); await f.change('Select Future backend action', true);
-  assert.match(f.view.text(), /2 actions selected/);
+  assert.match(f.view.text(), /3 actions selected/);
   await f.change(bulkChoice, 'allow'); assert.deepEqual(f.state.writes, []);
   await f.view.click(bulkApply);
   assert.deepEqual(f.state.writes, [
@@ -182,7 +251,7 @@ test('multi-action selection writes nothing until Apply, then changes only selec
     { type: 'global', key: 'transactions.cross_border.action.future_backend_action.enabled', target: null, payload: { enabled: true } }
   ]);
   assert.deepEqual(f.state.reads, ['discovery']);
-  assert.match(f.view.text(), /Global permission confirmed for 2 actions/); assert.equal(f.view.button(bulkApply).disabled, true);
+  assert.match(f.view.text(), /Global permission confirmed for 3 actions/); assert.equal(f.view.button(bulkApply).disabled, true);
   assert.deepEqual(f.state.countries, [{ key, countryCode: 'CD', enabled: false }]);
   assert.deepEqual(f.state.accounts, [{ key, accountId: 12, enabled: false }]);
   assert.equal(f.state.rows.find(row => row.featureFlagKey === otherKey).enabled, true);
@@ -272,14 +341,14 @@ test('bulk permissions enforce admin write roles and retain French labels', asyn
   const f = await fixture(t, { bulk: true, role: 'SUPER_ADMIN', locale: 'fr-CD' });
   await f.change('Sélectionner Payer une demande de paiement', true);
   await f.change('Autorisation globale des opérations sélectionnées', 'allow'); await f.view.click('Appliquer aux opérations sélectionnées');
-  assert.deepEqual(f.state.writes[0].payload, { enabled: true }); assert.match(f.view.text(), /Autorisation globale confirmée pour 1 opération/);
+  assert.deepEqual(f.state.writes[0].payload, { enabled: true }); assert.match(f.view.text(), /Autorisation globale confirmée pour 2 opérations/);
 });
 
 test('verification notices another admin changing a selected action that originally needed no update', async t => {
   const f = await fixture(t, { bulk: true, write: (state, _type, requested) => {
     state.rows = state.rows.map(row => row.featureFlagKey === requested ? { ...row, enabled: true, effectiveGlobalEnabled: true } : row.featureFlagKey === otherKey ? { ...row, enabled: false, effectiveGlobalEnabled: false } : row);
   } });
-  await f.change('Select Pay a payment request', true); await f.change('Select Online checkout', true);
+  await f.change('Select Pay a payment request', true);
   await f.change(bulkChoice, 'allow'); await f.view.click(bulkApply);
   assert.equal(f.state.writes.length, 1); assert.match(f.view.text(), /saved choices changed or could not be verified/);
   assert.doesNotMatch(f.view.text(), /Global permission confirmed/); assert.equal(f.view.button(bulkApply).disabled, false);

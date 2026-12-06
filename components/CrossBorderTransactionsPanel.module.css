@@ -18,6 +18,11 @@
 .effective { flex-basis: 100%; color: var(--muted); border-top: 1px solid var(--border); padding-top: .6rem; }
 .effective strong { display: inline; color: var(--text); font-weight: 600; }
 .bulkEditor { display: grid; gap: .85rem; min-width: 0; }
+.savedAllowances { display: grid; gap: .65rem; padding: 1rem; border: 1px solid var(--border); border-radius: 10px; }
+.savedAllowances > strong { font-size: 13px; font-weight: 600; }
+.savedAllowances ul { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.savedAllowances li { padding: .35rem .6rem; border-radius: 6px; background: var(--accent-soft); color: var(--text); font-size: 12px; }
+.savedAllowances > small { color: var(--muted); line-height: 1.5; font-size: 12px; }
 .actionPicker { border: 1px solid var(--border); border-radius: 10px; }
 .actionPicker > summary { cursor: pointer; padding: .85rem 1rem; font-size: 14px; font-weight: 600; }
 .pickerContent { display: grid; gap: .8rem; padding: 0 1rem 1rem; }
