@@ -20,6 +20,7 @@ async function fixture(t, french = false, resellerCost = 0) {
     'next/navigation': { useRouter: () => ({ push() {} }) },
     '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/TableActions': { __esModule: true, default: 'table-actions' }, '@/components/ResponsiveTable': { __esModule: true, default: 'table' }, '@/components/CatalogSelect': { CatalogSelect: 'catalog-select' },
     '@/components/RegulatorOverview': { RegulatorOverview: 'regulator-overview' }, '@/components/RevenueReportExport': { __esModule: true, default: 'revenue-report' }, '@/lib/payment-method-labels': { paymentMethodAdminLabel: (row) => row.name },
+    '@/components/SupportInboxShortcut': { __esModule: true, default: 'support-inbox-shortcut' },
     recharts: Object.fromEntries(['ResponsiveContainer', 'LineChart', 'Line', 'BarChart', 'Bar', 'CartesianGrid', 'XAxis', 'YAxis', 'Tooltip', 'Legend'].map((name) => [name, name]))
   } });
   await view.flush();

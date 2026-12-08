@@ -8,6 +8,7 @@ const SUPPORTED_LOCALES = ['en', 'fr'];
 const messages = {
   en: {
     'layout.nav.osmose': 'OSMOSE · Canal+',
+    'layout.nav.supportInbox': 'Customer service inbox',
     'layout.nav.umemeInfrastructure': 'Umeme infrastructure',
     'common.loadingSession': 'Loading session…',
     'common.language': 'Language',
@@ -601,6 +602,7 @@ const messages = {
     'dashboard.activeAccounts': 'Active accounts'
   },
   fr: {
+    'layout.nav.supportInbox': 'Messagerie du service client',
     'layout.nav.osmose': 'OSMOSE · Canal+',
     'layout.nav.umemeInfrastructure': 'Infrastructure Umeme',
     'common.loadingSession': 'Chargement de la session…',
