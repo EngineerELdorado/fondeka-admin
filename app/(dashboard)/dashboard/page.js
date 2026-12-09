@@ -923,7 +923,7 @@ export default function DashboardPage() {
     { key: 'activeAccounts', label: t('dashboard.activeAccounts') }
   ];
 
-  if (enableRegulatorMode === true) return <RegulatorOverview metrics={metrics} loading={loading} error={error} onRefresh={() => fetchDashboard()} />;
+  if (enableRegulatorMode === true) return <RegulatorOverview metrics={metrics} dashboardData={data} periodLabel={dateLabel} loading={loading} error={error} onRefresh={() => fetchDashboard()} />;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
