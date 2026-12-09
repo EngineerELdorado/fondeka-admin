@@ -15,7 +15,7 @@ test('review service tables exclude restricted, ambiguous and unknown services w
   const { regulatorDashboardTables } = await helper;
   const data = { services: ['CARD', 'BILL_PAYMENTS', 'AIRTIME_AND_DATA', 'E_SIM', 'PAYMENT_REQUEST', 'COMMERCE', 'BUSINESS_API', 'BUSINESS_TOOLS', 'CRYPTO', 'SAVINGS', 'LENDING', 'WALLET', 'CREDIT', 'OTHER', 'FUTURE_SERVICE', null].map(service => row({ service, countPercentage: 80, revenuePercentage: 60, interestRevenue: 0 })) };
   const selected = rowsFor(regulatorDashboardTables(data), 'services');
-  assert.deepEqual(selected.map(item => item.key), ['CARD', 'BILL_PAYMENTS', 'AIRTIME_AND_DATA', 'E_SIM', 'PAYMENT_REQUEST', 'COMMERCE', 'BUSINESS_API', 'BUSINESS_TOOLS']);
+  assert.deepEqual(selected.map(item => item.key), ['CARD', 'BILL_PAYMENTS', 'AIRTIME_AND_DATA', 'E_SIM']);
   assert.deepEqual(selected[0], { key: 'CARD', label: 'CARD', count: 3, volume: 123.45, providerFees: .5, revenue: 12.34, netRevenue: 9.34 });
   assert.ok(selected.every(item => !Object.hasOwn(item, 'countPercentage') && !Object.hasOwn(item, 'revenuePercentage')));
   assert.equal(data.services.length, 16);
@@ -24,17 +24,17 @@ test('review service tables exclude restricted, ambiguous and unknown services w
 test('review actions retain known bill and card operations while hiding credit, savings, crypto and internal movements', async () => {
   const { regulatorDashboardTables } = await helper;
   const data = { actions: ['PAY_TV_SUBSCRIPTION', 'CARD_ONLINE_PAYMENT', 'BUSINESS_API_BILL_PAYMENT', 'BUY_CRYPTO', 'SELL_CRYPTO', 'LOAN_REQUEST', 'LOAN_DISBURSEMENT', 'REPAY_LOAN', 'PERSONAL_SAVING_DEPOSIT', 'GROUP_SAVING_PAYOUT', 'FUND_WALLET', 'INTER_TRANSFER', 'MANUAL_ADJUSTMENT', 'SETTLEMENT', 'OTHER', 'FUTURE_ACTION'].map(action => row({ action })) };
-  assert.deepEqual(rowsFor(regulatorDashboardTables(data), 'actions').map(item => item.key), ['PAY_TV_SUBSCRIPTION', 'CARD_ONLINE_PAYMENT', 'BUSINESS_API_BILL_PAYMENT']);
+  assert.deepEqual(rowsFor(regulatorDashboardTables(data), 'actions').map(item => item.key), ['PAY_TV_SUBSCRIPTION', 'CARD_ONLINE_PAYMENT']);
 });
 
 test('bill tables reject restricted names, mixed metadata, interest-bearing rows and invalid identities', async () => {
   const { regulatorDashboardTables } = await helper;
   const data = {
-    billProducts: [row({ billProductId: 1, billProductName: 'Canal+ Rwanda' }), ...['Crypto', 'BTC', 'Épargne', 'Likelemba', 'Prêts', 'Crédits'].map((name, index) => row({ billProductId: index + 10, billProductName: name })), row({ billProductId: 20, billProductName: 'Other', service: 'LENDING' }), row({ billProductId: 21, billProductName: 'Other', interestRevenue: 1 }), row({ billProductName: 'Missing ID' }), null],
+    billProducts: [row({ billProductId: 1, billProductName: 'Canal+ Congo' }), ...['Crypto', 'BTC', 'Épargne', 'Likelemba', 'Prêts', 'Crédits', 'Canal+ Rwanda'].map((name, index) => row({ billProductId: index + 10, billProductName: name })), row({ billProductId: 20, billProductName: 'Other', service: 'LENDING' }), row({ billProductId: 21, billProductName: 'Other', interestRevenue: 1 }), row({ billProductName: 'Missing ID' }), null],
     billProviders: [row({ billProviderId: 2, billProviderName: 'UMEME' }), row({ billProviderId: 3, billProviderName: 'Loan provider' }), row({ billProviderId: 4, billProviderName: 'Other', paymentMethodType: 'CRYPTO' }), row({ billProviderId: 5, billProviderName: 'Other', interestRevenue: 'invalid' })]
   };
   const tables = regulatorDashboardTables(data);
-  assert.deepEqual(rowsFor(tables, 'billProducts').map(item => item.label), ['Canal+ Rwanda']);
+  assert.deepEqual(rowsFor(tables, 'billProducts').map(item => item.label), ['Canal+ Congo']);
   assert.deepEqual(rowsFor(tables, 'billProviders').map(item => item.label), ['UMEME']);
 });
 
@@ -68,7 +68,7 @@ async function overview(t, overrides = {}, locale = 'en') {
 test('review overview renders scoped tables and keeps Commerce and Businesses shortcut cards out', async t => {
   const { view } = await overview(t);
   assert.equal(view.nodes().filter(node => node.type === 'table').length, 4);
-  assert.match(view.text(), /December 2026/); assert.match(view.text(), /services shown in this view/); assert.match(view.text(), /USD/);
+  assert.match(view.text(), /December 2026/); assert.match(view.text(), /services and countries included in this view/); assert.match(view.text(), /USD/);
   assert.match(view.text(), /Cards3\$123\.45\$0\.50\$12\.34\$9\.34/);
   assert.doesNotMatch(view.text(), /Crypto|Savings|Loan|Interest|999,999|Wallet|Commerce stores|Businesses/);
   assert.deepEqual(view.nodes().filter(node => node.type === 'a').map(node => node.props.href), ['/dashboard/accounts/accounts', '/dashboard/kycs', '/dashboard/cards', '/dashboard/bills']);
@@ -87,7 +87,39 @@ test('loading and failed refreshes hide stale table values and offer the existin
 
 test('French review tables retain the same filtered rows and distinguish unknown money from zero', async t => {
   const { view } = await overview(t, { dashboardData: { services: [{ service: 'CARD', count: 0, volume: 0 }] } }, 'fr-CD');
-  assert.match(view.text(), /Répartition par service/); assert.match(view.text(), /services affichés uniquement/); assert.match(view.text(), /Cartes/);
+  assert.match(view.text(), /Répartition par service/); assert.match(view.text(), /services et pays inclus dans cette vue/); assert.match(view.text(), /Cartes/);
   const cells = view.nodes().filter(node => node.type === 'td' && !node.props.colSpan).map(node => node.props.children);
   assert.equal(cells[1], '0'); assert.match(cells[2], /0,00/); assert.deepEqual(cells.slice(3), ['—', '—', '—']);
+});
+
+test('review filter options omit the excluded services, Rwanda metadata and restricted payment rails', async () => {
+  const { regulatorDashboardFilterOptions } = await helper;
+  const options = regulatorDashboardFilterOptions({
+    services: ['CARD', 'BILL_PAYMENTS', 'BUSINESS_API', 'BUSINESS_TOOLS', 'PAYMENT_REQUEST', 'COMMERCE', 'CRYPTO', 'LENDING', 'SAVINGS'],
+    actions: ['BUY_CARD', 'BUY_CRYPTO', 'PAY_REQUEST', 'COMMERCE_CHECKOUT_PAYMENT', 'BUSINESS_TOOLS_ACCESS', 'PAY_TV_SUBSCRIPTION'],
+    countries: [{ id: 1, alpha2Code: 'CD' }, { id: 2, alpha2Code: 'RW' }, { id: 3, name: 'Rwanda' }],
+    paymentMethods: [{ id: 1, name: 'AIRTEL_DRC', type: 'MOBILE_MONEY', countryId: 1 }, { id: 2, name: 'MTN_MOMO_RWANDA', type: 'MOBILE_MONEY', countryId: 2 }, ...['CRYPTO', 'BALANCE', 'CREDIT'].map((type, id) => ({ id: id + 3, name: 'Other', type }))],
+    paymentProviders: [{ id: 1, name: 'PAWAPAY' }, { id: 2, name: 'COINBASE' }, { id: 3, name: 'BTCPAY_SERVER' }, { id: 4, name: 'BITCART' }],
+    billProducts: [{ id: 1, type: 'TELEVISION', code: 'CANAL_PLUS_DRC' }, { id: 2, type: 'TELEVISION', code: 'CANAL_PLUS_RWANDA' }, { id: 3, type: 'TELEVISION', name: 'Regional', countryIds: [1, 2] }, { id: 4, type: 'ELECTRICITY', __catalogCountries: [{ alpha2Code: 'RW' }] }],
+    billProviders: [{ id: 1, name: 'UMEME' }, { id: 2, name: 'OSMOSE', countryCode: 'RW' }]
+  });
+  assert.deepEqual(options.services, ['CARD', 'BILL_PAYMENTS']); assert.deepEqual(options.actions, ['BUY_CARD', 'PAY_TV_SUBSCRIPTION']);
+  for (const key of ['countries', 'paymentMethods', 'paymentProviders', 'billProducts', 'billProviders']) assert.deepEqual(options[key].map(record => record.id), [1], key);
+});
+
+test('hidden filters cannot remain active, while identity searches and full-day dates survive review scoping', async () => {
+  const { regulatorDashboardFilters, regulatorDashboardFilterOptions } = await helper;
+  const options = regulatorDashboardFilterOptions({ services: ['CARD'], actions: ['BUY_CARD'], countries: [{ id: 1, alpha2Code: 'CD' }] });
+  const original = { service: 'CRYPTO', action: 'REPAY_LOAN', countryId: '2', paymentMethodId: '99', billProductId: '88', accountId: '5', userEmail: 'loans@example.test', startDate: '2026-12-01T00:00:00', endDate: '2026-12-31T23:59:59' };
+  const result = regulatorDashboardFilters(original, options);
+  for (const key of ['service', 'action', 'countryId', 'paymentMethodId', 'billProductId']) assert.equal(result[key], '');
+  for (const key of ['accountId', 'userEmail', 'startDate', 'endDate']) assert.equal(result[key], original[key]);
+  assert.equal(original.service, 'CRYPTO');
+});
+
+test('review responses require explicit Rwanda exclusion and the supported backend scope before displaying metrics', async () => {
+  const { isReviewDashboardResponse } = await helper;
+  const resource = { reviewScope: { version: 1, excludedCountryCodes: ['RW'], includedServices: ['CARD', 'BILL_PAYMENTS'] }, reviewMetrics: { newAccounts: 0, activeAccounts: 0, cardsIssued: 0, cardTransactions: 0, kycApproved: 0 } };
+  assert.equal(Boolean(isReviewDashboardResponse(resource)), true);
+  for (const bad of [null, {}, { metrics: resource.reviewMetrics }, { ...resource, reviewScope: { ...resource.reviewScope, excludedCountryCodes: [] } }, { ...resource, reviewScope: { ...resource.reviewScope, includedServices: ['BUSINESS_API'] } }, { ...resource, reviewMetrics: { ...resource.reviewMetrics, activeAccounts: null } }]) assert.equal(Boolean(isReviewDashboardResponse(bad)), false);
 });

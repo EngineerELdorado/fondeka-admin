@@ -5,14 +5,14 @@ import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { ContentModal } from '@/components/ContentModal';
 import { DataTable } from '@/components/DataTable';
-import { FINANCE_KINDS, emptyLiquiditySource, financeCurrency, financeOptions, financePage, liquidityCategoryRequest, liquidityImportRequest, liquiditySourceRequest, localFinanceDate } from '@/lib/finance-registers';
+import { FINANCE_KINDS, checkedReviewLiquidity, reviewLiquidityPage, emptyLiquiditySource, financeCurrency, financeOptions, financePage, liquidityCategoryRequest, liquidityImportRequest, liquiditySourceRequest, localFinanceDate } from '@/lib/finance-registers';
 import { CategorySelect, CurrencyField, Evidence, ReadStatus, WriteStatus, categoryName, timestamp, useFinanceRead, useFinanceText, useFinanceWrite } from './RegisterCommon';
 import styles from './registers.module.css';
 
 export default function LiquidityRegister() {
-  const { adminProfile } = useAuth(), text = useFinanceText();
+  const { adminProfile, enableRegulatorMode } = useAuth(), text = useFinanceText();
   const actor = ['ADMIN', 'SUPER_ADMIN'].includes(adminProfile?.role) && adminProfile?.id != null ? String(adminProfile.id) : null;
-  return actor ? <LiquidityWorkspace key={actor} actor={actor} /> : <p role="alert">{text('Admin access is required.', 'Un accès administrateur est nécessaire.')}</p>;
+  return actor ? enableRegulatorMode === true ? <ReviewLiquidityWorkspace key={`${actor}:review`} actor={actor} /> : <LiquidityWorkspace key={actor} actor={actor} /> : <p role="alert">{text('Admin access is required.', 'Un accès administrateur est nécessaire.')}</p>;
 }
 const emptyCategory = () => ({ nameEn: '', nameFr: '', active: true, displayOrder: '0' });
 function LiquidityIcon({ type }) {
@@ -129,5 +129,44 @@ export function LiquidityWorkspace({ actor }) {
     </div><small className={styles.muted}>{form.kind === 'LIABILITY' ? text('Customer funds are calculated from dashboard balances. Manual liability records are kept for reference and do not change totals.', 'Les fonds des clients sont calculés à partir des soldes du tableau de bord. Les écritures manuelles de passif sont conservées pour référence et ne modifient pas les totaux.') : text('Blank means unknown; 0 means a confirmed zero. Only available balances may be negative. Updating a balance does not record an expense.', 'Vide signifie inconnu ; 0 signifie un zéro confirmé. Seuls les soldes disponibles peuvent être négatifs. Un relevé de solde n’enregistre pas une dépense.')}{form.id && ` ${text('Backdated observations do not replace a later effective balance. Uncheck Active to archive.', 'Un relevé antidaté ne remplace pas un solde à date d’effet ultérieure. Décochez Active pour archiver.')}`}</small><WriteStatus write={write} /><button className="btn-primary" disabled={write.frozen}>{text('Save balance', 'Enregistrer le solde')}</button></form></ContentModal>}
     {category && <ContentModal title={text('Liquidity category', 'Catégorie de liquidités')} onClose={() => setCategory(null)}><form className={styles.form} onSubmit={saveCategory}><div className={styles.fields}>{[['nameEn', text('English name', 'Nom anglais')], ['nameFr', text('French name (optional)', 'Nom français (facultatif)')]].map(([key, label]) => <label key={key}>{label}<input aria-label={label} required={key === 'nameEn'} maxLength={200} disabled={write.frozen} value={category[key]} onChange={event => setCategory({ ...category, [key]: event.target.value })} /></label>)}<label>{text('Display order', 'Ordre d’affichage')}<input type="number" min="0" max="1000000" step="1" disabled={write.frozen} value={category.displayOrder} onChange={event => setCategory({ ...category, displayOrder: event.target.value })} /></label><label className={styles.check}><input type="checkbox" checked={category.active} disabled={write.frozen} onChange={event => setCategory({ ...category, active: event.target.checked })} />{text('Active category', 'Catégorie active')}</label></div><WriteStatus write={write} /><button className="btn-primary" disabled={write.frozen}>{text('Save category', 'Enregistrer la catégorie')}</button></form></ContentModal>}
     {historyId && <ContentModal title={text('Balance history', 'Historique des soldes')} width="min(1000px, 95vw)" onClose={() => setHistoryId(null)}><ReadStatus resource={history} />{history.data && <><p className={styles.muted}>{text('Newest recording first. The current balance follows effective dates, not recording order.', 'Derniers enregistrements en premier. Le solde courant dépend des dates d’effet, et non de l’ordre de saisie.')}</p>{history.data.content.map(row => <details key={row.revisionId}><summary>{row.effectiveDate} · {balance(row.amount)} {row.currency} · {timestamp(row.recordedAt)}</summary><Evidence rows={sourceFacts(row)} /></details>)}<div className={styles.actions}><button type="button" className="btn-neutral" disabled={historyPage === 0} onClick={() => setHistoryPage(value => value - 1)}>{text('Previous', 'Précédent')}</button><span>{history.data.page.number + 1} / {Math.max(1, history.data.page.totalPages)}</span><button type="button" className="btn-neutral" disabled={historyPage + 1 >= history.data.page.totalPages} onClick={() => setHistoryPage(value => value + 1)}>{text('Next', 'Suivant')}</button></div></>}</ContentModal>}
+  </main>;
+}
+
+
+export function ReviewLiquidityWorkspace({ actor }) {
+  const text = useFinanceText();
+  const [draft, setDraft] = useState({ currency: '', search: '', includeInactive: false });
+  const [filters, setFilters] = useState(draft), [page, setPage] = useState(0);
+  const load = useCallback(async signal => checkedReviewLiquidity(await api.liquidity.reviewOverview({ signal })), []);
+  const overview = useFinanceRead(actor, 'review-overview', load);
+  const data = overview.data;
+  const rows = useMemo(() => reviewLiquidityPage(data?.sources || [], filters, page), [data, filters, page]);
+  const currencies = [...new Set((data?.sources || []).map(row => row.currency))].sort();
+  const columns = [
+    { key: 'name', label: text('Source', 'Source'), priority: 0, render: row => <span className={styles.identity}><strong>{row.name}</strong><small>{row.reference}</small></span> },
+    { key: 'kind', label: text('Classification', 'Classification'), render: row => ({ AVAILABLE: text('Available balances', 'Soldes disponibles'), IN_TRANSIT: text('Incoming settlements', 'Règlements attendus'), RECEIVABLE: text('Receivables', 'Créances') }[row.kind]) },
+    { key: 'amount', label: text('Amount', 'Montant'), priority: 1, render: row => `${row.amount ?? text('Unknown', 'Inconnu')} ${row.currency}` },
+    { key: 'effectiveDate', label: text('Effective date', 'Date d’effet'), priority: 1 },
+    { key: 'active', label: text('Status', 'Statut'), render: row => row.active ? text('Active', 'Active') : text('Archived', 'Archivée') }
+  ];
+  return <main className={styles.page}>
+    <header className={styles.header}><div><h1>{text('Liquidity', 'Liquidités')}</h1><p>{text('Review view · sources shown only', 'Vue de vérification · sources affichées uniquement')}</p></div><button type="button" className="btn-neutral" onClick={overview.reload}>{text('Refresh register', 'Actualiser le registre')}</button></header>
+    <ReadStatus resource={overview} />
+    {data && <>
+      <div className={styles.overviewGrid}>{data.totals.map(total => <section key={total.currency} className={styles.liquiditySummary} aria-label={`${total.currency} ${text('shown sources', 'sources affichées')}`}>
+        <div className={styles.currencyHeader}><h2>{total.currency}</h2><span className={`${styles.coverageBadge} ${total.complete ? styles.coverageComplete : styles.coverageMissing}`}>{total.complete ? text('Complete', 'Complet') : text('Partial totals', 'Totaux partiels')}</span></div>
+        <div className={`${styles.liquidityMetrics} ${styles.liquidityReviewMetrics}`}>{[
+          ['available', text('Available', 'Disponible')], ['inTransit', text('Incoming settlements', 'Règlements attendus')], ['receivables', text('Receivables', 'Créances')], ['totalAssets', text('Total assets', 'Total des actifs')], ['netPosition', text('Net position · shown sources', 'Position nette · sources affichées')]
+        ].map(([key, label]) => <div key={key} className={`${styles.balanceMetric} ${styles[key === 'totalAssets' ? 'assetTotal' : key]}`}><span className={styles.metricLabel}>{label}</span><strong className={styles.balanceAmount}>{total[key]} <small>{total.currency}</small></strong></div>)}</div>
+        {!total.complete && <small className={styles.missingNote}>{total.unknownBalanceCount} {text('unavailable balances; totals include known amounts only.', 'soldes indisponibles ; les totaux incluent uniquement les montants connus.')}</small>}
+      </section>)}</div>
+      <small className={styles.muted}>{text('Totals cover active sources included in this view. The filters below narrow the list only. Captured', 'Les totaux couvrent les sources actives incluses dans cette vue. Les filtres ci-dessous réduisent uniquement la liste. Relevé du')} {timestamp(data.capturedAt)}.</small>
+      <details className="filter-section"><summary>{text('Filters', 'Filtres')}</summary><form className="filter-section__body" onSubmit={event => { event.preventDefault(); setFilters({ ...draft }); setPage(0); }}><div className={styles.fields}>
+        <label>{text('Currency', 'Devise')}<select aria-label={text('Currency', 'Devise')} value={draft.currency} onChange={event => setDraft(current => ({ ...current, currency: event.target.value }))}><option value="">{text('All currencies', 'Toutes les devises')}</option>{currencies.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></label>
+        <label>{text('Search sources', 'Rechercher des sources')}<input aria-label={text('Search sources', 'Rechercher des sources')} maxLength={200} value={draft.search} onChange={event => setDraft(current => ({ ...current, search: event.target.value }))} /></label>
+        <label className={styles.check}><input type="checkbox" checked={draft.includeInactive} onChange={event => setDraft(current => ({ ...current, includeInactive: event.target.checked }))} />{text('Include inactive sources', 'Inclure les sources inactives')}</label>
+      </div><button className="btn-primary">{text('Apply filters', 'Appliquer les filtres')}</button></form></details>
+      <DataTable columns={columns} rows={rows.content} page={rows.page.number} pageSize={rows.page.size} totalElements={rows.page.totalElements} totalPages={rows.page.totalPages} onPageChange={setPage} canPrev={rows.page.number > 0} canNext={rows.page.number + 1 < rows.page.totalPages} showIndex={false} showAccountQuickNav={false} emptyLabel={text('No sources match these filters.', 'Aucune source ne correspond aux filtres.')} />
+    </>}
   </main>;
 }

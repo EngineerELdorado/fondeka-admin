@@ -33,6 +33,7 @@ async function fixture(t, file, { props = {}, handlers = {}, storage = memory(),
     'expenses.items': () => ({ content: [category], page: { number: 0, size: 200, totalElements: 1, totalPages: 1 } }),
     'expenseEntries.list': query => page([entry], query.page, 41), 'expenseEntries.totals': () => [{ currency: 'USD', entryCount: 41, amount: '1234.50' }], 'expenseEntries.get': () => entry,
     'expenseEntries.create': body => ({ ...entry, ...body }), 'expenseEntries.void': (_id, body) => ({ ...entry, version: body.expectedVersion + 1, status: 'VOIDED', voidReason: body.reason }),
+    'liquidity.reviewOverview': () => ({ capturedAt: '2026-12-09T12:00:00Z', reviewScope: { version: 1, excludedParts: ['CUSTOMER_FUNDS', 'ARCHIVED_LOANS', 'RESTRICTED_SOURCES'] }, sources: [{ ...source, name: 'Operating bank', active: true }], totals: [{ currency: 'USD', available: '125.00', inTransit: '0.00', receivables: '0.00', totalAssets: '125.00', netPosition: '125.00', sourceCount: 1, unknownBalanceCount: 0, complete: true }] }),
     'liquidity.overview': overview, 'liquidity.sources': query => page([source], query.page, 41), 'liquidity.getSource': () => source,
     'liquidity.categories': () => ({ content: [category], page: { number: 0, size: 200, totalElements: 1, totalPages: 1 } }), 'liquidity.history': (_id, query) => page([source], query.page, 41),
     'liquidity.removeSource': (_id, expectedVersion) => ({ ...source, version: expectedVersion + 1, revisionVersion: expectedVersion + 1, active: false }),
@@ -95,7 +96,7 @@ test('finance APIs are authenticated no-store, preserve keys and bodies, encode 
   const { api } = await import(data(read('lib/api.js'))); api.setAuthToken('test-token');
   await api.expenseEntries.list({ from: '2026-12-01', search: 'ISP + rent', includeVoided: true }); await api.expenseEntries.totals({ currency: 'USD', includeVoided: true }); await api.expenseEntries.get(id);
   await api.expenseEntries.create({ label: 'Test', amount: '10.00' }, id); await api.expenseEntries.void(id, { expectedVersion: 0, reason: 'Duplicate' }, id);
-  await api.liquidity.overview(); await api.liquidity.categories({ includeArchived: true }); await api.liquidity.createCategory({ nameEn: 'Test' }, id); await api.liquidity.updateCategory(2, { version: 0, active: false }, id);
+  await api.liquidity.overview(); await api.liquidity.reviewOverview(); await api.liquidity.categories({ includeArchived: true }); await api.liquidity.createCategory({ nameEn: 'Test' }, id); await api.liquidity.updateCategory(2, { version: 0, active: false }, id);
   await api.liquidity.sources({ includeInactive: true }); await api.liquidity.getSource(id); await api.liquidity.createSource({ amount: null }, id); await api.liquidity.updateSource(id, { expectedVersion: 9, amount: '0.00' }, id); await api.liquidity.history(id, { page: 1, size: 20 }); await api.liquidity.template(); await api.liquidity.importRegistry({ currency: 'USD' }, id);
   assert.equal(new URL(calls[0].url, 'https://local.test').searchParams.get('search'), 'ISP + rent'); assert.equal(new URL(calls[1].url, 'https://local.test').searchParams.has('includeVoided'), false);
   for (const { url, init } of calls) { assert.equal(init.headers.Authorization, 'Bearer test-token'); assert.equal(init.cache, 'no-store'); assert.doesNotMatch(url, /payments|transactions|wallets/); if (['POST', 'PUT'].includes(init.method)) assert.equal(init.headers['Idempotency-Key'], id); }
@@ -401,4 +402,33 @@ test('French liquidity deletion has a simple confirmation and settlement bank re
   const settlement = { ...source, active: true, kind: 'IN_TRANSIT' };
   const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', locale: 'fr', handlers: { 'liquidity.getSource': () => settlement } });
   await rowAction(f.view, 'Supprimer', settlement); assert.match(f.view.text(), /mettez d’abord à jour le solde de la banque/); assert.ok(f.view.button('Confirmer la suppression'));
+});
+
+
+test('review liquidity shows scoped source totals without customer funds, liabilities, loan balances or editing controls', async t => {
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'ReviewLiquidityWorkspace' });
+  assert.match(f.view.text(), /sources shown only/); assert.match(f.view.text(), /125.00/); assert.match(f.view.text(), /Net position · shown sources/);
+  assert.doesNotMatch(f.view.text(), /Customer funds|Liabilities|Recovering loans|Add source|Starter registry|Record balance/);
+  assert.deepEqual(tables(f.view)[0].rows.map(row => row.name), ['Operating bank']);
+  assert.equal(tables(f.view)[0].columns.some(column => column.key === 'actions'), false);
+  assert.deepEqual(f.state.calls.map(call => call.name), ['liquidity.reviewOverview']);
+  assert.equal(f.view.nodes().find(node => node.type === 'details').props.open, undefined);
+});
+
+test('review liquidity never treats the full overview or a customer-funds payload as a supported scope', async t => {
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'ReviewLiquidityWorkspace', handlers: { 'liquidity.reviewOverview': overview } });
+  assert.equal(tables(f.view).length, 0);
+  const resource = component(f.view, 'ReadStatus').resource;
+  assert.match(resource.error, /scoped liquidity overview could not be confirmed/);
+  assert.doesNotMatch(f.view.text(), /13770|250000|600.00/);
+});
+
+test('review list filters and pagination never recalculate or mix the scoped totals', async () => {
+  const h = await helper;
+  const rows = Array.from({ length: 25 }, (_, index) => ({ ...source, id: String(index), active: true, name: `Bank ${index}`, currency: index < 23 ? 'USD' : 'CDF', amount: '99999999999999.99' }));
+  const result = h.reviewLiquidityPage(rows, { currency: 'USD' }, 1);
+  assert.equal(result.page.totalElements, 23); assert.equal(result.content.length, 3); assert.ok(result.content.every(row => row.amount === '99999999999999.99'));
+  assert.equal(h.reviewLiquidityPage(rows, { search: 'Bank 24' }, 4).page.number, 0);
+  assert.equal(h.reviewLiquidityPage([{ ...source, active: false }], {}).page.totalElements, 0);
+  assert.equal(h.reviewLiquidityPage([{ ...source, active: false }], { includeInactive: true }).page.totalElements, 1);
 });

@@ -223,3 +223,13 @@ Request-based CSV/JSON/PDF downloads show preparation activity only while the re
 ### Unified expense CRUD
 
 Use one expense table from `GET /admin-api/expenses/monthly?month=YYYY-MM&currency=USD`. All expenses share planned/actual/difference columns; a payment expense has planned zero and optional category. Use POST `/expenses`, PUT `/expenses/{id}` (with `expectedVersion`) and DELETE `/expenses/{id}?expectedVersion=N` with saved idempotency keys. Do not render separate individual/monthly expense views or add the payment actuals into a monthly budget row. See [the expense guide](admin-expense-budgets.md).
+
+
+## Review dashboard filters
+
+Review mode reuses the dashboard filter form, collapsed by default. Service/action and catalogue choices are scoped to this presentation: crypto, savings/lending, wallet, Business API, Business Tools, payment requests, Commerce and Rwanda-related choices are omitted. Hidden selections from another presentation cannot remain active. Date/time presets, account identity, country, status and permitted payment/bill filters retain the normal Apply and Reset behavior.
+
+Review requests send `reviewMode=true` to `/dashboard` and require `reviewScope.version: 1`, Rwanda exclusion and the supported service scope before showing `reviewMetrics` or aggregate tables. The backend applies these exclusions before aggregating. Deploy the updated backend first; an older unscoped response is shown as unavailable. No new mutation or export action is added, and the ordinary dashboard keeps its original filters.
+
+
+Review liquidity uses the read-only `/liquidity/review` response. Its scope marker is required before any values appear. The server excludes customer funds, liability reference records, archived loans and identified crypto/savings/lending/Rwanda sources before computing totals. The page labels totals as covering the included sources only; list filters and pagination do not alter them. Full registry editing, historical evidence and normal totals remain available in the ordinary presentation.

@@ -16,6 +16,7 @@ import { useRouter } from 'next/navigation';
 import { useLocale } from '@/contexts/LocaleContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { RegulatorOverview } from '@/components/RegulatorOverview';
+import { regulatorDashboardFilterOptions, regulatorDashboardFilters, isReviewDashboardResponse } from '@/lib/regulator-dashboard';
 import RevenueReportExport from '@/components/RevenueReportExport';
 import { api } from '@/lib/api';
 import { paymentMethodAdminLabel } from '@/lib/payment-method-labels';
@@ -377,6 +378,7 @@ export default function DashboardPage() {
   const [filters, setFilters] = useState(createInitialFilters);
   const [appliedFilters, setAppliedFilters] = useState(() => filters);
   const [data, setData] = useState(null);
+  const [dataKey, setDataKey] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
@@ -414,9 +416,21 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false);
   const refreshInFlight = useRef(false);
   const refreshTimerRef = useRef(null);
+  const queuedDashboardRefresh = useRef(null), latestDashboardFetch = useRef(null), dashboardMounted = useRef(true);
+  const reviewMode = enableRegulatorMode === true;
+  const filterOptions = useMemo(() => {
+    const options = { services: serviceOptions, actions: actionOptions, countries, paymentMethods, paymentProviders, billProducts, billProviders };
+    return reviewMode ? regulatorDashboardFilterOptions(options) : options;
+  }, [reviewMode, countries, paymentMethods, paymentProviders, billProducts, billProviders]);
+  const displayedFilters = reviewMode ? regulatorDashboardFilters(filters, filterOptions) : filters;
+  const requestKey = JSON.stringify(reviewMode ? { ...regulatorDashboardFilters(appliedFilters, filterOptions), reviewMode: true } : appliedFilters);
+  const requestFilters = useMemo(() => JSON.parse(requestKey), [requestKey]);
+  const latestRequestKey = useRef(requestKey); latestRequestKey.current = requestKey;
 
   useEffect(() => {
+    dashboardMounted.current = true;
     return () => {
+      dashboardMounted.current = false; queuedDashboardRefresh.current = null;
       if (refreshTimerRef.current) {
         clearTimeout(refreshTimerRef.current);
       }
@@ -424,7 +438,7 @@ export default function DashboardPage() {
   }, []);
 
   const applyFilters = () => {
-    setAppliedFilters(filters);
+    setAppliedFilters(displayedFilters);
     setShowFilters(false);
   };
 
@@ -437,7 +451,10 @@ export default function DashboardPage() {
 
   const fetchDashboard = useCallback(
     async ({ silent = false } = {}) => {
-      if (refreshInFlight.current) return;
+      if (refreshInFlight.current) {
+        queuedDashboardRefresh.current = { silent: queuedDashboardRefresh.current?.silent === false ? false : silent };
+        return;
+      }
       refreshInFlight.current = true;
       if (refreshTimerRef.current) {
         clearTimeout(refreshTimerRef.current);
@@ -448,9 +465,9 @@ export default function DashboardPage() {
       }
       setError(null);
       try {
-        assertDateFilterRange(appliedFilters.startDate, appliedFilters.endDate);
+        assertDateFilterRange(requestFilters.startDate, requestFilters.endDate);
         const params = new URLSearchParams();
-        Object.entries(appliedFilters).forEach(([key, value]) => {
+        Object.entries(requestFilters).forEach(([key, value]) => {
           if (value === '' || value === null || value === undefined) return;
           if (['accountId', 'countryId', 'paymentMethodId', 'paymentProviderId', 'billProductId', 'billProviderId'].includes(key)) {
             const num = Number(value);
@@ -463,22 +480,31 @@ export default function DashboardPage() {
           }
         });
         const res = await api.getDashboard(params);
-        setData(res || null);
-        setLastUpdated(new Date());
+        if (latestRequestKey.current === requestKey && dashboardMounted.current) {
+          if (reviewMode && !isReviewDashboardResponse(res)) throw new Error('This backend does not yet support the scoped review dashboard. Deploy the updated backend, then refresh.');
+          setData(res || null); setDataKey(requestKey);
+          setLastUpdated(new Date());
+        }
       } catch (err) {
-        setError(err.message);
+        if (latestRequestKey.current === requestKey && dashboardMounted.current) {
+          setError(err.message);
+          if (reviewMode) { setData(null); setDataKey(''); }
+        }
       } finally {
         refreshInFlight.current = false;
         refreshTimerRef.current = setTimeout(() => {
           setRefreshing(false);
         }, 450);
-        if (!silent) {
-          setLoading(false);
+        if (!silent) setLoading(false);
+        if (queuedDashboardRefresh.current && dashboardMounted.current) {
+          const queued = queuedDashboardRefresh.current; queuedDashboardRefresh.current = null;
+          void latestDashboardFetch.current?.(queued);
         }
       }
     },
-    [appliedFilters]
+    [requestFilters, requestKey, reviewMode]
   );
+  latestDashboardFetch.current = fetchDashboard;
 
   useEffect(() => {
     fetchDashboard();
@@ -494,6 +520,7 @@ export default function DashboardPage() {
 
   const fetchFundedStuckReport = useCallback(
     async ({ silent = false } = {}) => {
+      if (reviewMode) return;
       if (!silent) setFundedStuckLoading(true);
       setFundedStuckError(null);
       try {
@@ -526,7 +553,7 @@ export default function DashboardPage() {
         if (!silent) setFundedStuckLoading(false);
       }
     },
-    [staleMinutes]
+    [staleMinutes, reviewMode]
   );
 
   useEffect(() => {
@@ -661,8 +688,8 @@ export default function DashboardPage() {
   }, [dateBounds, t]);
 
   const activeFilterCount = useMemo(
-    () => Object.values(appliedFilters).filter((v) => v !== '' && v !== null && v !== undefined).length,
-    [appliedFilters]
+    () => Object.entries(requestFilters).filter(([key, value]) => key !== 'reviewMode' && value !== '' && value !== null && value !== undefined).length,
+    [requestFilters]
   );
 
   const totalRevenue = useMemo(() => {
@@ -923,7 +950,179 @@ export default function DashboardPage() {
     { key: 'activeAccounts', label: t('dashboard.activeAccounts') }
   ];
 
-  if (enableRegulatorMode === true) return <RegulatorOverview metrics={metrics} dashboardData={data} periodLabel={dateLabel} loading={loading} error={error} onRefresh={() => fetchDashboard()} />;
+  const filterToggle = <button type="button" className="btn-neutral btn-sm" aria-expanded={showFilters} aria-controls="dashboard-filters" onClick={() => setShowFilters(previous => !previous)}>{showFilters ? t('common.hideFilters') : t('common.showFilters')}</button>;
+  const filterPanel = showFilters && (
+          <div id="dashboard-filters" className="card" style={{ border: `1px dashed var(--border)`, background: 'color-mix(in srgb, var(--surface) 95%, var(--bg) 5%)' }}>
+            <div style={{ fontWeight: 700 }}>{t('common.filters')}</div>
+            <div className="dashboard-filters-grid" style={{ marginTop: '0.75rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: '0' }}>
+                  <label htmlFor="startDate" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.start')}</label>
+                  <DateTimeFilter max={displayedFilters.endDate || undefined} boundary="start"
+                    id="startDate"
+
+                    value={displayedFilters.startDate}
+                    onChange={(e) => {
+                      setFilters((p) => ({ ...p, startDate: e.target.value }));
+                      setDatePreset('');
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: '0' }}>
+                  <label htmlFor="endDate" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.end')}</label>
+                  <DateTimeFilter min={displayedFilters.startDate || undefined} boundary="end"
+                    id="endDate"
+
+                    value={displayedFilters.endDate}
+                    onChange={(e) => {
+                      setFilters((p) => ({ ...p, endDate: e.target.value }));
+                      setDatePreset('');
+                    }}
+                  />
+                </div>
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                  <button type="button" className={`btn-sm ${datePreset === 'today' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('today')}>
+                    {t('dashboard.today')}
+                  </button>
+                  <button type="button" className={`btn-sm ${datePreset === 'last7' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('last7')}>
+                    {t('dashboard.last7Days')}
+                  </button>
+                  <button type="button" className={`btn-sm ${datePreset === 'month' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('month')}>
+                    {t('dashboard.thisMonth')}
+                  </button>
+                  <button type="button" className={`btn-sm ${datePreset === 'year' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('year')}>
+                    {t('dashboard.thisYear')}
+                  </button>
+                  <button type="button" className="btn-ghost btn-sm" onClick={() => applyDatePreset('')}>
+                    {t('common.clear')}
+                  </button>
+                </div>
+            </div>
+
+            <div className="dashboard-filters-wide-grid" style={{ marginTop: '0.75rem' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="service" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.service')}</label>
+                  <select id="service" value={displayedFilters.service} onChange={(e) => setFilters((p) => ({ ...p, service: e.target.value }))}>
+                    <option value="">{t('common.all')}</option>
+                    {filterOptions.services.map((svc) => (
+                      <option key={svc} value={svc}>
+                        {formatEnumLabel(svc)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="status" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.status')}</label>
+                  <select id="status" value={displayedFilters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}>
+                    <option value="">{t('common.any')}</option>
+                    {statusOptions.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="paymentMethodId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.paymentMethod')}</label>
+                  <CatalogSelect kind="payment-method" records={filterOptions.paymentMethods} countries={filterOptions.countries} id="paymentMethodId" value={displayedFilters.paymentMethodId} onChange={(e) => setFilters((p) => ({ ...p, paymentMethodId: e.target.value }))}>
+                    <option value="">{t('common.any')}</option>
+                    {filterOptions.paymentMethods.map((pm) => (
+                      <option key={pm.id} value={pm.id}>
+                        {paymentMethodAdminLabel(pm)}
+                      </option>
+                    ))}
+                  </CatalogSelect>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="paymentProviderId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.paymentProvider')}</label>
+                  <select id="paymentProviderId" value={displayedFilters.paymentProviderId} onChange={(e) => setFilters((p) => ({ ...p, paymentProviderId: e.target.value }))}>
+                    <option value="">{t('common.any')}</option>
+                    {filterOptions.paymentProviders.map((prov) => (
+                      <option key={prov.id} value={prov.id}>
+                        {prov.name || prov.displayName || prov.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="billProductId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.billProduct')}</label>
+                  <CatalogSelect kind="bill-product" records={filterOptions.billProducts} countries={filterOptions.countries} id="billProductId" value={displayedFilters.billProductId} onChange={(e) => setFilters((p) => ({ ...p, billProductId: e.target.value }))}>
+                    <option value="">{t('common.any')}</option>
+                    {filterOptions.billProducts.map((product) => (
+                      <option key={product.id} value={product.id}>
+                        {product.displayName || product.code || product.id}
+                      </option>
+                    ))}
+                  </CatalogSelect>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="billProviderId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.billProvider')}</label>
+                  <select id="billProviderId" value={displayedFilters.billProviderId} onChange={(e) => setFilters((p) => ({ ...p, billProviderId: e.target.value }))}>
+                    <option value="">{t('common.any')}</option>
+                    {filterOptions.billProviders.map((prov) => (
+                      <option key={prov.id} value={prov.id}>
+                        {prov.displayName || prov.name || prov.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="accountReference" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.accountRef')}</label>
+                  <input id="accountReference" value={displayedFilters.accountReference} onChange={(e) => setFilters((p) => ({ ...p, accountReference: e.target.value }))} />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="userReference" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.userRef')}</label>
+                  <input id="userReference" value={displayedFilters.userReference} onChange={(e) => setFilters((p) => ({ ...p, userReference: e.target.value }))} />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="countryId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.country')}</label>
+                  <CountrySelect records={filterOptions.countries} id="countryId" value={displayedFilters.countryId} onChange={(e) => setFilters((p) => ({ ...p, countryId: e.target.value }))}>
+                    <option value="">{t('common.any')}</option>
+                    {filterOptions.countries.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name} {c.alpha2Code ? `(${c.alpha2Code})` : ''}
+                      </option>
+                    ))}
+                  </CountrySelect>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="accountId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.accountId')}</label>
+                  <input id="accountId" value={displayedFilters.accountId} onChange={(e) => setFilters((p) => ({ ...p, accountId: e.target.value }))} />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="action" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.action')}</label>
+                  <select id="action" value={displayedFilters.action} onChange={(e) => setFilters((p) => ({ ...p, action: e.target.value }))}>
+                    <option value="">{t('common.any')}</option>
+                    {filterOptions.actions.map((act) => (
+                      <option key={act} value={act}>
+                        {formatEnumLabel(act)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="userEmail" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.userEmail')}</label>
+                  <input id="userEmail" value={displayedFilters.userEmail} onChange={(e) => setFilters((p) => ({ ...p, userEmail: e.target.value }))} placeholder="email@example.com" />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                  <label htmlFor="userPhone" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.userPhone')}</label>
+                  <input id="userPhone" value={displayedFilters.userPhone} onChange={(e) => setFilters((p) => ({ ...p, userPhone: e.target.value }))} placeholder="+243" />
+                </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.6rem' }}>
+              <button type="button" className="btn-primary" onClick={applyFilters} disabled={loading}>
+                {loading ? t('dashboard.applying') : t('dashboard.applyFilters')}
+              </button>
+              <button type="button" className="btn-neutral" onClick={resetFilters} disabled={loading}>
+                {t('dashboard.reset')}
+              </button>
+              <span style={{ fontSize: '12px', color: 'var(--muted)' }}>{t('dashboard.filtersHelp')}</span>
+            </div>
+          </div>
+        );
+  const currentReviewData = dataKey === requestKey && isReviewDashboardResponse(data) ? data : null;
+  if (reviewMode) return <RegulatorOverview metrics={currentReviewData?.reviewMetrics} dashboardData={currentReviewData} periodLabel={dateLabel} loading={loading} error={error} onRefresh={() => fetchDashboard()} filterControls={filterToggle} filterPanel={filterPanel} />;
+
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -942,9 +1141,7 @@ export default function DashboardPage() {
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             {activeFilterCount > 0 && <Pill tone="#0ea5e9">{t('dashboard.applied', { count: activeFilterCount })}</Pill>}
-            <button type="button" className="btn-neutral btn-sm" onClick={() => setShowFilters((p) => !p)}>
-              {showFilters ? t('common.hideFilters') : t('common.showFilters')}
-            </button>
+            {filterToggle}
             <button type="button" onClick={() => setAutoRefresh((prev) => !prev)} aria-pressed={autoRefresh} className="btn-neutral btn-sm">
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
                 <RefreshIcon size={14} />
@@ -996,175 +1193,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {showFilters && (
-          <div className="card" style={{ border: `1px dashed var(--border)`, background: 'color-mix(in srgb, var(--surface) 95%, var(--bg) 5%)' }}>
-            <div style={{ fontWeight: 700 }}>{t('common.filters')}</div>
-            <div className="dashboard-filters-grid" style={{ marginTop: '0.75rem' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: '0' }}>
-                  <label htmlFor="startDate" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.start')}</label>
-                  <DateTimeFilter max={filters.endDate || undefined} boundary="start"
-                    id="startDate"
-
-                    value={filters.startDate}
-                    onChange={(e) => {
-                      setFilters((p) => ({ ...p, startDate: e.target.value }));
-                      setDatePreset('');
-                    }}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem', minWidth: '0' }}>
-                  <label htmlFor="endDate" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.end')}</label>
-                  <DateTimeFilter min={filters.startDate || undefined} boundary="end"
-                    id="endDate"
-
-                    value={filters.endDate}
-                    onChange={(e) => {
-                      setFilters((p) => ({ ...p, endDate: e.target.value }));
-                      setDatePreset('');
-                    }}
-                  />
-                </div>
-                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-                  <button type="button" className={`btn-sm ${datePreset === 'today' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('today')}>
-                    {t('dashboard.today')}
-                  </button>
-                  <button type="button" className={`btn-sm ${datePreset === 'last7' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('last7')}>
-                    {t('dashboard.last7Days')}
-                  </button>
-                  <button type="button" className={`btn-sm ${datePreset === 'month' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('month')}>
-                    {t('dashboard.thisMonth')}
-                  </button>
-                  <button type="button" className={`btn-sm ${datePreset === 'year' ? 'btn-primary' : 'btn-neutral'}`} onClick={() => applyDatePreset('year')}>
-                    {t('dashboard.thisYear')}
-                  </button>
-                  <button type="button" className="btn-ghost btn-sm" onClick={() => applyDatePreset('')}>
-                    {t('common.clear')}
-                  </button>
-                </div>
-            </div>
-
-            <div className="dashboard-filters-wide-grid" style={{ marginTop: '0.75rem' }}>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="service" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.service')}</label>
-                  <select id="service" value={filters.service} onChange={(e) => setFilters((p) => ({ ...p, service: e.target.value }))}>
-                    <option value="">{t('common.all')}</option>
-                    {serviceOptions.map((svc) => (
-                      <option key={svc} value={svc}>
-                        {formatEnumLabel(svc)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="status" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.status')}</label>
-                  <select id="status" value={filters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}>
-                    <option value="">{t('common.any')}</option>
-                    {statusOptions.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="paymentMethodId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.paymentMethod')}</label>
-                  <CatalogSelect kind="payment-method" records={paymentMethods} countries={countries} id="paymentMethodId" value={filters.paymentMethodId} onChange={(e) => setFilters((p) => ({ ...p, paymentMethodId: e.target.value }))}>
-                    <option value="">{t('common.any')}</option>
-                    {paymentMethods.map((pm) => (
-                      <option key={pm.id} value={pm.id}>
-                        {paymentMethodAdminLabel(pm)}
-                      </option>
-                    ))}
-                  </CatalogSelect>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="paymentProviderId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.paymentProvider')}</label>
-                  <select id="paymentProviderId" value={filters.paymentProviderId} onChange={(e) => setFilters((p) => ({ ...p, paymentProviderId: e.target.value }))}>
-                    <option value="">{t('common.any')}</option>
-                    {paymentProviders.map((prov) => (
-                      <option key={prov.id} value={prov.id}>
-                        {prov.name || prov.displayName || prov.id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="billProductId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.billProduct')}</label>
-                  <CatalogSelect kind="bill-product" records={billProducts} countries={countries} id="billProductId" value={filters.billProductId} onChange={(e) => setFilters((p) => ({ ...p, billProductId: e.target.value }))}>
-                    <option value="">{t('common.any')}</option>
-                    {billProducts.map((product) => (
-                      <option key={product.id} value={product.id}>
-                        {product.displayName || product.code || product.id}
-                      </option>
-                    ))}
-                  </CatalogSelect>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="billProviderId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.billProvider')}</label>
-                  <select id="billProviderId" value={filters.billProviderId} onChange={(e) => setFilters((p) => ({ ...p, billProviderId: e.target.value }))}>
-                    <option value="">{t('common.any')}</option>
-                    {billProviders.map((prov) => (
-                      <option key={prov.id} value={prov.id}>
-                        {prov.displayName || prov.name || prov.id}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="accountReference" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.accountRef')}</label>
-                  <input id="accountReference" value={filters.accountReference} onChange={(e) => setFilters((p) => ({ ...p, accountReference: e.target.value }))} />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="userReference" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.userRef')}</label>
-                  <input id="userReference" value={filters.userReference} onChange={(e) => setFilters((p) => ({ ...p, userReference: e.target.value }))} />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="countryId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.country')}</label>
-                  <CountrySelect records={countries} id="countryId" value={filters.countryId} onChange={(e) => setFilters((p) => ({ ...p, countryId: e.target.value }))}>
-                    <option value="">{t('common.any')}</option>
-                    {countries.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name} {c.alpha2Code ? `(${c.alpha2Code})` : ''}
-                      </option>
-                    ))}
-                  </CountrySelect>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="accountId" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.accountId')}</label>
-                  <input id="accountId" value={filters.accountId} onChange={(e) => setFilters((p) => ({ ...p, accountId: e.target.value }))} />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="action" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.action')}</label>
-                  <select id="action" value={filters.action} onChange={(e) => setFilters((p) => ({ ...p, action: e.target.value }))}>
-                    <option value="">{t('common.any')}</option>
-                    {actionOptions.map((act) => (
-                      <option key={act} value={act}>
-                        {formatEnumLabel(act)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="userEmail" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.userEmail')}</label>
-                  <input id="userEmail" value={filters.userEmail} onChange={(e) => setFilters((p) => ({ ...p, userEmail: e.target.value }))} placeholder="email@example.com" />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label htmlFor="userPhone" style={{ color: 'var(--muted)', fontSize: '12px' }}>{t('common.userPhone')}</label>
-                  <input id="userPhone" value={filters.userPhone} onChange={(e) => setFilters((p) => ({ ...p, userPhone: e.target.value }))} placeholder="+243" />
-                </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '0.6rem', alignItems: 'center', flexWrap: 'wrap', marginTop: '0.6rem' }}>
-              <button type="button" className="btn-primary" onClick={applyFilters} disabled={loading}>
-                {loading ? t('dashboard.applying') : t('dashboard.applyFilters')}
-              </button>
-              <button type="button" className="btn-neutral" onClick={resetFilters} disabled={loading}>
-                {t('dashboard.reset')}
-              </button>
-              <span style={{ fontSize: '12px', color: 'var(--muted)' }}>{t('dashboard.filtersHelp')}</span>
-            </div>
-          </div>
-        )}
+        {filterPanel}
       </div>
 
       {error && (

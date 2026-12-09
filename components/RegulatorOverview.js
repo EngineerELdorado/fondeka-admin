@@ -6,17 +6,17 @@ import ResponsiveTable from '@/components/ResponsiveTable';
 import { useLocale } from '@/contexts/LocaleContext';
 import { regulatorDashboardTables } from '@/lib/regulator-dashboard';
 
-export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading, error, onRefresh }) {
+export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading, error, onRefresh, filterControls, filterPanel }) {
   const { locale } = useLocale();
   const fr = String(locale).startsWith('fr');
   const text = fr ? {
     services: 'Répartition par service', actions: 'Opérations', billProducts: 'Produits de facturation', billProviders: 'Fournisseurs de factures',
     service: 'Service', action: 'Opération', product: 'Produit', provider: 'Fournisseur', count: 'Transactions', volume: 'Volume', providerFees: 'Frais fournisseur', revenue: 'Revenu', netRevenue: 'Revenu net',
-    scope: 'Ventilations des services affichés uniquement. Montants en USD.', loading: 'Chargement des données…', empty: 'Aucune activité pour les services affichés.', unavailable: 'Données indisponibles. Actualisez pour réessayer.'
+    scope: 'Ventilations des services et pays inclus dans cette vue. Montants en USD.', loading: 'Chargement des données…', empty: 'Aucune activité pour les services affichés.', unavailable: 'Données indisponibles. Actualisez pour réessayer.'
   } : {
     services: 'Service mix', actions: 'Actions', billProducts: 'Bill products', billProviders: 'Bill providers',
     service: 'Service', action: 'Action', product: 'Product', provider: 'Provider', count: 'Transactions', volume: 'Volume', providerFees: 'Provider fees', revenue: 'Revenue', netRevenue: 'Net revenue',
-    scope: 'Breakdowns for the services shown in this view. Amounts in USD.', loading: 'Loading activity…', empty: 'No activity for the services shown.', unavailable: 'Data unavailable. Refresh to try again.'
+    scope: 'Breakdowns for the services and countries included in this view. Amounts in USD.', loading: 'Loading activity…', empty: 'No activity for the services shown.', unavailable: 'Data unavailable. Refresh to try again.'
   };
   const format = (value, currency = false) => value === null ? '—' : new Intl.NumberFormat(fr ? 'fr' : 'en-US', currency ? { style: 'currency', currency: 'USD' } : {}).format(value);
   const label = (value, kind) => ['billProducts', 'billProviders'].includes(kind) ? value : ({
@@ -30,7 +30,8 @@ export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading
     ['Cards', '/dashboard/cards'], ['Bill payments', '/dashboard/bills']
   ];
   return <div style={{ display: 'grid', gap: '1rem' }}>
-    <div className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}><div><h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dashboard</h1>{periodLabel && <p style={{ margin: '.35rem 0 0', color: 'var(--muted)', fontSize: 'var(--font-small)' }}>{periodLabel}</p>}</div><button type="button" className="btn-neutral" disabled={loading} onClick={onRefresh}>{loading ? 'Refreshing…' : 'Refresh'}</button></div>
+    <div className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}><div><h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dashboard</h1>{periodLabel && <p style={{ margin: '.35rem 0 0', color: 'var(--muted)', fontSize: 'var(--font-small)' }}>{periodLabel}</p>}</div><div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>{filterControls}<button type="button" className="btn-neutral" disabled={loading} onClick={onRefresh}>{loading ? 'Refreshing…' : 'Refresh'}</button></div></div>
+    {filterPanel}
     {error ? <div className="card" role="alert">{error}</div> : null}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '1rem' }}>
       {[['New accounts', 'newAccounts'], ['Active accounts', 'activeAccounts'], ['KYC approved', 'kycApproved'], ['Cards issued', 'cardsIssued'], ['Card transactions', 'cardTransactions']].map(([title, key]) => <StatCard key={key} title={title} value={metrics?.[key] ?? '—'} />)}
