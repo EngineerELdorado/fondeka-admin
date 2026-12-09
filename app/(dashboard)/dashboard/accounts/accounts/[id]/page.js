@@ -4187,6 +4187,208 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
         </div>
       )}
 
+      <details className="card account-setting account-verification" key={`identity-verification-${resolvedAccountId}`}>
+        <summary className="account-verification__summary">
+          <span className="account-verification__icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 4 6v6c0 4 3.5 7 8 9 4.5-2 8-5 8-9V6l-8-3Z" /><circle cx="12" cy="10" r="2.2" /><path d="M8.5 16a3.7 3.7 0 0 1 7 0" /></svg></span>
+          <span className="account-verification__title">Identity verification<span>Enhanced verification and phone security</span></span>
+          <span className="account-verification__statuses">
+            <span className="account-verification__status" data-tone={enhancedKycVerificationLoading || !account ? 'neutral' : enhancedKycVerificationOverride?.enabled ? 'attention' : 'neutral'}>Enhanced: {enhancedKycVerificationLoading || !account ? 'Loading…' : enhancedKycVerificationError ? 'Unavailable' : enhancedKycVerificationOverride?.enabled ? 'Required by account override' : 'No account override'}</span>
+            <span className="account-verification__status" data-tone={loading || !account ? 'neutral' : Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified) ? 'success' : 'attention'}>Phone: {loading || !account ? 'Loading…' : Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified) ? 'Verified' : 'Unverified'}</span>
+          </span>
+          <span className="account-verification__chevron" aria-hidden="true" />
+        </summary>
+        <div className="account-setting__body account-verification__body">
+          <section className="account-verification__section" aria-labelledby="enhanced-verification-heading">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                <h3 id="enhanced-verification-heading" className="account-verification__heading">Enhanced verification</h3>
+                <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
+                  {enhancedKycVerificationLoading
+                    ? 'Checking requirement…'
+                    : enhancedKycVerificationOverride?.enabled
+                      ? `Required for this account${enhancedKycVerificationOverride.targetType === 'EMAIL' ? ' by email override' : ''}.`
+                      : 'Not required by account override.'}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn-neutral btn-sm"
+                onClick={() => loadEnhancedKycVerificationOverride(resolvedAccountId, accountView)}
+                disabled={enhancedKycVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined}
+              >
+                {enhancedKycVerificationLoading ? 'Refreshing…' : 'Refresh'}
+              </button>
+            </div>
+
+            {(enhancedKycVerificationError || enhancedKycVerificationInfo) && (
+              <div style={{ marginTop: '0.5rem', color: enhancedKycVerificationError ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
+                {enhancedKycVerificationError || enhancedKycVerificationInfo}
+              </div>
+            )}
+
+            <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn-neutral btn-sm"
+                onClick={openEnhancedKycRequirementForm}
+                disabled={enhancedKycRequirementSaving || resolvedAccountId === null || resolvedAccountId === undefined}
+              >
+                Request document
+              </button>
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                onClick={requireEnhancedKycVerificationForAccount}
+                disabled={enhancedKycVerificationSaving || resolvedAccountId === null || resolvedAccountId === undefined || enhancedKycVerificationOverride?.enabled}
+              >
+                {enhancedKycVerificationSaving ? 'Saving…' : 'Require enhanced verification'}
+              </button>
+              <button
+                type="button"
+                className="btn-danger btn-sm"
+                onClick={removeEnhancedKycVerificationRequirement}
+                disabled={enhancedKycVerificationSaving || enhancedKycVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined || !enhancedKycVerificationOverride?.enabled}
+              >
+                {enhancedKycVerificationSaving ? 'Saving…' : 'Remove enhanced verification requirement'}
+              </button>
+            </div>
+          </section>
+          <section className="account-verification__section" aria-labelledby="phone-verification-heading">
+            <h3 id="phone-verification-heading" className="account-verification__heading">Phone number verification</h3>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+
+                <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
+                  Current: {accountView?.phoneNumber || accountView?.phone || '—'}
+                </div>
+              </div>
+              <button type="button" className="btn-neutral btn-sm" onClick={loadAccount} disabled={loading}>
+                {loading ? 'Refreshing…' : 'Refresh'}
+              </button>
+            </div>
+
+            {(phoneError || phoneInfo) && (
+              <div style={{ marginTop: '0.5rem', color: phoneError ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
+                {phoneError || phoneInfo}
+              </div>
+            )}
+
+            <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end' }}>
+              <label style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', minWidth: 'min(240px, 100%)', flex: 1 }}>
+                <span>Phone number</span>
+                <input
+                  value={phoneNumberDraft}
+                  onChange={(e) => setPhoneNumberDraft(e.target.value)}
+                  placeholder="+243970000000"
+                />
+              </label>
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                onClick={saveAccountPhone}
+                disabled={phoneSaving || resolvedAccountId === null || resolvedAccountId === undefined}
+              >
+                {phoneSaving ? 'Saving…' : 'Update phone'}
+              </button>
+            </div>
+
+            <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                  <h4 className="account-verification__subheading">Verification status</h4>
+                  <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
+                    Current status: <strong style={{ color: 'var(--text)' }}>
+                      {Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified) ? 'Verified' : 'Unverified'}
+                    </strong>
+                  </div>
+                  <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
+                    A verified phone bypasses automatic enforcement. Marking it unverified allows the policy to require verification again when the account is eligible.
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn-success btn-sm"
+                    onClick={() => updatePhoneVerificationStatus(true)}
+                    disabled={
+                      phoneVerificationStatusSaving ||
+                      resolvedAccountId === null ||
+                      resolvedAccountId === undefined ||
+                      !String(accountView?.phoneNumber || accountView?.phone || '').trim() ||
+                      Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified)
+                    }
+                  >
+                    {phoneVerificationStatusSaving ? 'Saving…' : 'Mark as verified'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-danger btn-sm"
+                    onClick={() => updatePhoneVerificationStatus(false)}
+                    disabled={
+                      phoneVerificationStatusSaving ||
+                      resolvedAccountId === null ||
+                      resolvedAccountId === undefined ||
+                      !Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified)
+                    }
+                  >
+                    {phoneVerificationStatusSaving ? 'Saving…' : 'Mark as unverified'}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                  <h4 className="account-verification__subheading">Verification requirement</h4>
+                  <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
+                    {phoneVerificationLoading
+                      ? 'Checking requirement…'
+                      : phoneVerificationOverride?.enabled
+                        ? `Required for this account${phoneVerificationOverride.targetType === 'EMAIL' ? ' by email override' : ''}.`
+                        : 'Not required by account override.'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn-neutral btn-sm"
+                  onClick={() => loadPhoneVerificationOverride(resolvedAccountId, accountView)}
+                  disabled={phoneVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined}
+                >
+                  {phoneVerificationLoading ? 'Refreshing…' : 'Refresh'}
+                </button>
+              </div>
+
+              {(phoneVerificationError || phoneVerificationInfo) && (
+                <div style={{ marginTop: '0.5rem', color: phoneVerificationError ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
+                  {phoneVerificationError || phoneVerificationInfo}
+                </div>
+              )}
+
+              <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-primary btn-sm"
+                  onClick={requirePhoneVerificationForAccount}
+                  disabled={phoneVerificationSaving || phoneVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined || phoneVerificationOverride?.enabled}
+                >
+                  {phoneVerificationSaving ? 'Saving…' : 'Require phone verification'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger btn-sm"
+                  onClick={removePhoneVerificationRequirement}
+                  disabled={phoneVerificationSaving || phoneVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined || !phoneVerificationOverride?.enabled}
+                >
+                  {phoneVerificationSaving ? 'Saving…' : 'Remove phone verification requirement'}
+                </button>
+              </div>
+            </div>
+
+          </section>
+        </div>
+      </details>
+
       <DetailGrid
         rows={[
           { label: 'Account reference', value: accountView?.accountReference },
@@ -4751,194 +4953,6 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
           </>
         )}
       </div></NonRegulatorContent>
-
-      <details className="card account-setting" key={`phone-number-${resolvedAccountId}`}><summary>Phone number</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-
-            <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
-              Current: {accountView?.phoneNumber || accountView?.phone || '—'}
-            </div>
-          </div>
-          <button type="button" className="btn-neutral btn-sm" onClick={loadAccount} disabled={loading}>
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </button>
-        </div>
-
-        {(phoneError || phoneInfo) && (
-          <div style={{ marginTop: '0.5rem', color: phoneError ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
-            {phoneError || phoneInfo}
-          </div>
-        )}
-
-        <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end' }}>
-          <label style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', minWidth: 'min(240px, 100%)', flex: 1 }}>
-            <span>Phone number</span>
-            <input
-              value={phoneNumberDraft}
-              onChange={(e) => setPhoneNumberDraft(e.target.value)}
-              placeholder="+243970000000"
-            />
-          </label>
-          <button
-            type="button"
-            className="btn-primary btn-sm"
-            onClick={saveAccountPhone}
-            disabled={phoneSaving || resolvedAccountId === null || resolvedAccountId === undefined}
-          >
-            {phoneSaving ? 'Saving…' : 'Update phone'}
-          </button>
-        </div>
-
-        <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-              <div style={{ fontWeight: 800 }}>Phone verification status</div>
-              <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
-                Current status: <strong style={{ color: 'var(--text)' }}>
-                  {Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified) ? 'Verified' : 'Unverified'}
-                </strong>
-              </div>
-              <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
-                A verified phone bypasses automatic enforcement. Marking it unverified allows the policy to require verification again when the account is eligible.
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                className="btn-success btn-sm"
-                onClick={() => updatePhoneVerificationStatus(true)}
-                disabled={
-                  phoneVerificationStatusSaving ||
-                  resolvedAccountId === null ||
-                  resolvedAccountId === undefined ||
-                  !String(accountView?.phoneNumber || accountView?.phone || '').trim() ||
-                  Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified)
-                }
-              >
-                {phoneVerificationStatusSaving ? 'Saving…' : 'Mark as verified'}
-              </button>
-              <button
-                type="button"
-                className="btn-danger btn-sm"
-                onClick={() => updatePhoneVerificationStatus(false)}
-                disabled={
-                  phoneVerificationStatusSaving ||
-                  resolvedAccountId === null ||
-                  resolvedAccountId === undefined ||
-                  !Boolean(accountView?.phoneVerified ?? accountView?.phoneNumberVerified)
-                }
-              >
-                {phoneVerificationStatusSaving ? 'Saving…' : 'Mark as unverified'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-              <div style={{ fontWeight: 800 }}>Phone verification requirement</div>
-              <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
-                {phoneVerificationLoading
-                  ? 'Checking requirement…'
-                  : phoneVerificationOverride?.enabled
-                    ? `Required for this account${phoneVerificationOverride.targetType === 'EMAIL' ? ' by email override' : ''}.`
-                    : 'Not required by account override.'}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-neutral btn-sm"
-              onClick={() => loadPhoneVerificationOverride(resolvedAccountId, accountView)}
-              disabled={phoneVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined}
-            >
-              {phoneVerificationLoading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          </div>
-
-          {(phoneVerificationError || phoneVerificationInfo) && (
-            <div style={{ marginTop: '0.5rem', color: phoneVerificationError ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
-              {phoneVerificationError || phoneVerificationInfo}
-            </div>
-          )}
-
-          <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn-primary btn-sm"
-              onClick={requirePhoneVerificationForAccount}
-              disabled={phoneVerificationSaving || phoneVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined || phoneVerificationOverride?.enabled}
-            >
-              {phoneVerificationSaving ? 'Saving…' : 'Require phone verification'}
-            </button>
-            <button
-              type="button"
-              className="btn-danger btn-sm"
-              onClick={removePhoneVerificationRequirement}
-              disabled={phoneVerificationSaving || phoneVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined || !phoneVerificationOverride?.enabled}
-            >
-              {phoneVerificationSaving ? 'Saving…' : 'Remove phone verification requirement'}
-            </button>
-          </div>
-        </div>
-
-        <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-              <div style={{ fontWeight: 800 }}>Enhanced verification requirement</div>
-              <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
-                {enhancedKycVerificationLoading
-                  ? 'Checking requirement…'
-                  : enhancedKycVerificationOverride?.enabled
-                    ? `Required for this account${enhancedKycVerificationOverride.targetType === 'EMAIL' ? ' by email override' : ''}.`
-                    : 'Not required by account override.'}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="btn-neutral btn-sm"
-              onClick={() => loadEnhancedKycVerificationOverride(resolvedAccountId, accountView)}
-              disabled={enhancedKycVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined}
-            >
-              {enhancedKycVerificationLoading ? 'Refreshing…' : 'Refresh'}
-            </button>
-          </div>
-
-          {(enhancedKycVerificationError || enhancedKycVerificationInfo) && (
-            <div style={{ marginTop: '0.5rem', color: enhancedKycVerificationError ? '#b91c1c' : '#15803d', fontWeight: 700 }}>
-              {enhancedKycVerificationError || enhancedKycVerificationInfo}
-            </div>
-          )}
-
-          <div style={{ marginTop: '0.75rem', display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn-neutral btn-sm"
-              onClick={openEnhancedKycRequirementForm}
-              disabled={enhancedKycRequirementSaving || resolvedAccountId === null || resolvedAccountId === undefined}
-            >
-              Request document
-            </button>
-            <button
-              type="button"
-              className="btn-primary btn-sm"
-              onClick={requireEnhancedKycVerificationForAccount}
-              disabled={enhancedKycVerificationSaving || resolvedAccountId === null || resolvedAccountId === undefined || enhancedKycVerificationOverride?.enabled}
-            >
-              {enhancedKycVerificationSaving ? 'Saving…' : 'Require enhanced verification'}
-            </button>
-            <button
-              type="button"
-              className="btn-danger btn-sm"
-              onClick={removeEnhancedKycVerificationRequirement}
-              disabled={enhancedKycVerificationSaving || enhancedKycVerificationLoading || resolvedAccountId === null || resolvedAccountId === undefined || !enhancedKycVerificationOverride?.enabled}
-            >
-              {enhancedKycVerificationSaving ? 'Saving…' : 'Remove enhanced verification requirement'}
-            </button>
-          </div>
-        </div>
-      </div></details>
 
       <details className="card account-setting" key={`manual-bridgecard-card-holder-creation-${resolvedAccountId}`}><summary>Manual BridgeCard card holder creation</summary><div className="account-setting__body" style={{ padding: '1rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
