@@ -1,6 +1,7 @@
 'use client';
 
 import { CountryListField } from '@/components/CountrySelect';
+import styles from './maintenance.module.css';
 
 import { cloneElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
@@ -34,7 +35,12 @@ export default function MobileMaintenancePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
-  const version = useRef(0);
+  const version = useRef(0), writeLock = useRef(false);
+  const [exceptionsSupported, setExceptionsSupported] = useState(false);
+  const [identifierType, setIdentifierType] = useState('email'), [identifier, setIdentifier] = useState('');
+  const [lookupBusy, setLookupBusy] = useState(false), [lookupError, setLookupError] = useState('');
+  const [accountDetails, setAccountDetails] = useState({}), [accountDetailsError, setAccountDetailsError] = useState('');
+  const [messageLanguage, setMessageLanguage] = useState('En');
   const canManage = useMemo(() => {
     const access = session?.tokens?.accessToken?.payload || {};
     const id = session?.tokens?.idToken?.payload || {};
@@ -46,6 +52,7 @@ export default function MobileMaintenancePage() {
     let normalized;
     try { normalized = maintenancePolicyPayload(policy, { draft: false }); }
     catch (err) { err.code = 'MAINTENANCE_POLICY_UNAVAILABLE'; throw err; }
+    setExceptionsSupported(Object.hasOwn(policy, 'excludedAccountIds'));
     setSaved(normalized);
     setDraft(clone(normalized));
   }, []);
@@ -62,7 +69,7 @@ export default function MobileMaintenancePage() {
       if (current === version.current) applySaved(policy);
     } catch (err) {
       if (current === version.current) {
-        if (err.code === 'MAINTENANCE_POLICY_UNAVAILABLE') setSaved(null);
+        setSaved(null);
         await showError(err);
       }
     } finally {
@@ -97,53 +104,119 @@ export default function MobileMaintenancePage() {
   });
 
   const persist = async (turnOff = false) => {
-    if (!canManage || loading || saving || !saved || (!turnOff && (!changed || !validation.payload))) return;
-    setSaving(true); setError(null); setInfo(null);
-    let committed = false;
+    if (writeLock.current || !canManage || loading || saving || !saved || (!turnOff && (!changed || !validation.payload))) return;
+    writeLock.current = true; setSaving(true); setError(null); setInfo(null);
+    let payload;
     try {
-      // PUT replaces the policy. A quick recovery starts with the latest saved rules.
-      const payload = turnOff ? { ...maintenancePolicyPayload(await api.mobileMaintenance.get(), { draft: false }), enabled: false } : validation.payload;
-      const response = await api.mobileMaintenance.update(payload);
-      committed = true;
-      try { applySaved(response); }
-      catch { setSaved(null); applySaved(await api.mobileMaintenance.get()); }
-      setInfo(turnOff ? 'Maintenance policy turned off. Saved rules were retained.' : 'Maintenance policy saved. Clients receive changes on their next status check or account refresh.');
+      const latest = maintenancePolicyPayload(await api.mobileMaintenance.get(), { draft: false });
+      if (!turnOff && maintenancePolicyFingerprint(latest) !== maintenancePolicyFingerprint(saved)) throw new Error('The saved policy changed. Refresh and review it before saving your edits.');
+      payload = turnOff ? { ...latest, enabled: false } : validation.payload;
+      const response = maintenancePolicyPayload(await api.mobileMaintenance.update(payload), { draft: false });
+      if (maintenancePolicyFingerprint(response) !== maintenancePolicyFingerprint(payload)) throw new Error('The server did not confirm these settings. Refresh to check the saved policy.');
+      applySaved(response);
+      setInfo(turnOff ? 'Maintenance is off for everyone. Rules and account exceptions were retained.' : 'Maintenance settings saved. The app receives the change on its next status check.');
     } catch (err) {
-      await showError(err, committed ? 'The policy was saved, but its saved state is unavailable. Refresh before editing again. ' : '');
-    } finally { setSaving(false); }
+      // A lost write response is not proof of failure. Verify it before offering another save.
+      if (payload && (!err.status || err.status >= 500)) {
+        try {
+          const actual = maintenancePolicyPayload(await api.mobileMaintenance.get(), { draft: false });
+          if (maintenancePolicyFingerprint(actual) === maintenancePolicyFingerprint(payload)) {
+            applySaved(actual); setInfo('The saved settings were confirmed.'); return;
+          }
+          if (maintenancePolicyFingerprint(actual) !== maintenancePolicyFingerprint(saved)) setSaved(null);
+        } catch { setSaved(null); }
+      }
+      await showError(err);
+    } finally { writeLock.current = false; setSaving(false); }
+  };
+
+  const exceptionIds = draft?.excludedAccountIds || [];
+  const exceptionKey = JSON.stringify(exceptionIds);
+  useEffect(() => {
+    if (!exceptionsSupported) return;
+    const ids = JSON.parse(exceptionKey); let active = true;
+    setAccountDetailsError('');
+    if (ids.length) {
+      const chunks = Array.from({ length: Math.ceil(ids.length / 200) }, (_, index) => ids.slice(index * 200, (index + 1) * 200));
+      Promise.all(chunks.map(chunk => api.mobileMaintenance.accounts(chunk))).then(groups => {
+        if (!active) return;
+        if (groups.some(group => !Array.isArray(group))) throw new Error('Account details are unavailable.');
+        setAccountDetails(previous => ({ ...previous, ...Object.fromEntries(groups.flat().filter(row => ids.includes(row.accountId)).map(row => [row.accountId, row])) }));
+      }).catch(() => { if (active) setAccountDetailsError('Some account details could not be loaded. Saved account IDs are retained.'); });
+    }
+    return () => { active = false; };
+  }, [exceptionsSupported, exceptionKey]);
+
+  const addException = async event => {
+    event.preventDefault();
+    if (disabled || lookupBusy || !exceptionsSupported) return;
+    const value = identifier.trim();
+    setLookupError('');
+    if (!value) { setLookupError('Enter an email address or account ID.'); return; }
+    if (identifierType === 'accountId' && (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value)) || Number(value) < 1)) { setLookupError('Enter a positive account ID.'); return; }
+    if (exceptionIds.length >= 1000) { setLookupError('Up to 1,000 accounts can be excluded.'); return; }
+    setLookupBusy(true);
+    try {
+      const row = await api.mobileMaintenance.lookupAccount({ [identifierType]: identifierType === 'accountId' ? Number(value) : value });
+      if (!Number.isSafeInteger(row?.accountId) || row.accountId < 1 || identifierType === 'accountId' && row.accountId !== Number(value)
+        || identifierType === 'email' && String(row.email || '').trim().toLowerCase() !== value.toLowerCase()) throw new Error('The account could not be confirmed.');
+      setAccountDetails(previous => ({ ...previous, [row.accountId]: row }));
+      if (exceptionIds.includes(row.accountId)) { setIdentifier(''); setInfo('This account already has an exception.'); return; }
+      setDraft(previous => ({ ...previous, excludedAccountIds: [...new Set([...(previous.excludedAccountIds || []), row.accountId])] }));
+      setIdentifier(''); setInfo('Account added to the draft. Save changes to keep maintenance off for this account.');
+    } catch (err) { setLookupError(err.message || 'Account lookup failed.'); }
+    finally { setLookupBusy(false); }
   };
 
   const hiddenRules = draft?.rules.filter((rule) => enableRegulatorMode !== false && restrictedRule(rule)).length || 0;
   const hasUnrestrictedRule = validation.payload?.rules.some((rule) => rule.enabled && !rule.audience && !rule.targetAccountIds);
-  return <div className="mobile-maintenance" style={{ display: 'grid', gap: '1rem', minWidth: 0 }}>
-    <section className="card" style={{ display: 'grid', gap: '0.8rem' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <div><h1 style={{ margin: 0, fontSize: '1.5rem' }}>Mobile maintenance</h1><p style={{ margin: '0.35rem 0 0', color: 'var(--muted)' }}>Manage the availability message shown in the mobile app.</p></div>
-        <div style={{ display: 'flex', gap: '0.7rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <strong role="status" data-testid="mobile-maintenance-status">{saved ? saved.enabled ? 'Saved policy: Enabled' : 'Saved policy: Disabled' : 'Status unavailable'}</strong>
-          <button type="button" className="btn-neutral" disabled={loading || saving} onClick={load}>{loading ? 'Refreshing…' : 'Refresh policy'}</button>
-        </div>
+  const generalIndex = draft?.rules.findIndex(rule => !rule.targetAccountIds && !rule.audience && !rule.platforms?.length && !rule.appVersionAtLeast && !rule.appVersionLessThan && !rule.startAt && !rule.endAt) ?? -1;
+  const general = draft?.rules[generalIndex];
+  const toggleGlobal = enabled => setDraft(previous => ({ ...previous, enabled, rules: enabled && !previous.rules.length ? [newMaintenanceRule()] : enabled && !previous.rules.some(rule => rule.enabled) && generalIndex >= 0 ? previous.rules.map((rule, index) => index === generalIndex ? { ...rule, enabled: true } : rule) : previous.rules }));
+  return <div className={styles.page}>
+    <header className={styles.header}>
+      <div><h1>Mobile maintenance</h1><p>Control app availability and keep selected accounts open.</p></div>
+      <div className={styles.headerActions}>
+        <span className={styles.status} data-active={saved ? saved.enabled ? 'true' : 'false' : 'unknown'} role="status" data-testid="mobile-maintenance-status">{saved ? saved.enabled ? 'Global policy on' : 'Maintenance off' : 'Status unavailable'}</span>
+        <button type="button" className="btn-neutral" disabled={loading || saving} onClick={load}>{loading ? 'Refreshing…' : 'Refresh'}</button>
+        {canManage && saved?.enabled && <button type="button" className="btn-danger" disabled={disabled} onClick={() => void persist(true)}>Turn off for everyone</button>}
       </div>
-      <div style={{ color: 'var(--muted)', fontSize: '13px' }}>An enabled policy requires at least one matching enabled rule. Rules run by descending priority; ties keep the order below. The first match supplies the message. Disabled rules do not exempt clients from another match.</div>
-      {saved && !saved.rules.some((rule) => rule.enabled) ? <div>No enabled rules. Maintenance is off.</div> : null}
-      {canManage ? <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className="btn-neutral" disabled={disabled || !saved?.enabled} onClick={() => void persist(true)}>Turn off maintenance</button>
-        <span style={{ color: 'var(--muted)', fontSize: '12px' }}>Turns off the saved policy and keeps its latest rules.</span>
-      </div> : <div>Read only. An administrator can update this policy.</div>}
-    </section>
-    {error ? <div role="alert" className="card alert alert-error">{error}</div> : null}
-    {info ? <div role="status" className="card alert alert-success">{info}</div> : null}
-    {draft ? <>
-      <section className="card" style={{ display: 'grid', gap: '0.8rem' }}>
-        <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}><input type="checkbox" style={checkbox} checked={draft.enabled} disabled={disabled} onChange={(event) => setDraft((previous) => ({ ...previous, enabled: event.target.checked }))} />Enable mobile maintenance</label>
-        {canManage ? <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
-          <button type="button" className="btn-primary" disabled={disabled || draft.rules.length >= 50} onClick={() => setDraft((previous) => ({ ...previous, rules: [...previous.rules, newMaintenanceRule()] }))}>Add rule</button>
-          <button type="button" className="btn-neutral" disabled={disabled || draft.rules.length === 0} onClick={() => setDraft({ enabled: false, rules: [] })}>Disable and remove all rules</button>
-          <span style={{ color: 'var(--muted)', alignSelf: 'center' }}>{draft.rules.length}/50 rules</span>
-        </div> : null}
-        {hasUnrestrictedRule ? <div style={{ padding: '0.7rem', background: 'var(--accent-soft)', borderRadius: '10px', fontSize: '13px' }}>An enabled rule has no account filters. It can match any client within its platform, version, and schedule limits, even when other rules target selected accounts.</div> : null}
-        {hiddenRules ? <div>{hiddenRules} saved rule(s) are hidden in this presentation. They are preserved unless you remove all rules.</div> : null}
+    </header>
+    {error && <div role="alert" className="card alert alert-error">{error}</div>}
+    {info && <div role="status" className="card alert alert-success">{info}</div>}
+    {draft && <>
+      <section className={`card ${styles.section}`}>
+        <div className={styles.sectionHeading}><div><h2>Global maintenance</h2><p>Off opens the app for everyone. On applies the enabled maintenance rules.</p></div>
+          <label className={styles.toggle}><input type="checkbox" role="switch" aria-label="Enable maintenance" aria-checked={draft.enabled} checked={draft.enabled} disabled={disabled} onChange={event => toggleGlobal(event.target.checked)} /><span>{draft.enabled ? 'On' : 'Off'}</span></label>
+        </div>
+        {!draft.enabled && <div className={styles.offNotice}>{saved?.enabled ? 'After saving, maintenance will be off for everyone.' : 'Everyone can access the app. Rules and exceptions are retained.'}</div>}
+        {general ? <div className={styles.messageEditor}>
+          <div className={styles.sectionHeading}><h3>Customer message</h3><div className={styles.languages} role="group" aria-label="Message language">{[['En','English'],['Fr','Français']].map(([value,label]) => <button type="button" key={value} aria-pressed={messageLanguage === value} onClick={() => setMessageLanguage(value)}>{label}</button>)}</div></div>
+          <div className={styles.messageFields}><TextField label={`Title (${messageLanguage === 'En' ? 'English' : 'French'})`}><input maxLength={200} disabled={disabled} value={general[`title${messageLanguage}`] || ''} onChange={event => updateRule(generalIndex, `title${messageLanguage}`, event.target.value)} /></TextField>
+          <TextField label={`Message (${messageLanguage === 'En' ? 'English' : 'French'})`}><textarea rows={3} maxLength={4000} disabled={disabled} value={general[`message${messageLanguage}`] || ''} onChange={event => updateRule(generalIndex, `message${messageLanguage}`, event.target.value)} /></TextField></div>
+        </div> : draft.rules.length ? <p className={styles.muted}>Custom rules control the message and audience. You can edit them under Advanced rules.</p> : null}
+        {draft.enabled && !draft.rules.some(rule => rule.enabled) && <p role="alert">No enabled rule matches anyone yet. Enable a rule below.</p>}
       </section>
+      <section className={`card ${styles.section}`}>
+        <div className={styles.sectionHeading}><div><h2>Accounts that stay open</h2><p>Maintenance stays off for these accounts, even when a general or targeted rule matches.</p></div><span className={styles.count}>{exceptionIds.length} {exceptionIds.length === 1 ? 'account' : 'accounts'}</span></div>
+        {!exceptionsSupported ? <p role="alert" className={styles.muted}>Account exceptions need the updated backend. Existing rules remain available below.</p> : <>
+          {canManage && <form className={styles.addAccount} onSubmit={addException}>
+            <TextField label="Find account by"><select value={identifierType} disabled={disabled || lookupBusy} onChange={event => { setIdentifierType(event.target.value); setIdentifier(''); setLookupError(''); }}><option value="email">Email</option><option value="accountId">Account ID</option></select></TextField>
+            <TextField label={identifierType === 'email' ? 'Account email' : 'Account ID'}><input type={identifierType === 'email' ? 'email' : 'text'} inputMode={identifierType === 'email' ? 'email' : 'numeric'} value={identifier} maxLength={254} required disabled={disabled || lookupBusy} placeholder={identifierType === 'email' ? 'name@example.com' : '123'} onChange={event => { setIdentifier(event.target.value); setLookupError(''); }} /></TextField>
+            <button type="submit" className="btn-primary" disabled={disabled || lookupBusy || !identifier.trim()}>{lookupBusy ? 'Finding account…' : 'Keep account open'}</button>
+          </form>}
+          {lookupError && <p role="alert" className={styles.inlineError}>{lookupError}</p>}
+          {accountDetailsError && <p className={styles.muted}>{accountDetailsError}</p>}
+          {exceptionIds.length ? <ul className={styles.accounts}>{exceptionIds.map(id => <li key={id}><div><strong>{accountDetails[id]?.name || `Account #${id}`}</strong><span>{[accountDetails[id]?.email, `#${id}`].filter(Boolean).join(' · ')}</span></div><span className={styles.accessBadge}>{saved?.excludedAccountIds?.includes(id) ? 'Maintenance off' : 'Off after save'}</span>{canManage && <button type="button" className="btn-neutral btn-sm" aria-label={`Remove exception for account ${id}`} disabled={disabled} onClick={() => setDraft(previous => ({ ...previous, excludedAccountIds: previous.excludedAccountIds.filter(value => value !== id) }))}>Remove</button>}</li>)}</ul> : <div className={styles.emptyAccounts}>No account exceptions. Accounts follow the global policy and enabled rules.</div>}
+        </>}
+      </section>
+      <details className={`card ${styles.advanced}`}>
+        <summary><strong>Advanced rules</strong><span>{draft.rules.length} {draft.rules.length === 1 ? 'rule' : 'rules'} · targeting, schedules and app versions</span></summary>
+        <div className={styles.advancedBody}>
+          <p className={styles.muted}>Rules select who sees maintenance. Disabling a rule does not exempt an account from another rule. Use Accounts that stay open above for exceptions.</p>
+          {canManage && <div className={styles.ruleActions}><button type="button" className="btn-neutral" disabled={disabled || draft.rules.length >= 50} onClick={() => setDraft(previous => ({ ...previous, rules: [...previous.rules, newMaintenanceRule()] }))}>Add rule</button><button type="button" className="btn-danger" disabled={disabled || !draft.rules.length} onClick={() => setDraft(previous => ({ ...previous, enabled: false, rules: [] }))}>Disable and remove all rules</button></div>}
+          {hasUnrestrictedRule && <p className={styles.muted}>A general rule is present. Account exceptions take precedence over it.</p>}
+          {hiddenRules > 0 && <p>{hiddenRules} rules are hidden in this presentation and retained on save.</p>}
       {draft.rules.map((rule, index) => enableRegulatorMode !== false && restrictedRule(rule) ? null : <section className="card" key={index} aria-label={`Maintenance rule ${index + 1}`} style={{ display: 'grid', gap: '0.9rem', minWidth: 0 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.7rem', flexWrap: 'wrap', alignItems: 'center' }}>
           <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Rule {index + 1}</h2>
@@ -200,17 +273,11 @@ export default function MobileMaintenancePage() {
           </div>
         </details>
       </section>)}
-      {validation.message ? <div role="alert" className="card alert alert-error">{validation.message}</div> : null}
-      {canManage ? <section className="card" style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
-        <button type="button" className="btn-primary" disabled={disabled || !changed || !validation.payload} onClick={() => void persist(false)}>{saving ? 'Saving…' : 'Save maintenance policy'}</button>
-        <button type="button" className="btn-neutral" disabled={disabled || !changed} onClick={() => { setDraft(clone(saved)); setError(null); }}>Discard changes</button>
-        <span style={{ color: 'var(--muted)' }}>{!saved ? 'Refresh to verify saved state' : changed ? 'Unsaved changes' : 'All changes saved'}</span>
-      </section> : null}
-      <NonRegulatorContent><details className="card"><summary style={{ cursor: 'pointer', fontWeight: 700 }}>Policy preview</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: '12px' }}>{JSON.stringify(validation.payload || draft, null, 2)}</pre></details></NonRegulatorContent>
-    </> : null}
-    <section className="card" style={{ color: 'var(--muted)', fontSize: '13px', display: 'grid', gap: '0.5rem' }}>
-      <div>Account targeting requires the coordinated backend and mobile release with maintenance contexts. Older clients receive only rules that do not require an account identity. Signed-out clients without a context cannot match account filters.</div>
-      <div>Maintenance changes appear on the next status check or account refresh. Active maintenance is rechecked every 30 seconds; there is no push activation. Forced updates keep priority. This policy does not change orders, payments, callbacks, or idempotency.</div>
-    </section>
+        </div>
+      </details>
+      {validation.message && <div role="alert" className="card alert alert-error">{validation.message}</div>}
+      {canManage ? <footer className={styles.saveBar}><div><strong>{!saved ? 'Saved state unavailable' : changed ? 'Unsaved changes' : 'All changes saved'}</strong><span>{!saved ? 'Refresh to verify the saved policy before editing.' : changed ? 'Save to apply the global policy and account exceptions.' : 'The status above reflects the saved policy.'}</span></div><div className={styles.ruleActions}><button type="button" className="btn-neutral" disabled={disabled || !changed} onClick={() => { setDraft(clone(saved)); setError(null); setInfo(null); }}>Discard</button><button type="button" className="btn-primary" disabled={disabled || lookupBusy || !changed || !validation.payload} onClick={() => void persist(false)}>{saving ? 'Saving…' : 'Save changes'}</button></div></footer> : <p className={styles.muted}>Read only. An administrator can update these settings.</p>}
+      <NonRegulatorContent><details className={styles.technical}><summary>Technical details</summary><p>Account exceptions require a compatible app with maintenance contexts. Active maintenance refreshes about every 30 seconds; changes do not use push activation. Forced updates remain separate.</p><pre>{JSON.stringify(validation.payload || draft, null, 2)}</pre></details></NonRegulatorContent>
+    </>}
   </div>;
 }

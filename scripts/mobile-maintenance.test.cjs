@@ -119,3 +119,19 @@ test('maintenance API reads and replaces the whole policy with the configured ad
   await assert.rejects(api.mobileMaintenance.update(policy), (err) => err.status === 403 && err.message === 'Maintenance permission denied');
   assert.deepEqual(events, []);
 });
+
+test('account access exceptions preserve stable IDs and can be removed explicitly', async () => {
+  const {maintenancePolicyPayload}=await helpers;
+  assert.deepEqual(maintenancePolicyPayload({enabled:false,rules:[],excludedAccountIds:'7, 8, 7'}).excludedAccountIds,[7,8]);
+  assert.deepEqual(maintenancePolicyPayload({enabled:true,rules:[],excludedAccountIds:[]}).excludedAccountIds,[]);
+  assert.deepEqual(maintenancePolicyPayload({enabled:false,rules:[],excludedAccountIds:[7]},{draft:false}).excludedAccountIds,[7]);
+  for(const ids of [[0],[null],[-1],['wrong'],Array.from({length:1001},(_,i)=>i+1)])assert.throws(()=>maintenancePolicyPayload({enabled:false,rules:[],excludedAccountIds:ids}));
+});
+
+test('maintenance account lookups encode exact emails and use protected no-store reads', async t => {
+  const previous=global.fetch;t.after(()=>{global.fetch=previous;});const {api}=await importFile('lib/api.js','maintenance-account-lookups');api.setAuthToken('test-admin');const calls=[];
+  global.fetch=async(url,options)=>{calls.push({url,options});return Response.json(url.includes('/lookup')?{accountId:7,email:'person+qa@example.test'}:[]);};
+  await api.mobileMaintenance.lookupAccount({email:'person+qa@example.test'});await api.mobileMaintenance.accounts([7,8]);
+  assert.equal(new URL(calls[0].url,'http://local.test').searchParams.get('email'),'person+qa@example.test');assert.equal(new URL(calls[1].url,'http://local.test').searchParams.get('accountIds'),'7,8');
+  for(const call of calls){assert.equal(call.options.headers.Authorization,'Bearer test-admin');assert.equal(call.options.cache,'no-store');assert.equal(call.options.method,undefined);}
+});
