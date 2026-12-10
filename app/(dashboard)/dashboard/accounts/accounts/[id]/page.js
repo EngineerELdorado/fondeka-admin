@@ -781,6 +781,7 @@ const [trustedDeviceSaving, setTrustedDeviceSaving] = useState(false);
   const enhancedKycRequestScope = useRef(accountId);
   enhancedKycRequestScope.current = accountId;
   const enhancedKycRequestPayloads = useRef({});
+  const enhancedKycRequestIntent = useRef(null);
   const enhancedKycDraftCache = useRef({});
   const enhancedKycCustomSequence = useRef(0);
   const [enhancedKycRequirementSaving, setEnhancedKycRequirementSaving] = useState(false);
@@ -788,6 +789,7 @@ const [trustedDeviceSaving, setTrustedDeviceSaving] = useState(false);
   useEffect(() => {
     enhancedKycRequestLock.current = null;
     enhancedKycRequestPayloads.current = {};
+    enhancedKycRequestIntent.current = null;
     enhancedKycDraftCache.current = {};
     setShowEnhancedKycRequirementForm(false);
     setEnhancedKycRequirementDrafts([]);
@@ -2544,6 +2546,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
     setEnhancedKycRequirementResults({});
     setEnhancedKycRequirementProgress('');
     enhancedKycRequestPayloads.current = {};
+    enhancedKycRequestIntent.current = null;
     enhancedKycDraftCache.current = {};
     enhancedKycCustomSequence.current = 0;
     setEnhancedKycRequirementError(null);
@@ -2597,70 +2600,38 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
     enhancedKycRequestLock.current = token;
     const current = () => enhancedKycRequestLock.current === token && enhancedKycRequestScope.current === token.scope;
     const result = (key, state, message) => setEnhancedKycRequirementResults(previous => ({ ...previous, [key]: { state, message } }));
-    const readExisting = async () => {
-      const rows = await api.enhancedKycDocumentRequirements.list(new URLSearchParams({ purpose: 'ACCOUNT_FORCE', accountId: String(resolvedAccountId) }));
-      if (!Array.isArray(rows)) throw new Error('Existing document requests could not be verified. Please retry.');
-      return rows;
-    };
     setEnhancedKycRequirementSaving(true); setEnhancedKycRequirementError(null);
     setEnhancedKycVerificationError(null); setEnhancedKycVerificationInfo(null);
-    setEnhancedKycRequirementProgress('Checking existing document requests…');
-    let completed = 0, firstError = '';
+    setEnhancedKycRequirementProgress(`Requesting ${requests.length} documents…`);
     try {
-      let existing = await readExisting();
+      if (!enhancedKycRequestIntent.current) {
+        enhancedKycRequestIntent.current = { requestId: globalThis.crypto.randomUUID(), requirements: requests.map(item => item.payload) };
+      }
+      const intent = enhancedKycRequestIntent.current;
+      requests.forEach(({ key, payload }) => { enhancedKycRequestPayloads.current[key] = payload; result(key, 'sending', 'Saving…'); });
+      const saved = await api.enhancedKycDocumentRequirements.replaceForAccount(resolvedAccountId, intent);
       if (!current()) return;
-      for (const [index, { key, payload }] of requests.entries()) {
-        if (!current()) return;
-        if (existing.some(row => matchesEnhancedKycRequirement(row, payload))) {
-          enhancedKycRequestPayloads.current[key] = payload;
-          result(key, 'saved', 'Requested'); completed += 1; continue;
-        }
-        const previousIntent = ['saved', 'uncertain', 'conflict'].includes(enhancedKycRequirementResults[key]?.state);
-        if (previousIntent || existing.some(row => Number(row.accountId) === payload.accountId && row.purpose === payload.purpose && String(row.code).toUpperCase() === payload.code)) {
-          const message = 'An existing requirement differs. Review it in Enhanced KYC requirements before changing it.';
-          result(key, previousIntent ? 'conflict' : 'error', message); firstError ||= `${payload.code}: ${message}`; continue;
-        }
-        enhancedKycRequestPayloads.current[key] = payload;
-        setEnhancedKycRequirementProgress(`Requesting ${index + 1} of ${requests.length}: ${payload.titleEn}…`);
-        result(key, 'sending', 'Saving…');
-        try {
-          const saved = await api.enhancedKycDocumentRequirements.create(payload);
-          if (!current()) return;
-          if (!matchesEnhancedKycRequirement(saved, payload)) throw new Error('The saved document request could not be confirmed.');
-          existing.push(saved); result(key, 'saved', 'Requested'); completed += 1;
-        } catch (error) {
-          if (!current()) return;
-          const uncertain = !error.status || error.status >= 500;
-          if (uncertain || error.status === 409) {
-            try {
-              existing = await readExisting();
-              if (!current()) return;
-              if (existing.some(row => matchesEnhancedKycRequirement(row, payload))) { result(key, 'saved', 'Requested'); completed += 1; continue; }
-            } catch { /* Preserve this exact intent until a later read can reconcile it. */ }
-          }
-          if (!current()) return;
-          const message = uncertain ? 'Save not confirmed. Retry checks existing requests before sending this same document again.' : error.message || 'This document could not be requested.';
-          result(key, uncertain ? 'uncertain' : 'error', message);
-          if (!uncertain) delete enhancedKycRequestPayloads.current[key];
-          firstError ||= `${payload.code}: ${message}`;
-          if (uncertain || error.status === 401 || error.status === 403) break;
-        }
+      if (saved?.requestId !== intent.requestId || !Array.isArray(saved.requirements)
+          || saved.requirements.length !== intent.requirements.length
+          || !intent.requirements.every(payload => saved.requirements.some(row => matchesEnhancedKycRequirement(row, payload)))) {
+        throw new Error('The saved document request could not be confirmed.');
       }
-      if (completed) {
-        setEnhancedKycRequirementProgress('Confirming enhanced verification…');
-        await api.featureFlags.upsertOverride(ENHANCED_KYC_VERIFICATION_REQUIRED_FEATURE_FLAG_KEY, resolvedAccountId, { enabled: true });
-        if (!current()) return;
-        setEnhancedKycVerificationOverride({ accountId: resolvedAccountId, enabled: true, targetType: 'ACCOUNT' });
-      }
-      if (completed === requests.length) {
-        const message = `Requested ${completed} ${completed === 1 ? 'document' : 'documents'} and enabled enhanced verification.`;
-        setEnhancedKycVerificationInfo(message); pushToast({ tone: 'success', message });
-        setShowEnhancedKycRequirementForm(false);
-      } else {
-        setEnhancedKycRequirementError(`${completed} of ${requests.length} documents confirmed. ${firstError}`);
-      }
+      requests.forEach(({ key }) => result(key, 'saved', 'Requested'));
+      setEnhancedKycVerificationOverride({ accountId: resolvedAccountId, enabled: true, targetType: 'ACCOUNT' });
+      const message = `Requested ${requests.length} ${requests.length === 1 ? 'document' : 'documents'}. Previous requests have been replaced.`;
+      setEnhancedKycVerificationInfo(message); pushToast({ tone: 'success', message });
+      setShowEnhancedKycRequirementForm(false);
     } catch (error) {
-      if (current()) setEnhancedKycRequirementError(`${completed ? `${completed} document request(s) confirmed. ` : ''}${error.message || 'Document requests could not be saved.'} Retry will check existing requests first.`);
+      if (!current()) return;
+      const uncertain = !error.status || error.status >= 500;
+      requests.forEach(({ key }) => result(key, uncertain ? 'uncertain' : error.status === 409 ? 'conflict' : 'error', error.message));
+      if (!uncertain && error.status !== 409) {
+        enhancedKycRequestIntent.current = null;
+        enhancedKycRequestPayloads.current = {};
+      }
+      setEnhancedKycRequirementError(uncertain
+        ? 'Save not confirmed. Retry this same request to confirm it safely; no documents are added individually.'
+        : error.message || 'The document request could not be saved.');
     } finally {
       if (enhancedKycRequestLock.current === token) {
         enhancedKycRequestLock.current = null;
@@ -7706,7 +7677,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
         <Modal title="Request enhanced KYC documents" onClose={() => (!enhancedKycRequirementSaving ? setShowEnhancedKycRequirementForm(false) : null)}>
           <div style={{ display: 'grid', gap: '1rem' }}>
             <p style={{ margin: 0, color: 'var(--muted)', fontSize: '13px' }}>
-              Select the documents to request from account <strong>#{resolvedAccountId ?? '—'}</strong>. Each document has its own instructions. Saving enables enhanced verification for this customer.
+              Select the documents to request from account <strong>#{resolvedAccountId ?? '—'}</strong>. Each document has its own instructions. Saving replaces all previous document requests for this customer and enables enhanced verification.
             </p>
             <fieldset disabled={enhancedKycRequirementSaving} style={{ border: 0, padding: 0, margin: 0 }}>
               <legend style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Documents to request</legend>
@@ -7811,7 +7782,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
             <div className="modal-actions">
               <button type="button" className="btn-neutral" onClick={() => setShowEnhancedKycRequirementForm(false)} disabled={enhancedKycRequirementSaving}>Close</button>
               <button type="button" className="btn-primary" onClick={requestEnhancedKycDocumentsForAccount} disabled={enhancedKycRequirementSaving || !enhancedKycRequirementDrafts.length}>
-                {enhancedKycRequirementSaving ? 'Requesting…' : Object.keys(enhancedKycRequirementResults).length ? enhancedKycRequirementDrafts.every(draft => enhancedKycRequirementResults[draft.key]?.state === 'saved') ? 'Confirm requests' : 'Retry remaining requests' : `Request ${enhancedKycRequirementDrafts.length} ${enhancedKycRequirementDrafts.length === 1 ? 'document' : 'documents'}`}
+                {enhancedKycRequirementSaving ? 'Requesting…' : Object.keys(enhancedKycRequirementResults).length ? enhancedKycRequirementDrafts.every(draft => enhancedKycRequirementResults[draft.key]?.state === 'saved') ? 'Confirm requests' : 'Retry document request' : `Request ${enhancedKycRequirementDrafts.length} ${enhancedKycRequirementDrafts.length === 1 ? 'document' : 'documents'}`}
               </button>
             </div>
           </div>

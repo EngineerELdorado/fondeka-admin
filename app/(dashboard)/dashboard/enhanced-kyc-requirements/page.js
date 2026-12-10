@@ -2,7 +2,7 @@
 
 import { CountrySelect } from '@/components/CountrySelect';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
 
@@ -22,7 +22,6 @@ const CODE_OPTIONS = [
 const SOURCE_OPTIONS = ['GALLERY', 'FILES', 'CAMERA'];
 const FORMAT_OPTIONS = ['jpg', 'jpeg', 'png', 'pdf'];
 const CONTENT_TYPE_OPTIONS = ['image/jpeg', 'image/png', 'application/pdf'];
-const ENHANCED_KYC_REQUIRED_FLAG_KEY = 'account.enhanced_kyc_verification.required';
 
 const emptyDraft = {
   purpose: 'BANK_ACCOUNT',
@@ -126,6 +125,7 @@ const validateDraft = (draft) => {
 };
 
 export default function EnhancedKycRequirementsPage() {
+  const documentRequestIntent = useRef(null);
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
@@ -172,6 +172,7 @@ export default function EnhancedKycRequirementsPage() {
   const updateDraft = (field, value) => setDraft((prev) => ({ ...prev, [field]: value }));
 
   const openCreate = () => {
+    documentRequestIntent.current = null;
     setSelected(null);
     setDraft(emptyDraft);
     setShowForm(true);
@@ -180,6 +181,7 @@ export default function EnhancedKycRequirementsPage() {
   };
 
   const openEdit = async (row) => {
+    documentRequestIntent.current = null;
     setSaving(true);
     setError(null);
     setInfo(null);
@@ -272,22 +274,25 @@ export default function EnhancedKycRequirementsPage() {
     setError(null);
     setInfo(null);
     try {
-      if (selected?.id) {
-        await api.enhancedKycDocumentRequirements.update(selected.id, payload);
-      } else {
-        await api.enhancedKycDocumentRequirements.create(payload);
+      if (!documentRequestIntent.current) {
+        const requirement = { ...payload, accountId: null, email: null, countryCode: null, active: true };
+        documentRequestIntent.current = { requestId: globalThis.crypto.randomUUID(), requirements: [requirement] };
       }
-      if (payload.accountId) {
-        await api.featureFlags.upsertOverride(ENHANCED_KYC_REQUIRED_FLAG_KEY, payload.accountId, { enabled: true });
-      } else {
-        await api.featureFlags.upsertOverrideByEmail(ENHANCED_KYC_REQUIRED_FLAG_KEY, payload.email, { enabled: true });
+      const saved = payload.accountId
+        ? await api.enhancedKycDocumentRequirements.replaceForAccount(payload.accountId, documentRequestIntent.current)
+        : await api.enhancedKycDocumentRequirements.replaceForEmail(payload.email, documentRequestIntent.current);
+      if (saved?.requestId !== documentRequestIntent.current.requestId || saved.requirements?.length !== 1 || saved.requirements[0].code !== payload.code) {
+        throw new Error('The saved document request could not be confirmed.');
       }
-      setInfo(`Requested ${payload.code} and enabled enhanced verification for ${payload.accountId ? `account ${payload.accountId}` : payload.email}.`);
+      documentRequestIntent.current = null;
+      setInfo(`Requested ${payload.code}. Previous document requests have been replaced.`);
       setShowForm(false);
       setSelected(null);
       fetchRows();
     } catch (err) {
-      setError(err.message || 'Failed to request document from user.');
+      const uncertain = !err.status || err.status >= 500;
+      if (!uncertain && err.status !== 409) documentRequestIntent.current = null;
+      setError(uncertain ? 'Save not confirmed. Retry this same request to confirm it safely.' : err.message || 'Failed to request document from user.');
     } finally {
       setSaving(false);
     }
@@ -447,13 +452,14 @@ export default function EnhancedKycRequirementsPage() {
 
       {showForm && (
         <Modal title={selected?.id ? `Edit requirement ${selected.id}` : 'Add enhanced KYC requirement'} onClose={() => (!saving ? setShowForm(false) : null)}>
-          <RequirementForm draft={draft} updateDraft={updateDraft} saving={saving} />
+          <RequirementForm draft={draft} updateDraft={updateDraft} saving={saving || Boolean(documentRequestIntent.current)} />
+          <p>Requesting this document replaces the customer’s previous enhanced-verification document requests. To request several documents, use Request document on the account page.</p>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap' }}>
             <button type="button" className="btn-neutral" onClick={() => setShowForm(false)} disabled={saving}>Cancel</button>
             <button type="button" className="btn-neutral" onClick={saveRequirementAndForceAccount} disabled={saving}>
               {saving ? 'Saving...' : 'Request this document from user'}
             </button>
-            <button type="button" className="btn-primary" onClick={saveRequirement} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>
+            <button type="button" className="btn-primary" onClick={saveRequirement} disabled={saving || Boolean(documentRequestIntent.current)}>{saving ? 'Saving...' : 'Save'}</button>
           </div>
         </Modal>
       )}
