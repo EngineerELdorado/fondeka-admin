@@ -31,26 +31,12 @@ import { SandboxHistoryLink } from '@/components/business-api-sandbox/Common';
 import { AccountRegulatorModePanel } from '@/components/AccountRegulatorModePanel';
 import COUNTRIES from '@/data/countries';
 import { paymentMethodAdminLabel, paymentMethodRouteAdminLabel } from '@/lib/payment-method-labels';
+import { enhancedKycRequirementCodeOptions, enhancedKycDocumentText } from '@/lib/enhanced-kyc-documents';
 
 const notificationAnnouncementSeverityOptions = ['INFO', 'WARNING', 'CRITICAL'];
-const enhancedKycRequirementCodeOptions = [
-  'PROOF_OF_ADDRESS',
-  'SOURCE_OF_FUNDS',
-  'ID_DOCUMENT_FRONT',
-  'ID_DOCUMENT_BACK',
-  'SELFIE',
-  'POLICE_RECORD',
-  'BUSINESS_PERMIT',
-  'TAX_CERTIFICATE',
-  'BANK_STATEMENT',
-  'PAYSLIP'
-];
 const emptyEnhancedKycRequirementDraft = {
   code: 'POLICE_RECORD',
-  titleEn: 'Police record',
-  titleFr: 'Casier judiciaire',
-  descriptionEn: 'Upload a recent police record or certificate of good conduct.',
-  descriptionFr: 'Ajoutez un casier judiciaire recent ou certificat de bonne conduite.',
+  ...enhancedKycDocumentText('POLICE_RECORD'),
   required: true,
   groupCode: '',
   groupTitleEn: '',
@@ -2505,32 +2491,6 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
     }
   };
 
-  const requireEnhancedKycVerificationForAccount = async () => {
-    if (resolvedAccountId === null || resolvedAccountId === undefined) {
-      pushToast({ tone: 'error', message: 'No account loaded' });
-      return;
-    }
-    setEnhancedKycVerificationSaving(true);
-    setEnhancedKycVerificationError(null);
-    setEnhancedKycVerificationInfo(null);
-    try {
-      await api.featureFlags.upsertOverride(ENHANCED_KYC_VERIFICATION_REQUIRED_FEATURE_FLAG_KEY, resolvedAccountId, { enabled: true });
-      setEnhancedKycVerificationOverride({
-        accountId: resolvedAccountId,
-        enabled: true,
-        targetType: 'ACCOUNT'
-      });
-      setEnhancedKycVerificationInfo('Enhanced verification requirement enabled.');
-      pushToast({ tone: 'success', message: 'Enhanced verification requirement enabled.' });
-    } catch (err) {
-      const message = err.message || 'Failed to require enhanced verification';
-      setEnhancedKycVerificationError(message);
-      pushToast({ tone: 'error', message });
-    } finally {
-      setEnhancedKycVerificationSaving(false);
-    }
-  };
-
   const removeEnhancedKycVerificationRequirement = async () => {
     if (resolvedAccountId === null || resolvedAccountId === undefined) {
       pushToast({ tone: 'error', message: 'No account loaded' });
@@ -2567,6 +2527,10 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
 
   const updateEnhancedKycRequirementDraft = (field, value) => {
     setEnhancedKycRequirementDraft((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const selectEnhancedKycDocument = (code) => {
+    setEnhancedKycRequirementDraft((prev) => ({ ...prev, code, ...enhancedKycDocumentText(code) }));
   };
 
   const requestEnhancedKycDocumentForAccount = async () => {
@@ -4234,14 +4198,6 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
                 disabled={enhancedKycRequirementSaving || resolvedAccountId === null || resolvedAccountId === undefined}
               >
                 Request document
-              </button>
-              <button
-                type="button"
-                className="btn-primary btn-sm"
-                onClick={requireEnhancedKycVerificationForAccount}
-                disabled={enhancedKycVerificationSaving || resolvedAccountId === null || resolvedAccountId === undefined || enhancedKycVerificationOverride?.enabled}
-              >
-                {enhancedKycVerificationSaving ? 'Saving…' : 'Require enhanced verification'}
               </button>
               <button
                 type="button"
@@ -7672,7 +7628,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
                 <span>Document code</span>
                 <PresentationSelect
                   value={enhancedKycRequirementCodeOptions.includes(enhancedKycRequirementDraft.code) ? enhancedKycRequirementDraft.code : '__CUSTOM__'}
-                  onChange={(e) => updateEnhancedKycRequirementDraft('code', e.target.value === '__CUSTOM__' ? '' : e.target.value)}
+                  onChange={(e) => selectEnhancedKycDocument(e.target.value === '__CUSTOM__' ? '' : e.target.value)}
                   disabled={enhancedKycRequirementSaving}
                 >
                   {enhancedKycRequirementCodeOptions.map((code) => <option data-regulator-restricted={isRegulatorRestrictedRecord(code)} key={code} value={code}>{code}</option>)}
