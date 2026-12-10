@@ -13,6 +13,7 @@ async function dashboard(t) {
     'next/navigation': { useRouter: () => ({ push() {} }) }, '@/components/CountrySelect': { CountrySelect: 'country' }, '@/components/TableActions': { default: 'actions' },
     '@/components/ResponsiveTable': { default: 'table' }, '@/components/CatalogSelect': { CatalogSelect: 'catalog' }, '@/components/RegulatorOverview': { RegulatorOverview: 'regulator' },
     '@/components/RevenueReportExport': { default: 'export' }, '@/lib/payment-method-labels': { paymentMethodAdminLabel: row => row.name },
+    '@/components/SupportInboxShortcut': { __esModule: true, default: 'support-inbox-shortcut' },
     recharts: Object.fromEntries(['ResponsiveContainer', 'LineChart', 'Line', 'BarChart', 'Bar', 'CartesianGrid', 'XAxis', 'YAxis', 'Tooltip', 'Legend'].map(name => [name, name]))
   } });
   let disposed = false;

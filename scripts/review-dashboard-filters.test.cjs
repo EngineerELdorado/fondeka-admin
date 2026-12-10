@@ -18,7 +18,7 @@ async function fixture(t, { reviewMode = true, read } = {}) {
   for (const [key, values] of Object.entries(catalogues)) api[key] = { options: async () => values, list: async () => values };
   const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/page.js'), { modules: {
     '@/lib/api': { api }, '@/contexts/AuthContext': { useAuth: () => ({ enableRegulatorMode: state.reviewMode }) }, '@/contexts/LocaleContext': { useLocale: () => ({ t: key => key }) },
-    'next/navigation': { useRouter: () => ({ push() {} }) }, '@/components/CountrySelect': { CountrySelect: 'country' }, '@/components/TableActions': { default: 'actions' }, '@/components/ResponsiveTable': { default: 'table' }, '@/components/CatalogSelect': { CatalogSelect: 'catalog' }, '@/components/RegulatorOverview': { RegulatorOverview: 'review-overview' }, '@/components/RevenueReportExport': { default: 'export' }, '@/lib/payment-method-labels': { paymentMethodAdminLabel: row => row.name }, recharts: Object.fromEntries(['ResponsiveContainer', 'LineChart', 'Line', 'BarChart', 'Bar', 'CartesianGrid', 'XAxis', 'YAxis', 'Tooltip', 'Legend'].map(name => [name, name]))
+    'next/navigation': { useRouter: () => ({ push() {} }) }, '@/components/CountrySelect': { CountrySelect: 'country' }, '@/components/TableActions': { default: 'actions' }, '@/components/ResponsiveTable': { default: 'table' }, '@/components/CatalogSelect': { CatalogSelect: 'catalog' }, '@/components/RegulatorOverview': { RegulatorOverview: 'review-overview' }, '@/components/RevenueReportExport': { default: 'export' }, '@/components/SupportInboxShortcut': { __esModule: true, default: 'support-inbox-shortcut' }, '@/lib/payment-method-labels': { paymentMethodAdminLabel: row => row.name }, recharts: Object.fromEntries(['ResponsiveContainer', 'LineChart', 'Line', 'BarChart', 'Bar', 'CartesianGrid', 'XAxis', 'YAxis', 'Tooltip', 'Legend'].map(name => [name, name]))
   } });
   t.after(() => { view.unmount(); [global.setInterval, global.clearInterval] = previous; }); await view.flush();
   const overview = () => view.nodes().find(node => node.type === 'review-overview')?.props;
@@ -31,7 +31,7 @@ async function fixture(t, { reviewMode = true, read } = {}) {
 }
 
 test('review filters start collapsed and expose only scoped actions, services, countries and catalogues', async t => {
-  const f = await fixture(t); assert.equal(f.overview().filterPanel, false); assert.equal(f.state.queries[0].get('reviewMode'), 'true'); assert.equal(f.state.stuckReads, 0);
+  const f = await fixture(t); assert.equal(f.overview().headerActions.type, 'support-inbox-shortcut'); assert.equal(f.overview().filterPanel, false); assert.equal(f.state.queries[0].get('reviewMode'), 'true'); assert.equal(f.state.stuckReads, 0);
   await f.click('common.showFilters');
   const values = id => walk(f.field(id).children).filter(node => node.type === 'option').map(node => node.props.value);
   for (const hidden of ['BUSINESS_API', 'BUSINESS_TOOLS', 'PAYMENT_REQUEST', 'COMMERCE', 'CRYPTO', 'LENDING', 'SAVINGS', 'WALLET']) assert.ok(!values('service').includes(hidden));

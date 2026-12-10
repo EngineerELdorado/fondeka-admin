@@ -6,7 +6,7 @@ import ResponsiveTable from '@/components/ResponsiveTable';
 import { useLocale } from '@/contexts/LocaleContext';
 import { regulatorDashboardTables } from '@/lib/regulator-dashboard';
 
-export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading, error, onRefresh, filterControls, filterPanel }) {
+export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading, error, onRefresh, filterControls, filterPanel, headerActions = null }) {
   const { locale } = useLocale();
   const fr = String(locale).startsWith('fr');
   const text = fr ? {
@@ -30,7 +30,7 @@ export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading
     ['Cards', '/dashboard/cards'], ['Bill payments', '/dashboard/bills']
   ];
   return <div style={{ display: 'grid', gap: '1rem' }}>
-    <div className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}><div><h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dashboard</h1>{periodLabel && <p style={{ margin: '.35rem 0 0', color: 'var(--muted)', fontSize: 'var(--font-small)' }}>{periodLabel}</p>}</div><div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>{filterControls}<button type="button" className="btn-neutral" disabled={loading} onClick={onRefresh}>{loading ? 'Refreshing…' : 'Refresh'}</button></div></div>
+    <div className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}><div><h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dashboard</h1>{periodLabel && <p style={{ margin: '.35rem 0 0', color: 'var(--muted)', fontSize: 'var(--font-small)' }}>{periodLabel}</p>}</div><div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>{filterControls}{headerActions}<button type="button" className="btn-neutral" disabled={loading} onClick={onRefresh}>{loading ? 'Refreshing…' : 'Refresh'}</button></div></div>
     {filterPanel}
     {error ? <div className="card" role="alert">{error}</div> : null}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '1rem' }}>

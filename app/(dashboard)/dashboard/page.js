@@ -18,6 +18,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { RegulatorOverview } from '@/components/RegulatorOverview';
 import { regulatorDashboardFilterOptions, regulatorDashboardFilters, isReviewDashboardResponse } from '@/lib/regulator-dashboard';
 import RevenueReportExport from '@/components/RevenueReportExport';
+import SupportInboxShortcut from '@/components/SupportInboxShortcut';
 import { api } from '@/lib/api';
 import { paymentMethodAdminLabel } from '@/lib/payment-method-labels';
 
@@ -382,7 +383,6 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [lastUpdated, setLastUpdated] = useState(null);
-  const [autoRefresh, setAutoRefresh] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
   const [datePreset, setDatePreset] = useState('month');
   const [paymentMethods, setPaymentMethods] = useState([]);
@@ -509,14 +509,6 @@ export default function DashboardPage() {
   useEffect(() => {
     fetchDashboard();
   }, [fetchDashboard]);
-
-  useEffect(() => {
-    if (!autoRefresh) return;
-    const interval = setInterval(() => {
-      fetchDashboard({ silent: true });
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [autoRefresh, fetchDashboard]);
 
   const fetchFundedStuckReport = useCallback(
     async ({ silent = false } = {}) => {
@@ -1121,7 +1113,7 @@ export default function DashboardPage() {
           </div>
         );
   const currentReviewData = dataKey === requestKey && isReviewDashboardResponse(data) ? data : null;
-  if (reviewMode) return <RegulatorOverview metrics={currentReviewData?.reviewMetrics} dashboardData={currentReviewData} periodLabel={dateLabel} loading={loading} error={error} onRefresh={() => fetchDashboard()} filterControls={filterToggle} filterPanel={filterPanel} />;
+  if (reviewMode) return <RegulatorOverview metrics={currentReviewData?.reviewMetrics} dashboardData={currentReviewData} periodLabel={dateLabel} loading={loading} error={error} onRefresh={() => fetchDashboard()} filterControls={filterToggle} filterPanel={filterPanel} headerActions={<SupportInboxShortcut />} />;
 
 
   return (
@@ -1142,48 +1134,7 @@ export default function DashboardPage() {
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             {activeFilterCount > 0 && <Pill tone="#0ea5e9">{t('dashboard.applied', { count: activeFilterCount })}</Pill>}
             {filterToggle}
-            <button type="button" onClick={() => setAutoRefresh((prev) => !prev)} aria-pressed={autoRefresh} className="btn-neutral btn-sm">
-              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
-                <RefreshIcon size={14} />
-                Auto refresh
-                <span
-                  aria-hidden="true"
-                  style={{
-                    position: 'relative',
-                    width: '30px',
-                    height: '16px',
-                    borderRadius: '999px',
-                    border: `1px solid ${autoRefresh ? 'var(--accent)' : 'var(--border)'}`,
-                    background: autoRefresh ? 'color-mix(in srgb, var(--accent) 12%, var(--surface))' : 'var(--bg)',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    padding: '1px',
-                    transition: 'all 0.2s ease'
-                  }}
-                >
-                  <span
-                    className={`refresh-thumb${refreshing ? ' is-refreshing' : ''}`}
-                    style={{
-                      width: '12px',
-                      height: '12px',
-                      borderRadius: '999px',
-                      background: autoRefresh ? 'var(--accent)' : 'var(--muted)',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      gap: '2px',
-                      color: '#fff',
-                      transform: autoRefresh ? 'translateX(14px)' : 'translateX(0)',
-                      transition: 'all 0.2s ease'
-                    }}
-                  >
-                    <span className="refresh-dot" />
-                    <span className="refresh-dot" />
-                    <span className="refresh-dot" />
-                  </span>
-                </span>
-              </span>
-            </button>
+            <SupportInboxShortcut />
             <button type="button" onClick={() => fetchDashboard()} className="btn-neutral" disabled={loading}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
                 <RefreshIcon size={14} />

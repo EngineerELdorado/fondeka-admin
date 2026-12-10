@@ -87,6 +87,7 @@ const navItems = [
   { href: '/dashboard/kyc-caps', labelKey: 'layout.nav.kycCaps' },
   { href: '/dashboard/kyc-default-levels', labelKey: 'layout.nav.kycDefaults' },
   { href: '/dashboard/feature-flags', labelKey: 'layout.nav.featureFlags' },
+  { href: '/dashboard/support', labelKey: 'layout.nav.supportInbox', label: 'Customer service inbox', readRoles: ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT'], openInNewTab: true },
   { href: '/dashboard/customer-service-visibility-policy', labelKey: 'layout.nav.customerServiceVisibility', label: 'Customer service visibility', readRoles: ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT'] },
   { href: '/dashboard/wallet-policy-config', labelKey: 'layout.nav.walletPolicyConfig' },
   { href: '/dashboard/guide-videos', labelKey: 'layout.nav.guideVideos' },
@@ -259,6 +260,8 @@ export default function DashboardLayout({ children }) {
             <Link
               key={item.href}
               href={item.href}
+              target={item.openInNewTab ? '_blank' : undefined}
+              rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
               onClick={() => setMenuOpen(false)}
               style={{
                 padding: '0.5rem 0.75rem',
