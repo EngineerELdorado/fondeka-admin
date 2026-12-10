@@ -31,12 +31,12 @@ import { SandboxHistoryLink } from '@/components/business-api-sandbox/Common';
 import { AccountRegulatorModePanel } from '@/components/AccountRegulatorModePanel';
 import COUNTRIES from '@/data/countries';
 import { paymentMethodAdminLabel, paymentMethodRouteAdminLabel } from '@/lib/payment-method-labels';
-import { enhancedKycRequirementCodeOptions, enhancedKycDocumentText } from '@/lib/enhanced-kyc-documents';
+import { enhancedKycRequirementCodeOptions, enhancedKycDocumentText, enhancedKycDocumentRank, matchesEnhancedKycRequirement } from '@/lib/enhanced-kyc-documents';
 
 const notificationAnnouncementSeverityOptions = ['INFO', 'WARNING', 'CRITICAL'];
 const emptyEnhancedKycRequirementDraft = {
-  code: 'POLICE_RECORD',
-  ...enhancedKycDocumentText('POLICE_RECORD'),
+  code: '',
+  ...enhancedKycDocumentText(''),
   required: true,
   groupCode: '',
   groupTitleEn: '',
@@ -180,6 +180,7 @@ const toStringOrEmpty = (value) => (value === null || value === undefined ? '' :
 const buildEnhancedKycRequirementPayload = (draft, accountIdValue) => {
   const groupCode = String(draft.groupCode || '').trim().toUpperCase();
   const minRequiredInGroup = String(draft.minRequiredInGroup || '').trim();
+  const uploadList = field => splitCsvList(draft[field]).length ? splitCsvList(draft[field]) : splitCsvList(emptyEnhancedKycRequirementDraft[field]);
   return {
     purpose: 'ACCOUNT_FORCE',
     accountId: Number(accountIdValue),
@@ -195,9 +196,9 @@ const buildEnhancedKycRequirementPayload = (draft, accountIdValue) => {
     groupTitleEn: String(draft.groupTitleEn || '').trim() || null,
     groupTitleFr: String(draft.groupTitleFr || '').trim() || null,
     minRequiredInGroup: minRequiredInGroup ? Number(minRequiredInGroup) : null,
-    supportedFormats: splitCsvList(draft.supportedFormats).map((item) => item.toLowerCase()),
-    supportedContentTypes: splitCsvList(draft.supportedContentTypes),
-    allowedSources: splitCsvList(draft.allowedSources).map((item) => item.toUpperCase()),
+    supportedFormats: uploadList('supportedFormats').map((item) => item.toLowerCase()),
+    supportedContentTypes: uploadList('supportedContentTypes'),
+    allowedSources: uploadList('allowedSources').map((item) => item.toUpperCase()),
     active: true,
     rank: Number(draft.rank || 0)
   };
@@ -773,9 +774,27 @@ const [trustedDeviceSaving, setTrustedDeviceSaving] = useState(false);
   const [enhancedKycVerificationError, setEnhancedKycVerificationError] = useState(null);
   const [enhancedKycVerificationInfo, setEnhancedKycVerificationInfo] = useState(null);
   const [showEnhancedKycRequirementForm, setShowEnhancedKycRequirementForm] = useState(false);
-  const [enhancedKycRequirementDraft, setEnhancedKycRequirementDraft] = useState(emptyEnhancedKycRequirementDraft);
+  const [enhancedKycRequirementDrafts, setEnhancedKycRequirementDrafts] = useState([]);
+  const [enhancedKycRequirementResults, setEnhancedKycRequirementResults] = useState({});
+  const [enhancedKycRequirementProgress, setEnhancedKycRequirementProgress] = useState('');
+  const enhancedKycRequestLock = useRef(false);
+  const enhancedKycRequestScope = useRef(accountId);
+  enhancedKycRequestScope.current = accountId;
+  const enhancedKycRequestPayloads = useRef({});
+  const enhancedKycDraftCache = useRef({});
+  const enhancedKycCustomSequence = useRef(0);
   const [enhancedKycRequirementSaving, setEnhancedKycRequirementSaving] = useState(false);
   const [enhancedKycRequirementError, setEnhancedKycRequirementError] = useState(null);
+  useEffect(() => {
+    enhancedKycRequestLock.current = null;
+    enhancedKycRequestPayloads.current = {};
+    enhancedKycDraftCache.current = {};
+    setShowEnhancedKycRequirementForm(false);
+    setEnhancedKycRequirementDrafts([]);
+    setEnhancedKycRequirementResults({});
+    setEnhancedKycRequirementSaving(false);
+    return () => { enhancedKycRequestLock.current = null; };
+  }, [accountId]);
   const [walletActionOverride, setWalletActionOverride] = useState(null);
   const [walletActionOverrideDraft, setWalletActionOverrideDraft] = useState(emptyWalletActionOverrideDraft);
   const [walletActionOverrideLoading, setWalletActionOverrideLoading] = useState(false);
@@ -2520,67 +2539,133 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
   };
 
   const openEnhancedKycRequirementForm = () => {
-    setEnhancedKycRequirementDraft(emptyEnhancedKycRequirementDraft);
+    if (enhancedKycRequestLock.current) return;
+    setEnhancedKycRequirementDrafts([]);
+    setEnhancedKycRequirementResults({});
+    setEnhancedKycRequirementProgress('');
+    enhancedKycRequestPayloads.current = {};
+    enhancedKycDraftCache.current = {};
+    enhancedKycCustomSequence.current = 0;
     setEnhancedKycRequirementError(null);
     setShowEnhancedKycRequirementForm(true);
   };
 
-  const updateEnhancedKycRequirementDraft = (field, value) => {
-    setEnhancedKycRequirementDraft((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const selectEnhancedKycDocument = (code) => {
-    setEnhancedKycRequirementDraft((prev) => ({ ...prev, code, ...enhancedKycDocumentText(code) }));
-  };
-
-  const requestEnhancedKycDocumentForAccount = async () => {
-    if (resolvedAccountId === null || resolvedAccountId === undefined) {
-      setEnhancedKycRequirementError('No account loaded.');
-      return;
-    }
-    const payload = buildEnhancedKycRequirementPayload(enhancedKycRequirementDraft, resolvedAccountId);
-    if (!payload.code) {
-      setEnhancedKycRequirementError('Document code is required.');
-      return;
-    }
-    if (!payload.titleEn || !payload.titleFr) {
-      setEnhancedKycRequirementError('English and French titles are required.');
-      return;
-    }
-    if (!Number.isFinite(payload.rank)) {
-      setEnhancedKycRequirementError('Rank must be a number.');
-      return;
-    }
-    if (payload.minRequiredInGroup !== null && (!Number.isInteger(payload.minRequiredInGroup) || payload.minRequiredInGroup <= 0)) {
-      setEnhancedKycRequirementError('Min required in group must be a positive integer.');
-      return;
-    }
-    if (payload.minRequiredInGroup !== null && !payload.groupCode) {
-      setEnhancedKycRequirementError('Group code is required when min required in group is set.');
-      return;
-    }
-
-    setEnhancedKycRequirementSaving(true);
+  const addEnhancedKycDocument = (code = '') => {
+    if (enhancedKycRequestLock.current) return;
+    const key = code || `custom-${++enhancedKycCustomSequence.current}`;
+    setEnhancedKycRequirementDrafts(previous => previous.some(draft => draft.key === key) ? previous : [...previous,
+      enhancedKycDraftCache.current[key] || { ...emptyEnhancedKycRequirementDraft, key, code, ...enhancedKycDocumentText(code), rank: String(enhancedKycDocumentRank(code) + (code ? 0 : (enhancedKycCustomSequence.current - 1) * 10)) }
+    ].sort((left, right) => Number(left.rank) - Number(right.rank)));
     setEnhancedKycRequirementError(null);
-    setEnhancedKycVerificationError(null);
-    setEnhancedKycVerificationInfo(null);
+  };
+
+  const removeEnhancedKycDocument = key => {
+    if (enhancedKycRequestLock.current || enhancedKycRequestPayloads.current[key] || enhancedKycRequirementSaving || ['saved', 'uncertain', 'conflict'].includes(enhancedKycRequirementResults[key]?.state)) return;
+    const draft = enhancedKycRequirementDrafts.find(item => item.key === key);
+    if (draft) enhancedKycDraftCache.current[key] = draft;
+    setEnhancedKycRequirementDrafts(previous => previous.filter(item => item.key !== key));
+    setEnhancedKycRequirementResults(previous => { const next = { ...previous }; delete next[key]; return next; });
+    delete enhancedKycRequestPayloads.current[key];
+    setEnhancedKycRequirementError(null);
+  };
+
+  const updateEnhancedKycRequirementDraft = (key, field, value) => {
+    if (enhancedKycRequestLock.current || enhancedKycRequestPayloads.current[key]) return;
+    setEnhancedKycRequirementDrafts(previous => previous.map(draft => draft.key === key ? { ...draft, [field]: value } : draft).sort((left, right) => Number(left.rank) - Number(right.rank)));
+  };
+
+  const requestEnhancedKycDocumentsForAccount = async () => {
+    if (enhancedKycRequestLock.current) return;
+    if (resolvedAccountId == null) { setEnhancedKycRequirementError('No account loaded.'); return; }
+    if (!enhancedKycRequirementDrafts.length) { setEnhancedKycRequirementError('Select at least one document.'); return; }
+    const codes = new Set(), requests = [];
+    for (const draft of enhancedKycRequirementDrafts) {
+      const payload = enhancedKycRequestPayloads.current[draft.key] || buildEnhancedKycRequirementPayload(draft, resolvedAccountId);
+      const label = payload.code || 'Custom document';
+      let message = '';
+      if (!payload.code) message = 'Document code is required.';
+      else if (codes.has(payload.code)) message = 'Select each document code only once.';
+      else if (!payload.titleEn || !payload.titleFr) message = 'English and French titles are required.';
+      else if (!Number.isInteger(payload.rank) || payload.rank < 0) message = 'Rank must be a nonnegative whole number.';
+      else if (payload.minRequiredInGroup !== null && (!Number.isInteger(payload.minRequiredInGroup) || payload.minRequiredInGroup <= 0)) message = 'Min required in group must be a positive integer.';
+      else if (payload.minRequiredInGroup !== null && !payload.groupCode) message = 'Group code is required when min required in group is set.';
+      if (message) { setEnhancedKycRequirementError(`${label}: ${message}`); return; }
+      codes.add(payload.code); requests.push({ key: draft.key, payload });
+    }
+
+    const token = { scope: accountId };
+    enhancedKycRequestLock.current = token;
+    const current = () => enhancedKycRequestLock.current === token && enhancedKycRequestScope.current === token.scope;
+    const result = (key, state, message) => setEnhancedKycRequirementResults(previous => ({ ...previous, [key]: { state, message } }));
+    const readExisting = async () => {
+      const rows = await api.enhancedKycDocumentRequirements.list(new URLSearchParams({ purpose: 'ACCOUNT_FORCE', accountId: String(resolvedAccountId) }));
+      if (!Array.isArray(rows)) throw new Error('Existing document requests could not be verified. Please retry.');
+      return rows;
+    };
+    setEnhancedKycRequirementSaving(true); setEnhancedKycRequirementError(null);
+    setEnhancedKycVerificationError(null); setEnhancedKycVerificationInfo(null);
+    setEnhancedKycRequirementProgress('Checking existing document requests…');
+    let completed = 0, firstError = '';
     try {
-      await api.enhancedKycDocumentRequirements.create(payload);
-      await api.featureFlags.upsertOverride(ENHANCED_KYC_VERIFICATION_REQUIRED_FEATURE_FLAG_KEY, resolvedAccountId, { enabled: true });
-      setEnhancedKycVerificationOverride({
-        accountId: resolvedAccountId,
-        enabled: true,
-        targetType: 'ACCOUNT'
-      });
-      setEnhancedKycVerificationInfo(`Requested ${payload.code} and enabled enhanced verification.`);
-      pushToast({ tone: 'success', message: `Requested ${payload.code} from account.` });
-      setShowEnhancedKycRequirementForm(false);
-    } catch (err) {
-      const message = err.message || 'Failed to request enhanced KYC document.';
-      setEnhancedKycRequirementError(message);
-      pushToast({ tone: 'error', message });
+      let existing = await readExisting();
+      if (!current()) return;
+      for (const [index, { key, payload }] of requests.entries()) {
+        if (!current()) return;
+        if (existing.some(row => matchesEnhancedKycRequirement(row, payload))) {
+          enhancedKycRequestPayloads.current[key] = payload;
+          result(key, 'saved', 'Requested'); completed += 1; continue;
+        }
+        const previousIntent = ['saved', 'uncertain', 'conflict'].includes(enhancedKycRequirementResults[key]?.state);
+        if (previousIntent || existing.some(row => Number(row.accountId) === payload.accountId && row.purpose === payload.purpose && String(row.code).toUpperCase() === payload.code)) {
+          const message = 'An existing requirement differs. Review it in Enhanced KYC requirements before changing it.';
+          result(key, previousIntent ? 'conflict' : 'error', message); firstError ||= `${payload.code}: ${message}`; continue;
+        }
+        enhancedKycRequestPayloads.current[key] = payload;
+        setEnhancedKycRequirementProgress(`Requesting ${index + 1} of ${requests.length}: ${payload.titleEn}…`);
+        result(key, 'sending', 'Saving…');
+        try {
+          const saved = await api.enhancedKycDocumentRequirements.create(payload);
+          if (!current()) return;
+          if (!matchesEnhancedKycRequirement(saved, payload)) throw new Error('The saved document request could not be confirmed.');
+          existing.push(saved); result(key, 'saved', 'Requested'); completed += 1;
+        } catch (error) {
+          if (!current()) return;
+          const uncertain = !error.status || error.status >= 500;
+          if (uncertain || error.status === 409) {
+            try {
+              existing = await readExisting();
+              if (!current()) return;
+              if (existing.some(row => matchesEnhancedKycRequirement(row, payload))) { result(key, 'saved', 'Requested'); completed += 1; continue; }
+            } catch { /* Preserve this exact intent until a later read can reconcile it. */ }
+          }
+          if (!current()) return;
+          const message = uncertain ? 'Save not confirmed. Retry checks existing requests before sending this same document again.' : error.message || 'This document could not be requested.';
+          result(key, uncertain ? 'uncertain' : 'error', message);
+          if (!uncertain) delete enhancedKycRequestPayloads.current[key];
+          firstError ||= `${payload.code}: ${message}`;
+          if (uncertain || error.status === 401 || error.status === 403) break;
+        }
+      }
+      if (completed) {
+        setEnhancedKycRequirementProgress('Confirming enhanced verification…');
+        await api.featureFlags.upsertOverride(ENHANCED_KYC_VERIFICATION_REQUIRED_FEATURE_FLAG_KEY, resolvedAccountId, { enabled: true });
+        if (!current()) return;
+        setEnhancedKycVerificationOverride({ accountId: resolvedAccountId, enabled: true, targetType: 'ACCOUNT' });
+      }
+      if (completed === requests.length) {
+        const message = `Requested ${completed} ${completed === 1 ? 'document' : 'documents'} and enabled enhanced verification.`;
+        setEnhancedKycVerificationInfo(message); pushToast({ tone: 'success', message });
+        setShowEnhancedKycRequirementForm(false);
+      } else {
+        setEnhancedKycRequirementError(`${completed} of ${requests.length} documents confirmed. ${firstError}`);
+      }
+    } catch (error) {
+      if (current()) setEnhancedKycRequirementError(`${completed ? `${completed} document request(s) confirmed. ` : ''}${error.message || 'Document requests could not be saved.'} Retry will check existing requests first.`);
     } finally {
-      setEnhancedKycRequirementSaving(false);
+      if (enhancedKycRequestLock.current === token) {
+        enhancedKycRequestLock.current = null;
+        setEnhancedKycRequirementSaving(false); setEnhancedKycRequirementProgress('');
+      }
     }
   };
 
@@ -4195,7 +4280,7 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
                 type="button"
                 className="btn-neutral btn-sm"
                 onClick={openEnhancedKycRequirementForm}
-                disabled={enhancedKycRequirementSaving || resolvedAccountId === null || resolvedAccountId === undefined}
+                disabled={loading || enhancedKycRequirementSaving || resolvedAccountId === null || resolvedAccountId === undefined}
               >
                 Request document
               </button>
@@ -7618,111 +7703,115 @@ const [transactionAuthSaving, setTransactionAuthSaving] = useState(false);
       )}
 
       {showEnhancedKycRequirementForm && (
-        <Modal title="Request enhanced KYC document" onClose={() => (!enhancedKycRequirementSaving ? setShowEnhancedKycRequirementForm(false) : null)}>
-          <div style={{ display: 'grid', gap: '0.75rem' }}>
-            <div style={{ color: 'var(--muted)', fontSize: '13px' }}>
-              Creates an account-specific ACCOUNT_FORCE requirement for account <strong>#{resolvedAccountId ?? '—'}</strong> and enables enhanced verification for this customer.
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
-              <label style={{ display: 'grid', gap: '0.25rem' }}>
-                <span>Document code</span>
-                <PresentationSelect
-                  value={enhancedKycRequirementCodeOptions.includes(enhancedKycRequirementDraft.code) ? enhancedKycRequirementDraft.code : '__CUSTOM__'}
-                  onChange={(e) => selectEnhancedKycDocument(e.target.value === '__CUSTOM__' ? '' : e.target.value)}
-                  disabled={enhancedKycRequirementSaving}
-                >
-                  {enhancedKycRequirementCodeOptions.map((code) => <option data-regulator-restricted={isRegulatorRestrictedRecord(code)} key={code} value={code}>{code}</option>)}
-                  <option value="__CUSTOM__">Custom code</option>
-                </PresentationSelect>
-                {!enhancedKycRequirementCodeOptions.includes(enhancedKycRequirementDraft.code) ? (
-                  <input
-                    value={enhancedKycRequirementDraft.code}
-                    onChange={(e) => updateEnhancedKycRequirementDraft('code', e.target.value)}
-                    placeholder="CUSTOM_DOCUMENT_CODE"
-                    disabled={enhancedKycRequirementSaving}
-                  />
-                ) : null}
-              </label>
-              <label style={{ display: 'grid', gap: '0.25rem' }}>
-                <span>Rank</span>
-                <input
-                  type="number"
-                  value={enhancedKycRequirementDraft.rank}
-                  onChange={(e) => updateEnhancedKycRequirementDraft('rank', e.target.value)}
-                  disabled={enhancedKycRequirementSaving}
-                />
-              </label>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '0.75rem' }}>
-              <label style={{ display: 'grid', gap: '0.25rem' }}>
-                <span>Title EN</span>
-                <input value={enhancedKycRequirementDraft.titleEn} onChange={(e) => updateEnhancedKycRequirementDraft('titleEn', e.target.value)} disabled={enhancedKycRequirementSaving} />
-              </label>
-              <label style={{ display: 'grid', gap: '0.25rem' }}>
-                <span>Title FR</span>
-                <input value={enhancedKycRequirementDraft.titleFr} onChange={(e) => updateEnhancedKycRequirementDraft('titleFr', e.target.value)} disabled={enhancedKycRequirementSaving} />
-              </label>
-            </div>
-
-            <label style={{ display: 'grid', gap: '0.25rem' }}>
-              <span>Description EN</span>
-              <textarea rows={3} value={enhancedKycRequirementDraft.descriptionEn} onChange={(e) => updateEnhancedKycRequirementDraft('descriptionEn', e.target.value)} disabled={enhancedKycRequirementSaving} />
-            </label>
-            <label style={{ display: 'grid', gap: '0.25rem' }}>
-              <span>Description FR</span>
-              <textarea rows={3} value={enhancedKycRequirementDraft.descriptionFr} onChange={(e) => updateEnhancedKycRequirementDraft('descriptionFr', e.target.value)} disabled={enhancedKycRequirementSaving} />
-            </label>
-
-            <details className="card" style={{ padding: '0.75rem' }}>
-              <summary style={{ cursor: 'pointer', fontWeight: 800 }}>Alternative group and upload options</summary>
-              <div style={{ marginTop: '0.75rem', display: 'grid', gap: '0.75rem' }}>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
-                  <label style={{ display: 'grid', gap: '0.25rem' }}>
-                    <span>Group code</span>
-                    <input value={enhancedKycRequirementDraft.groupCode} onChange={(e) => updateEnhancedKycRequirementDraft('groupCode', e.target.value)} placeholder="SOURCE_OF_FUNDS_EXTRA" disabled={enhancedKycRequirementSaving} />
-                  </label>
-                  <label style={{ display: 'grid', gap: '0.25rem' }}>
-                    <span>Group title EN</span>
-                    <input value={enhancedKycRequirementDraft.groupTitleEn} onChange={(e) => updateEnhancedKycRequirementDraft('groupTitleEn', e.target.value)} disabled={enhancedKycRequirementSaving} />
-                  </label>
-                  <label style={{ display: 'grid', gap: '0.25rem' }}>
-                    <span>Group title FR</span>
-                    <input value={enhancedKycRequirementDraft.groupTitleFr} onChange={(e) => updateEnhancedKycRequirementDraft('groupTitleFr', e.target.value)} disabled={enhancedKycRequirementSaving} />
-                  </label>
-                  <label style={{ display: 'grid', gap: '0.25rem' }}>
-                    <span>Min required in group</span>
-                    <input type="number" min="1" value={enhancedKycRequirementDraft.minRequiredInGroup} onChange={(e) => updateEnhancedKycRequirementDraft('minRequiredInGroup', e.target.value)} disabled={enhancedKycRequirementSaving} />
-                  </label>
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
-                  <label style={{ display: 'grid', gap: '0.25rem' }}>
-                    <span>Supported formats</span>
-                    <input value={enhancedKycRequirementDraft.supportedFormats} onChange={(e) => updateEnhancedKycRequirementDraft('supportedFormats', e.target.value)} disabled={enhancedKycRequirementSaving} />
-                  </label>
-                  <label style={{ display: 'grid', gap: '0.25rem' }}>
-                    <span>Content types</span>
-                    <input value={enhancedKycRequirementDraft.supportedContentTypes} onChange={(e) => updateEnhancedKycRequirementDraft('supportedContentTypes', e.target.value)} disabled={enhancedKycRequirementSaving} />
-                  </label>
-                  <label style={{ display: 'grid', gap: '0.25rem' }}>
-                    <span>Allowed sources</span>
-                    <input value={enhancedKycRequirementDraft.allowedSources} onChange={(e) => updateEnhancedKycRequirementDraft('allowedSources', e.target.value)} disabled={enhancedKycRequirementSaving} />
-                  </label>
-                </div>
+        <Modal title="Request enhanced KYC documents" onClose={() => (!enhancedKycRequirementSaving ? setShowEnhancedKycRequirementForm(false) : null)}>
+          <div style={{ display: 'grid', gap: '1rem' }}>
+            <p style={{ margin: 0, color: 'var(--muted)', fontSize: '13px' }}>
+              Select the documents to request from account <strong>#{resolvedAccountId ?? '—'}</strong>. Each document has its own instructions. Saving enables enhanced verification for this customer.
+            </p>
+            <fieldset disabled={enhancedKycRequirementSaving} style={{ border: 0, padding: 0, margin: 0 }}>
+              <legend style={{ fontWeight: 700, marginBottom: '0.6rem' }}>Documents to request</legend>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 210px), 1fr))', gap: '0.5rem' }}>
+                {enhancedKycRequirementCodeOptions.filter(code => enableRegulatorMode === false || !isRegulatorRestrictedRecord(code)).map(code => {
+                  const selected = enhancedKycRequirementDrafts.some(draft => draft.key === code);
+                  const frozen = ['saved', 'uncertain', 'conflict'].includes(enhancedKycRequirementResults[code]?.state);
+                  return <label key={code} style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', border: '1px solid var(--border)', borderRadius: '8px', padding: '0.65rem', background: selected ? 'var(--accent-soft)' : 'var(--surface)', cursor: frozen ? 'default' : 'pointer' }}>
+                    <input type="checkbox" aria-label={`Request ${enhancedKycDocumentText(code).titleEn}`} checked={selected} disabled={enhancedKycRequirementSaving || frozen} onChange={event => event.target.checked ? addEnhancedKycDocument(code) : removeEnhancedKycDocument(code)} style={{ width: 'auto', margin: 0 }} />
+                    <span>{enhancedKycDocumentText(code).titleEn}</span>
+                  </label>;
+                })}
               </div>
-            </details>
+              <button type="button" className="btn-neutral btn-sm" style={{ marginTop: '0.65rem' }} disabled={enhancedKycRequirementSaving} onClick={() => addEnhancedKycDocument()}>Add custom document</button>
+            </fieldset>
+            <div role="status" aria-live="polite" style={{ fontSize: '13px', color: 'var(--muted)' }}>
+              {enhancedKycRequirementProgress || `${enhancedKycRequirementDrafts.length} ${enhancedKycRequirementDrafts.length === 1 ? 'document selected' : 'documents selected'}`}
+            </div>
+            {enhancedKycRequirementDrafts.map((draft, index) => {
+              const result = enhancedKycRequirementResults[draft.key];
+              const frozen = ['saved', 'uncertain', 'conflict'].includes(result?.state);
+              const locked = enhancedKycRequirementSaving || frozen;
+              return <details key={draft.key} data-document-key={draft.key} className="card" style={{ padding: '0.75rem' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 700 }}>
+                  {draft.titleEn || draft.code || `Custom document ${index + 1}`}
+                  <span style={{ marginLeft: '0.6rem', fontWeight: 400, fontSize: '12px', color: result?.state === 'saved' ? 'var(--success)' : 'var(--muted)' }}>{result?.state === 'saved' ? 'Requested' : result?.state === 'sending' ? 'Saving…' : result?.state === 'uncertain' ? 'Needs confirmation' : result?.state === 'error' || result?.state === 'conflict' ? 'Needs attention' : 'Edit details'}</span>
+                </summary>
+                <div style={{ display: 'grid', gap: '0.75rem', marginTop: '0.75rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
+                    <label style={{ display: 'grid', gap: '0.25rem' }}><span>Document code</span><input value={draft.code} readOnly={!draft.key.startsWith('custom-')} disabled={locked} onChange={event => updateEnhancedKycRequirementDraft(draft.key, 'code', event.target.value)} placeholder="CUSTOM_DOCUMENT_CODE" /></label>
+                    <label style={{ display: 'grid', gap: '0.25rem' }}><span>Rank</span><input type="number" min="0" step="1" value={draft.rank} disabled={locked} onChange={event => updateEnhancedKycRequirementDraft(draft.key, 'rank', event.target.value)} /></label>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '0.75rem' }}>
+                    <label style={{ display: 'grid', gap: '0.25rem' }}>
+                      <span>Title EN</span>
+                      <input value={draft.titleEn} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'titleEn', e.target.value)} disabled={locked} />
+                    </label>
+                    <label style={{ display: 'grid', gap: '0.25rem' }}>
+                      <span>Title FR</span>
+                      <input value={draft.titleFr} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'titleFr', e.target.value)} disabled={locked} />
+                    </label>
+                  </div>
 
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
-              <input type="checkbox" checked={enhancedKycRequirementDraft.required} onChange={(e) => updateEnhancedKycRequirementDraft('required', e.target.checked)} disabled={enhancedKycRequirementSaving} />
-              Required
-            </label>
-            {enhancedKycRequirementError && <div style={{ color: '#b91c1c', fontWeight: 700 }}>{enhancedKycRequirementError}</div>}
+                  <label style={{ display: 'grid', gap: '0.25rem' }}>
+                    <span>Description EN</span>
+                    <textarea rows={3} value={draft.descriptionEn} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'descriptionEn', e.target.value)} disabled={locked} />
+                  </label>
+                  <label style={{ display: 'grid', gap: '0.25rem' }}>
+                    <span>Description FR</span>
+                    <textarea rows={3} value={draft.descriptionFr} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'descriptionFr', e.target.value)} disabled={locked} />
+                  </label>
+
+                  <details className="card" style={{ padding: '0.75rem' }}>
+                    <summary style={{ cursor: 'pointer', fontWeight: 800 }}>Alternative group and upload options</summary>
+                    <div style={{ marginTop: '0.75rem', display: 'grid', gap: '0.75rem' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
+                        <label style={{ display: 'grid', gap: '0.25rem' }}>
+                          <span>Group code</span>
+                          <input value={draft.groupCode} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'groupCode', e.target.value)} placeholder="SOURCE_OF_FUNDS_EXTRA" disabled={locked} />
+                        </label>
+                        <label style={{ display: 'grid', gap: '0.25rem' }}>
+                          <span>Group title EN</span>
+                          <input value={draft.groupTitleEn} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'groupTitleEn', e.target.value)} disabled={locked} />
+                        </label>
+                        <label style={{ display: 'grid', gap: '0.25rem' }}>
+                          <span>Group title FR</span>
+                          <input value={draft.groupTitleFr} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'groupTitleFr', e.target.value)} disabled={locked} />
+                        </label>
+                        <label style={{ display: 'grid', gap: '0.25rem' }}>
+                          <span>Min required in group</span>
+                          <input type="number" min="1" value={draft.minRequiredInGroup} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'minRequiredInGroup', e.target.value)} disabled={locked} />
+                        </label>
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
+                        <label style={{ display: 'grid', gap: '0.25rem' }}>
+                          <span>Supported formats</span>
+                          <input value={draft.supportedFormats} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'supportedFormats', e.target.value)} disabled={locked} />
+                        </label>
+                        <label style={{ display: 'grid', gap: '0.25rem' }}>
+                          <span>Content types</span>
+                          <input value={draft.supportedContentTypes} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'supportedContentTypes', e.target.value)} disabled={locked} />
+                        </label>
+                        <label style={{ display: 'grid', gap: '0.25rem' }}>
+                          <span>Allowed sources</span>
+                          <input value={draft.allowedSources} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'allowedSources', e.target.value)} disabled={locked} />
+                        </label>
+                      </div>
+                    </div>
+                  </details>
+
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700 }}>
+                    <input type="checkbox" checked={draft.required} onChange={(e) => updateEnhancedKycRequirementDraft(draft.key, 'required', e.target.checked)} disabled={locked} style={{ width: 'auto', margin: 0 }} />
+                    Required
+                  </label>
+
+                  {!frozen && <button type="button" className="btn-neutral btn-sm" disabled={locked} onClick={() => removeEnhancedKycDocument(draft.key)}>Remove document</button>}
+                </div>
+                {result && result.state !== 'saved' && result.state !== 'sending' && <p role="alert" style={{ fontSize: '13px', color: 'var(--danger)', marginBottom: 0 }}>{result.message}</p>}
+              </details>;
+            })}
+            {enhancedKycRequirementError && <div role="alert" style={{ color: 'var(--danger)', fontWeight: 700 }}>{enhancedKycRequirementError} <Link href="/dashboard/enhanced-kyc-requirements">Manage existing requirements</Link></div>}
             <div className="modal-actions">
-              <button type="button" className="btn-neutral" onClick={() => setShowEnhancedKycRequirementForm(false)} disabled={enhancedKycRequirementSaving}>
-                Cancel
-              </button>
-              <button type="button" className="btn-primary" onClick={requestEnhancedKycDocumentForAccount} disabled={enhancedKycRequirementSaving}>
-                {enhancedKycRequirementSaving ? 'Requesting…' : 'Request document'}
+              <button type="button" className="btn-neutral" onClick={() => setShowEnhancedKycRequirementForm(false)} disabled={enhancedKycRequirementSaving}>Close</button>
+              <button type="button" className="btn-primary" onClick={requestEnhancedKycDocumentsForAccount} disabled={enhancedKycRequirementSaving || !enhancedKycRequirementDrafts.length}>
+                {enhancedKycRequirementSaving ? 'Requesting…' : Object.keys(enhancedKycRequirementResults).length ? enhancedKycRequirementDrafts.every(draft => enhancedKycRequirementResults[draft.key]?.state === 'saved') ? 'Confirm requests' : 'Retry remaining requests' : `Request ${enhancedKycRequirementDrafts.length} ${enhancedKycRequirementDrafts.length === 1 ? 'document' : 'documents'}`}
               </button>
             </div>
           </div>

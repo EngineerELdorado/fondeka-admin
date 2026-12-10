@@ -115,6 +115,10 @@ The editor PUTs only changed refund fields to `/admin-api/wallet-policy-config`;
 
 If the backend reports invalid stored scoped rules, **Prepare replacement rules** builds a reviewed replacement or an empty list. Recovery writes only `autoRefundRules`, preserving the existing fallback. A newly repaired policy must be reviewed before replacement. Other wallet settings cannot be saved after a failed settings load. No refund, payout, replay or historical wallet change is performed by this editor; backend debit, eligibility, failover-evidence and duplicate checks remain authoritative.
 
+## Account document requests
+
+On account details, **Identity verification → Request document** accepts multiple document selections. Each selected document has independent English/French titles, instructions, upload settings and optional grouping. Default display and request ranks follow identity front/back, selfie, address, source of funds, bank statement, payslip, business permit, tax certificate and police record, with custom documents last. Explicit rank edits are retained. Custom documents start blank. All selected entries are validated before submission; duplicate codes are rejected. The form shows progress and per-document results, retains confirmed requests after a partial failure, and checks existing account requirements before retrying. An existing requirement with different settings must be reviewed in Enhanced KYC requirements; the form never overwrites it silently. Requests use the existing single-document API and can partially succeed. No new backend endpoint or migration is required.
+
 ## Mobile maintenance
 
 Open **Mobile maintenance** (`/dashboard/mobile-maintenance`) to manage a global switch, the customer message and **Accounts that stay open**. Advanced audience, platform, version and schedule rules are collapsed by default. ADMIN and SUPER_ADMIN can save; ASSISTANT can inspect. The header shows verified saved state, while the save bar distinguishes unsaved changes and unavailable state.
