@@ -68,7 +68,7 @@ async function overview(t, overrides = {}, locale = 'en') {
 test('review overview renders scoped tables and keeps Commerce and Businesses shortcut cards out', async t => {
   const { view } = await overview(t);
   assert.equal(view.nodes().filter(node => node.type === 'table').length, 4);
-  assert.match(view.text(), /December 2026/); assert.match(view.text(), /services and countries included in this view/); assert.match(view.text(), /USD/);
+  assert.match(view.text(), /December 2026/); assert.match(view.text(), /DR Congo payment methods/); assert.match(view.text(), /USD/);
   assert.match(view.text(), /Cards3\$123\.45\$0\.50\$12\.34\$9\.34/);
   assert.doesNotMatch(view.text(), /Crypto|Savings|Loan|Interest|999,999|Wallet|Commerce stores|Businesses/);
   assert.deepEqual(view.nodes().filter(node => node.type === 'a').map(node => node.props.href), ['/dashboard/accounts/accounts', '/dashboard/kycs', '/dashboard/cards', '/dashboard/bills']);
@@ -87,7 +87,7 @@ test('loading and failed refreshes hide stale table values and offer the existin
 
 test('French review tables retain the same filtered rows and distinguish unknown money from zero', async t => {
   const { view } = await overview(t, { dashboardData: { services: [{ service: 'CARD', count: 0, volume: 0 }] } }, 'fr-CD');
-  assert.match(view.text(), /Répartition par service/); assert.match(view.text(), /services et pays inclus dans cette vue/); assert.match(view.text(), /Cartes/);
+  assert.match(view.text(), /Répartition par service/); assert.match(view.text(), /moyens de paiement de RD Congo/); assert.match(view.text(), /Cartes/);
   const cells = view.nodes().filter(node => node.type === 'td' && !node.props.colSpan).map(node => node.props.children);
   assert.equal(cells[1], '0'); assert.match(cells[2], /0,00/); assert.deepEqual(cells.slice(3), ['—', '—', '—']);
 });
@@ -117,9 +117,37 @@ test('hidden filters cannot remain active, while identity searches and full-day 
   assert.equal(original.service, 'CRYPTO');
 });
 
+test('review payment-method and route selectors require a saved DR Congo country, independently of labels or currency', async () => {
+  const { regulatorTransactionFilterOptions, regulatorTransactionFilters } = await helper;
+  const options = regulatorTransactionFilterOptions({
+    countries: [{ id: 1, alpha2Code: 'CD' }, { id: 2, alpha2Code: 'CG' }, { id: 3, alpha2Code: 'KE' }],
+    paymentMethods: [
+      { id: 1, name: 'AIRTEL_DRC', type: 'MOBILE_MONEY', countryId: 1, currency: 'USD' },
+      { id: 2, __catalogEntity: { name: 'MPESA_DRC', type: 'MOBILE_MONEY', countryId: 1, currency: 'CDF' } },
+      { id: 3, name: 'Congo Mobile Money', type: 'MOBILE_MONEY', countryId: 2 },
+      { id: 4, name: 'DR Congo', type: 'MOBILE_MONEY', countryId: 3, currency: 'CDF' },
+      { id: 5, name: 'MPESA_DRC', type: 'MOBILE_MONEY', currency: 'CDF' }
+    ],
+    paymentProviders: [{ id: 1, name: 'PAWAPAY' }],
+    pmps: [1, 2, 3, 4, 5].map(id => ({ id, paymentMethodId: id, paymentProviderId: 1 }))
+  });
+  assert.deepEqual(options.paymentMethods.map(row => row.id), [1, 2]);
+  assert.deepEqual(options.pmps.map(row => row.id), [1, 2]);
+  const filters = regulatorTransactionFilters({ paymentMethodId: '4', paymentMethodPaymentProviderId: '4', accountId: '7' }, options);
+  assert.equal(filters.paymentMethodId, ''); assert.equal(filters.paymentMethodPaymentProviderId, ''); assert.equal(filters.accountId, '7');
+});
+
+test('review dashboard refuses responses without the exclusive DRC payment-method scope', async () => {
+  const { isReviewDashboardResponse } = await helper;
+  const resource = { reviewScope: { version: 1, excludedCountryCodes: ['RW'], includedServices: ['CARD'] }, reviewMetrics: { newAccounts: 0, activeAccounts: 0, cardsIssued: 0, cardTransactions: 0, kycApproved: 0 } };
+  for (const countries of [undefined, [], ['CG'], ['CD', 'KE']]) {
+    assert.equal(Boolean(isReviewDashboardResponse({ ...resource, reviewScope: { ...resource.reviewScope, includedPaymentMethodCountryCodes: countries } })), false);
+  }
+});
+
 test('review responses require explicit Rwanda exclusion and the supported backend scope before displaying metrics', async () => {
   const { isReviewDashboardResponse } = await helper;
-  const resource = { reviewScope: { version: 1, excludedCountryCodes: ['RW'], includedServices: ['CARD', 'BILL_PAYMENTS'] }, reviewMetrics: { newAccounts: 0, activeAccounts: 0, cardsIssued: 0, cardTransactions: 0, kycApproved: 0 } };
+  const resource = { reviewScope: { version: 1, excludedCountryCodes: ['RW'], includedPaymentMethodCountryCodes: ['CD'], includedServices: ['CARD', 'BILL_PAYMENTS'] }, reviewMetrics: { newAccounts: 0, activeAccounts: 0, cardsIssued: 0, cardTransactions: 0, kycApproved: 0 } };
   assert.equal(Boolean(isReviewDashboardResponse(resource)), true);
   for (const bad of [null, {}, { metrics: resource.reviewMetrics }, { ...resource, reviewScope: { ...resource.reviewScope, excludedCountryCodes: [] } }, { ...resource, reviewScope: { ...resource.reviewScope, includedServices: ['BUSINESS_API'] } }, { ...resource, reviewMetrics: { ...resource.reviewMetrics, activeAccounts: null } }]) assert.equal(Boolean(isReviewDashboardResponse(bad)), false);
 });

@@ -99,6 +99,8 @@ The global setting also applies to dashboard admins. In **Admins**, the **Regula
 
 When an admin's effective mode is enabled, the dashboard hides wallet, crypto, loan, and savings navigation, direct routes, overview figures, account balances and related controls. Shared tables, native tables, selectors, settings sections, and internal links apply the same presentation policy. The overview retains account, KYC, and card metrics and links to the remaining management areas. A resolved `false` restores the ordinary dashboard. This changes presentation only; backend authorization and payment eligibility remain authoritative.
 
+Review transaction history and dashboard transaction aggregates include only payment methods whose saved country is DR Congo (`CD`). Other countries, Congo-Brazzaville (`CG`), missing country assignments and missing payment methods are excluded before pagination and totals. Method labels and transaction currencies do not establish the country. Review selectors use the same rule, and the dashboard requires `reviewScope.includedPaymentMethodCountryCodes: ["CD"]` from the backend before displaying scoped results. Deploy the matching backend before the frontend. Normal history remains available outside review mode.
+
 Apply backend migration `20261202_admin_regulator_mode.sql` before deploying backend code that reads `admins.regulator_mode_override`. Existing admins inherit the global setting. Deploy the updated backend before this dashboard, which requires the effective Boolean in `/admins/me`. Admin-specific overrides are read on each profile fetch; inherited global settings can take up to 30 seconds to refresh across processes. No production setting is changed by this implementation.
 
 ## Automatic refund policy

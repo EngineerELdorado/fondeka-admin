@@ -12,11 +12,11 @@ export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading
   const text = fr ? {
     services: 'Répartition par service', actions: 'Opérations', billProducts: 'Produits de facturation', billProviders: 'Fournisseurs de factures',
     service: 'Service', action: 'Opération', product: 'Produit', provider: 'Fournisseur', count: 'Transactions', volume: 'Volume', providerFees: 'Frais fournisseur', revenue: 'Revenu', netRevenue: 'Revenu net',
-    scope: 'Ventilations des services et pays inclus dans cette vue. Montants en USD.', loading: 'Chargement des données…', empty: 'Aucune activité pour les services affichés.', unavailable: 'Données indisponibles. Actualisez pour réessayer.'
+    scope: 'Transactions via les moyens de paiement de RD Congo. Montants en USD.', loading: 'Chargement des données…', empty: 'Aucune activité pour les services affichés.', unavailable: 'Données indisponibles. Actualisez pour réessayer.'
   } : {
     services: 'Service mix', actions: 'Actions', billProducts: 'Bill products', billProviders: 'Bill providers',
     service: 'Service', action: 'Action', product: 'Product', provider: 'Provider', count: 'Transactions', volume: 'Volume', providerFees: 'Provider fees', revenue: 'Revenue', netRevenue: 'Net revenue',
-    scope: 'Breakdowns for the services and countries included in this view. Amounts in USD.', loading: 'Loading activity…', empty: 'No activity for the services shown.', unavailable: 'Data unavailable. Refresh to try again.'
+    scope: 'Transactions using DR Congo payment methods. Amounts in USD.', loading: 'Loading activity…', empty: 'No activity for the services shown.', unavailable: 'Data unavailable. Refresh to try again.'
   };
   const format = (value, currency = false) => value === null ? '—' : new Intl.NumberFormat(fr ? 'fr' : 'en-US', currency ? { style: 'currency', currency: 'USD' } : {}).format(value);
   const label = (value, kind) => ['billProducts', 'billProviders'].includes(kind) ? value : ({

@@ -4,7 +4,7 @@ const path = require('node:path');
 const {mountComponent} = require('./helpers/date-filter-modules.cjs');
 const included = {id: 1, transactionId: 1, reference: 'TX-INCLUDED', service: 'BILL_PAYMENTS', action: 'PAY_TV_SUBSCRIPTION', paymentMethodType: 'MOBILE_MONEY', paymentMethodName: 'MPESA DRC', paymentProviderName: 'PAWAPAY', status: 'COMPLETED', amount: 10, currency: 'USD'};
 const excluded = {...included, id: 2, transactionId: 2, reference: 'TX-WALLET', service: 'WALLET', action: 'FUND_WALLET'};
-const page = (content = [included]) => ({content, page: {number: 0, size: 20, totalElements: 41, totalPages: 3}, reviewScope: {version: 1, excludedCountryCodes: ['RW'], includedServices: ['BILL_PAYMENTS', 'CARD'], excludedPaymentMethodTypes: ['BALANCE', 'CRYPTO', 'CREDIT']}});
+const page = (content = [included]) => ({content, page: {number: 0, size: 20, totalElements: 41, totalPages: 3}, reviewScope: {version: 1, excludedCountryCodes: ['RW'], includedPaymentMethodCountryCodes: ['CD'], includedServices: ['BILL_PAYMENTS', 'CARD'], excludedPaymentMethodTypes: ['BALANCE', 'CRYPTO', 'CREDIT']}});
 const walk = n => Array.isArray(n) ? n.flatMap(walk) : n?.props ? [n,...walk(n.props.children)] : [];
 async function fixture(t, {mode = true, read, query = ''} = {}) {
   const state = {mode, queries: []};
@@ -62,4 +62,13 @@ test('unsupported backends and invalid balance-funded rows cannot masquerade as 
 
 test('hidden query-string actions are removed while exact reference filters remain scoped',async t=>{
   const f=await fixture(t,{query:'action=WITHDRAW_FROM_WALLET&reference=TX-INCLUDED'});const query=f.state.queries.at(-1);assert.equal(query.has('action'),false);assert.equal(query.get('reference'),'TX-INCLUDED');assert.equal(query.get('reviewMode'),'true');
+});
+
+test('review transactions reject older country scopes and any explicitly foreign method row', async t => {
+  const old = page(); delete old.reviewScope.includedPaymentMethodCountryCodes;
+  for (const result of [old, { ...page(), reviewScope: { ...page().reviewScope, includedPaymentMethodCountryCodes: ['CD', 'CG'] } },
+    page([{ ...included, paymentMethodCountryCode: 'CG' }]), page([{ ...included, paymentMethodCountryCode: 'KE' }])]) {
+    const f = await fixture(t, { read: () => result });
+    assert.deepEqual(f.table().rows, []); assert.equal(f.table().totalElements, null); assert.match(f.view.text(), /could not confirm/);
+  }
 });

@@ -4,7 +4,7 @@ const path = require('node:path');
 const { mountComponent } = require('./helpers/date-filter-modules.cjs');
 const walk = node => Array.isArray(node) ? node.flatMap(walk) : node?.props ? [node, ...walk(node.props.children)] : [];
 const text = node => Array.isArray(node) ? node.map(text).join('') : node?.props ? text(node.props.children) : node == null || typeof node === 'boolean' ? '' : String(node);
-const scoped = () => ({ reviewScope: { version: 1, excludedCountryCodes: ['RW'], includedServices: ['CARD', 'BILL_PAYMENTS'] }, reviewMetrics: { newAccounts: 3, activeAccounts: 2, kycApproved: 1, cardsIssued: 1, cardTransactions: 1 }, services: [{ service: 'CARD', count: 1 }] });
+const scoped = () => ({ reviewScope: { version: 1, excludedCountryCodes: ['RW'], includedPaymentMethodCountryCodes: ['CD'], includedServices: ['CARD', 'BILL_PAYMENTS'] }, reviewMetrics: { newAccounts: 3, activeAccounts: 2, kycApproved: 1, cardsIssued: 1, cardTransactions: 1 }, services: [{ service: 'CARD', count: 1 }] });
 async function fixture(t, { reviewMode = true, read } = {}) {
   const state = { reviewMode, queries: [], stuckReads: 0 };
   const previous = [global.setInterval, global.clearInterval]; global.setInterval = () => 1; global.clearInterval = () => {};

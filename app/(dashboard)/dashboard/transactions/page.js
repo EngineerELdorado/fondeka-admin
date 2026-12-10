@@ -2459,7 +2459,7 @@ export default function TransactionsPage() {
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <div style={{ fontWeight: 800, fontSize: '20px' }}>Transactions</div>
-          {reviewMode && <span style={{ color: 'var(--muted)', fontSize: '13px' }}>Review view · filtered transaction history. Rows and counts use the same scope.</span>}
+          {reviewMode && <span style={{ color: 'var(--muted)', fontSize: '13px' }}>Review view · filtered transaction history · DR Congo payment methods only.</span>}
         </div>
         <Link href="/dashboard" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           ← Dashboard
