@@ -12,7 +12,8 @@ import { RegulatorRecord, PresentationSelect, NonRegulatorContent, PresentationL
 
 import { isRegulatorRestrictedRecord, regulatorVisibleFields } from '@/lib/regulator-presentation';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { regulatorTransactionFilterOptions, regulatorTransactionFilters, isReviewTransactionRow, reviewTransactionPage } from '@/lib/regulator-dashboard';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { DataTable } from '@/components/DataTable';
 import TableText, { TableCellLines } from '@/components/TableCell';
@@ -747,10 +748,11 @@ export default function TransactionsPage() {
     return next;
   }, [searchParams]);
   const hasQueryFilters = Object.keys(queryFilters).length > 0;
-  const [rows, setRows] = useState([]);
+  const [listData, setListData] = useState(null);
+  const listRequest = useRef(0);
+  const reviewMode = enableRegulatorMode === true;
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
-  const [pageMeta, setPageMeta] = useState({ totalPages: null, totalElements: null });
   const [filters, setFilters] = useState(() => ({ ...initialFilters, ...queryFilters }));
   const [appliedFilters, setAppliedFilters] = useState(() => ({ ...initialFilters, ...queryFilters }));
   const [showFilters, setShowFilters] = useState(false);
@@ -759,6 +761,17 @@ export default function TransactionsPage() {
   const [pmps, setPmps] = useState([]);
   const [billProducts, setBillProducts] = useState([]);
   const [billProviders, setBillProviders] = useState([]);
+  const [countries, setCountries] = useState([]);
+  const filterOptions = useMemo(() => {
+    const options = { services: serviceOptions, actions: actionOptions, paymentMethods, paymentProviders, pmps, billProducts, billProviders, countries };
+    return reviewMode ? regulatorTransactionFilterOptions(options) : options;
+  }, [reviewMode, paymentMethods, paymentProviders, pmps, billProducts, billProviders, countries]);
+  const displayedFilters = reviewMode ? regulatorTransactionFilters(filters, filterOptions) : filters;
+  const effectiveAppliedFilters = reviewMode ? regulatorTransactionFilters(appliedFilters, filterOptions) : appliedFilters;
+  const listKey = JSON.stringify([enableRegulatorMode, page, size, effectiveAppliedFilters]);
+  const rows = listData?.key === listKey ? listData.rows : [];
+  const pageMeta = listData?.key === listKey ? listData.meta : { totalPages: null, totalElements: null };
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
@@ -1033,11 +1046,16 @@ export default function TransactionsPage() {
   };
 
   const fetchRowsFor = async ({ targetPage, targetSize, targetFilters }) => {
+    if (typeof enableRegulatorMode !== 'boolean') return null;
+    targetFilters = reviewMode ? regulatorTransactionFilters(targetFilters, filterOptions) : targetFilters;
+    const key = JSON.stringify([enableRegulatorMode, targetPage, targetSize, targetFilters]);
+    const request = ++listRequest.current;
     setLoading(true);
     setError(null);
     try {
       assertDateFilterRange(targetFilters.startDate, targetFilters.endDate);
       const params = new URLSearchParams({ page: String(targetPage), size: String(targetSize) });
+      if (reviewMode) params.set('reviewMode', 'true');
       const addIf = (key, value) => {
         if (value !== '' && value !== null && value !== undefined) params.set(key, String(value));
       };
@@ -1058,19 +1076,20 @@ export default function TransactionsPage() {
         }
       });
       const res = await api.transactions.list(params);
+      if (request !== listRequest.current) return null;
+      if (reviewMode) reviewTransactionPage(res);
       const list = Array.isArray(res) ? res : res?.content || [];
-      setRows(list || []);
-      setPageMeta({
-        totalPages: Number.isFinite(res?.totalPages) ? res.totalPages : null,
-        totalElements: Number.isFinite(res?.totalElements) ? res.totalElements : null
-      });
-      return list || [];
+      const metadata = res?.page || res;
+      setListData({ key, rows: list, meta: {
+        totalPages: Number.isFinite(metadata?.totalPages) ? metadata.totalPages : null,
+        totalElements: Number.isFinite(metadata?.totalElements) ? metadata.totalElements : null
+      } });
+      return list;
     } catch (err) {
-      setError(err.message);
-      setPageMeta({ totalPages: null, totalElements: null });
+      if (request === listRequest.current) { setError(err.message); setListData(null); }
       return null;
     } finally {
-      setLoading(false);
+      if (request === listRequest.current) setLoading(false);
     }
   };
 
@@ -1186,8 +1205,14 @@ export default function TransactionsPage() {
   };
 
   useEffect(() => {
+    setPage(0); setShowDetail(false); setSelected(null); setShowInvestigation(false);
+  }, [reviewMode]);
+
+  useEffect(() => {
     fetchRows();
-  }, [page, size, appliedFilters]); // eslint-disable-line react-hooks/exhaustive-deps
+    const requests = listRequest;
+    return () => { requests.current++; };
+  }, [listKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!hasQueryFilters) return;
@@ -1197,31 +1222,36 @@ export default function TransactionsPage() {
   }, [hasQueryFilters, queryFilters]);
 
   useEffect(() => {
+    let active = true;
     const fetchOptions = async () => {
       try {
-        const [pmRes, provRes, pmpRes, billProductsRes, billProvidersRes] = await Promise.all([
+        const [pmRes, provRes, pmpRes, billProductsRes, billProvidersRes, countriesRes] = await Promise.all([
           api.paymentMethods.options(new URLSearchParams({ page: '0', size: '200' })),
           api.paymentProviders.list(new URLSearchParams({ page: '0', size: '200' })),
           api.paymentMethodPaymentProviders.options(new URLSearchParams({ page: '0', size: '200' })),
           api.billProducts.options(new URLSearchParams({ page: '0', size: '200' })),
-          api.billProviders.list(new URLSearchParams({ page: '0', size: '200' }))
+          api.billProviders.list(new URLSearchParams({ page: '0', size: '200' })),
+          reviewMode ? api.countries.options() : []
         ]);
+        if (!active) return;
         const toList = (res) => (Array.isArray(res) ? res : res?.content || []);
         setPaymentMethods(toList(pmRes));
         setPaymentProviders(toList(provRes));
         setPmps(toList(pmpRes));
         setBillProducts(toList(billProductsRes));
         setBillProviders(toList(billProvidersRes));
+        setCountries(toList(countriesRes));
       } catch {
         // soft fail on options fetch
       }
     };
     fetchOptions();
-  }, []);
+    return () => { active = false; };
+  }, [reviewMode]);
 
   const applyFilters = () => {
     setPage(0);
-    setAppliedFilters(filters);
+    setAppliedFilters(displayedFilters);
   };
 
   const resetFilters = () => {
@@ -1246,7 +1276,7 @@ export default function TransactionsPage() {
         key
       });
     };
-    Object.entries(appliedFilters).forEach(([key, value]) => {
+    Object.entries(effectiveAppliedFilters).forEach(([key, value]) => {
       if (value === '' || value === null || value === undefined) return;
         switch (key) {
         case 'transactionId':
@@ -1311,7 +1341,7 @@ export default function TransactionsPage() {
       }
     });
     return entries;
-  }, [appliedFilters, billProducts, billProviders, paymentProviders]);
+  }, [effectiveAppliedFilters, billProducts, billProviders, paymentProviders]);
 
   const openTransactionOwnerAccount = useCallback(async (row) => {
     const directAccountId = row?.accountId ?? row?.account?.id;
@@ -1341,7 +1371,7 @@ export default function TransactionsPage() {
   }, [pushToast, router]);
 
   const openDetail = useCallback((row) => {
-    if (enableRegulatorMode !== false && isRegulatorRestrictedRecord(row)) { setError('This transaction is unavailable in the current dashboard presentation.'); return; }
+    if (enableRegulatorMode !== false && !isReviewTransactionRow(row)) { setError('This transaction is unavailable in the current dashboard presentation.'); return; }
     setSelected(row);
     setShowDetail(true);
     setInfo(null);
@@ -2429,6 +2459,7 @@ export default function TransactionsPage() {
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <div style={{ fontWeight: 800, fontSize: '20px' }}>Transactions</div>
+          {reviewMode && <span style={{ color: 'var(--muted)', fontSize: '13px' }}>Review view · filtered transaction history. Rows and counts use the same scope.</span>}
         </div>
         <Link href="/dashboard" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           ← Dashboard
@@ -2452,14 +2483,14 @@ export default function TransactionsPage() {
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
               <span style={{ fontSize: '13px', color: 'var(--muted)' }}>View</span>
               <button type="button" onClick={showAllTransactions} className={manualRefundViewActive || bankPayoutViewActive ? 'btn-neutral btn-sm' : 'btn-primary btn-sm'}>
-                All transactions
+                {reviewMode ? 'Included transactions' : 'All transactions'}
               </button>
               <button type="button" onClick={showManualRefunds} className={manualRefundViewActive ? 'btn-primary btn-sm' : 'btn-neutral btn-sm'}>
                 Manual refunds
               </button>
-              <button type="button" onClick={showBankPayouts} className={bankPayoutViewActive ? 'btn-primary btn-sm' : 'btn-neutral btn-sm'}>
+              {!reviewMode && <button type="button" onClick={showBankPayouts} className={bankPayoutViewActive ? 'btn-primary btn-sm' : 'btn-neutral btn-sm'}>
                 Bank payouts (Equity DRC)
-              </button>
+              </button>}
               {manualRefundViewActive && <span style={{ fontSize: '12px', color: 'var(--muted)' }}>Showing needsManualRefund=true</span>}
               {bankPayoutViewActive && <NonRegulatorContent><span style={{ fontSize: '12px', color: 'var(--muted)' }}>Showing FUNDED + WITHDRAW_FROM_WALLET + EQUITY_DRC</span></NonRegulatorContent>}
             </div>
@@ -2467,32 +2498,32 @@ export default function TransactionsPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="transactionId">Transaction ID</label>
-            <input id="transactionId" value={filters.transactionId} onChange={(e) => setFilters((p) => ({ ...p, transactionId: e.target.value }))} />
+            <input id="transactionId" value={displayedFilters.transactionId} onChange={(e) => setFilters((p) => ({ ...p, transactionId: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="reference">Reference</label>
-            <input id="reference" value={filters.reference} onChange={(e) => setFilters((p) => ({ ...p, reference: e.target.value }))} />
+            <input id="reference" value={displayedFilters.reference} onChange={(e) => setFilters((p) => ({ ...p, reference: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="externalReference">External ref</label>
-            <input id="externalReference" value={filters.externalReference} onChange={(e) => setFilters((p) => ({ ...p, externalReference: e.target.value }))} />
+            <input id="externalReference" value={displayedFilters.externalReference} onChange={(e) => setFilters((p) => ({ ...p, externalReference: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="operatorReference">Operator ref</label>
-            <input id="operatorReference" value={filters.operatorReference} onChange={(e) => setFilters((p) => ({ ...p, operatorReference: e.target.value }))} />
+            <input id="operatorReference" value={displayedFilters.operatorReference} onChange={(e) => setFilters((p) => ({ ...p, operatorReference: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="userNameContains">Email or Phone</label>
-            <input id="userNameContains" value={filters.userNameContains} onChange={(e) => setFilters((p) => ({ ...p, userNameContains: e.target.value }))} />
+            <input id="userNameContains" value={displayedFilters.userNameContains} onChange={(e) => setFilters((p) => ({ ...p, userNameContains: e.target.value }))} />
           </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="service">Service</label>
-            <PresentationSelect id="service" value={filters.service} onChange={(e) => setFilters((p) => ({ ...p, service: e.target.value }))}>
+            <PresentationSelect id="service" value={displayedFilters.service} onChange={(e) => setFilters((p) => ({ ...p, service: e.target.value }))}>
               <option value="">All</option>
-              {serviceOptions.map((svc) => (
+              {filterOptions.services.map((svc) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(svc)} key={svc} value={svc}>
                   {formatEnumLabel(svc, serviceLabels)}
                 </option>
@@ -2501,9 +2532,9 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="action">Action</label>
-            <PresentationSelect id="action" value={filters.action} onChange={(e) => setFilters((p) => ({ ...p, action: e.target.value }))}>
+            <PresentationSelect id="action" value={displayedFilters.action} onChange={(e) => setFilters((p) => ({ ...p, action: e.target.value }))}>
               <option value="">All</option>
-              {actionOptions.map((act) => (
+              {filterOptions.actions.map((act) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(act)} key={act} value={act}>
                   {formatEnumLabel(act, actionLabels)}
                 </option>
@@ -2512,7 +2543,7 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="balanceEffect">Effect</label>
-            <PresentationSelect id="balanceEffect" value={filters.balanceEffect} onChange={(e) => setFilters((p) => ({ ...p, balanceEffect: e.target.value }))}>
+            <PresentationSelect id="balanceEffect" value={displayedFilters.balanceEffect} onChange={(e) => setFilters((p) => ({ ...p, balanceEffect: e.target.value }))}>
               <option value="">Any</option>
               {balanceEffectOptions.map((be) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(be)} key={be} value={be}>
@@ -2523,7 +2554,7 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="status">Status</label>
-            <PresentationSelect id="status" value={filters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}>
+            <PresentationSelect id="status" value={displayedFilters.status} onChange={(e) => setFilters((p) => ({ ...p, status: e.target.value }))}>
               <option value="">Any</option>
               {statusOptions.map((st) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(st)} key={st} value={st}>
@@ -2535,20 +2566,20 @@ export default function TransactionsPage() {
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+          {!reviewMode && <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="paymentMethodName">Payment method name</label>
             <input
               id="paymentMethodName"
-              value={filters.paymentMethodName}
+              value={displayedFilters.paymentMethodName}
               onChange={(e) => setFilters((p) => ({ ...p, paymentMethodName: e.target.value }))}
               placeholder="EQUITY_DRC"
             />
-          </div>
+          </div>}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="paymentMethodId">Payment method</label>
-            <CatalogSelect kind="payment-method" records={paymentMethods} id="paymentMethodId" value={filters.paymentMethodId} onChange={(e) => setFilters((p) => ({ ...p, paymentMethodId: e.target.value }))}>
+            <CatalogSelect kind="payment-method" records={filterOptions.paymentMethods} id="paymentMethodId" value={displayedFilters.paymentMethodId} onChange={(e) => setFilters((p) => ({ ...p, paymentMethodId: e.target.value }))}>
               <option value="">Any</option>
-              {paymentMethods.map((pm) => (
+              {filterOptions.paymentMethods.map((pm) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(pm)} key={pm.id} value={pm.id}>
                   {transactionPaymentMethodLabel(pm)}
                 </option>
@@ -2557,9 +2588,9 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="paymentProviderId">Payment provider</label>
-            <PresentationSelect id="paymentProviderId" value={filters.paymentProviderId} onChange={(e) => setFilters((p) => ({ ...p, paymentProviderId: e.target.value }))}>
+            <PresentationSelect id="paymentProviderId" value={displayedFilters.paymentProviderId} onChange={(e) => setFilters((p) => ({ ...p, paymentProviderId: e.target.value }))}>
               <option value="">Any</option>
-              {paymentProviders.map((prov) => (
+              {filterOptions.paymentProviders.map((prov) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(prov)} key={prov.id} value={prov.id}>
                   {prov.name || prov.displayName || prov.id}
                 </option>
@@ -2568,13 +2599,13 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="paymentMethodPaymentProviderId">PMPP</label>
-            <CatalogSelect kind="payment-route" records={pmps}
+            <CatalogSelect kind="payment-route" records={filterOptions.pmps}
               id="paymentMethodPaymentProviderId"
-              value={filters.paymentMethodPaymentProviderId}
+              value={displayedFilters.paymentMethodPaymentProviderId}
               onChange={(e) => setFilters((p) => ({ ...p, paymentMethodPaymentProviderId: e.target.value }))}
             >
               <option value="">Any</option>
-              {pmps.map((pmp) => (
+              {filterOptions.pmps.map((pmp) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(pmp)} key={pmp.id} value={pmp.id}>
                   {paymentMethodRouteAdminLabel(pmp) + ' → ' + (pmp.paymentProviderName || 'Provider')}
                 </option>
@@ -2583,9 +2614,9 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="billProductId">Bill product</label>
-            <CatalogSelect kind="bill-product" records={billProducts} id="billProductId" value={filters.billProductId} onChange={(e) => setFilters((p) => ({ ...p, billProductId: e.target.value }))}>
+            <CatalogSelect kind="bill-product" records={filterOptions.billProducts} id="billProductId" value={displayedFilters.billProductId} onChange={(e) => setFilters((p) => ({ ...p, billProductId: e.target.value }))}>
               <option value="">Any</option>
-              {billProducts.map((product) => (
+              {filterOptions.billProducts.map((product) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(product)} key={product.id} value={product.id}>
                   {product.name || product.displayName || product.code || product.id}
                 </option>
@@ -2594,9 +2625,9 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="billProviderId">Bill provider</label>
-            <PresentationSelect id="billProviderId" value={filters.billProviderId} onChange={(e) => setFilters((p) => ({ ...p, billProviderId: e.target.value }))}>
+            <PresentationSelect id="billProviderId" value={displayedFilters.billProviderId} onChange={(e) => setFilters((p) => ({ ...p, billProviderId: e.target.value }))}>
               <option value="">Any</option>
-              {billProviders.map((provider) => (
+              {filterOptions.billProviders.map((provider) => (
                 <option data-regulator-restricted={isRegulatorRestrictedRecord(provider)} key={provider.id} value={provider.id}>
                   {provider.name || provider.displayName || provider.id}
                 </option>
@@ -2605,7 +2636,7 @@ export default function TransactionsPage() {
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="refunded">Refunded</label>
-            <PresentationSelect id="refunded" value={filters.refunded} onChange={(e) => setFilters((p) => ({ ...p, refunded: e.target.value }))}>
+            <PresentationSelect id="refunded" value={displayedFilters.refunded} onChange={(e) => setFilters((p) => ({ ...p, refunded: e.target.value }))}>
               <option value="">Any</option>
               <option value="true">Yes</option>
               <option value="false">No</option>
@@ -2615,7 +2646,7 @@ export default function TransactionsPage() {
             <label htmlFor="needsManualRefund">Needs manual refund</label>
             <PresentationSelect
               id="needsManualRefund"
-              value={filters.needsManualRefund}
+              value={displayedFilters.needsManualRefund}
               onChange={(e) => setFilters((p) => ({ ...p, needsManualRefund: e.target.value }))}
             >
               <option value="">Any</option>
@@ -2628,11 +2659,11 @@ export default function TransactionsPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="startDate">Start date</label>
-            <DateTimeFilter max={filters.endDate || undefined} boundary="start" id="startDate" value={filters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
+            <DateTimeFilter max={displayedFilters.endDate || undefined} boundary="start" id="startDate" value={displayedFilters.startDate} onChange={(e) => setFilters((p) => ({ ...p, startDate: e.target.value }))} />
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="endDate">End date</label>
-            <DateTimeFilter min={filters.startDate || undefined} boundary="end" id="endDate" value={filters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
+            <DateTimeFilter min={displayedFilters.startDate || undefined} boundary="end" id="endDate" value={displayedFilters.endDate} onChange={(e) => setFilters((p) => ({ ...p, endDate: e.target.value }))} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 160px), 1fr))', gap: '0.5rem' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
@@ -2717,7 +2748,7 @@ export default function TransactionsPage() {
         canNext={canGoNext}
       />
 
-      {showDetail && (enableRegulatorMode === false || !isRegulatorRestrictedRecord(selected)) && (
+      {showDetail && (enableRegulatorMode === false || isReviewTransactionRow(selected)) && (
         <Modal title={`Transaction ${selected?.reference || selected?.id}`} onClose={() => setShowDetail(false)}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
             {detailLoading ? (
