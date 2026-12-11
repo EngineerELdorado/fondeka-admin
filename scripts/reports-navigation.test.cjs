@@ -14,6 +14,7 @@ test('Reports submenu is limited to report roles, expands on report routes, and 
         'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard/reports/expenses' },
         '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: { tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } }, adminProfile: { role, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },
         '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: key => key }) },
+        '@/contexts/DashboardNavigationContext': { DashboardNavigationContext: { Provider: 'navigation-provider' } },
         '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' },
         '@/lib/regulator-presentation': { isRegulatorRestrictedRoute: () => false },
         '@/lib/admin-report-access': await reportAccessHelpers,

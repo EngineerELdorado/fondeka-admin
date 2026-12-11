@@ -16,6 +16,7 @@ async function layout(t, options = {}) {
     'next/link': { __esModule: true, default: 'a' }, 'next/navigation': { usePathname: () => state.path, useRouter: () => router },
     '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession() {}, logout() {}, adminProfile: state.profile, enableRegulatorMode: false, session }) },
     '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: key => key }) },
+    '@/contexts/DashboardNavigationContext': { DashboardNavigationContext: { Provider: 'navigation-provider' } },
     '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' }, '@/lib/regulator-presentation': { isRegulatorRestrictedRoute: () => false },
     '@/lib/business-api-sandbox': { canReadSandboxHistory: () => false }, '@/lib/admin-report-access': h, './navigation.module.css': { __esModule: true, default: {} }
   } }); t.after(() => view.unmount()); await view.flush(); return { view, state, redirects };

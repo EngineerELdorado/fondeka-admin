@@ -9,6 +9,7 @@ import { RegulatorRouteBoundary } from '@/components/RegulatorPresentation';
 import { isRegulatorRestrictedRoute } from '@/lib/regulator-presentation';
 import { canReadSandboxHistory } from '@/lib/business-api-sandbox';
 import { reportAccessReady, reportLanding, reportRouteAllowed, reportNavigation } from '@/lib/admin-report-access';
+import { DashboardNavigationContext } from '@/contexts/DashboardNavigationContext';
 import navStyles from './navigation.module.css';
 
 const navItems = [
@@ -125,6 +126,7 @@ export default function DashboardLayout({ children }) {
   const { locale, setLocale, t } = useLocale();
   const router = useRouter();
   const pathname = usePathname();
+  const supportWorkspace = pathname === '/dashboard/support';
   const [reportsOpen, setReportsOpen] = useState(() => pathname.startsWith('/dashboard/reports'));
   const [theme, setTheme] = useState('light');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -237,6 +239,7 @@ export default function DashboardLayout({ children }) {
     </div>;
   }
   return (
+    <DashboardNavigationContext.Provider value={{ menuOpen, toggleMenu: () => setMenuOpen(value => !value) }}>
     <div className="dashboard-shell" style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg)', color: 'var(--text)' }}>
       <aside
         className={`dashboard-nav${menuOpen ? ' is-open' : ''}`}
@@ -329,7 +332,7 @@ export default function DashboardLayout({ children }) {
       {menuOpen && <div className="dashboard-menu-backdrop" onClick={() => setMenuOpen(false)} aria-hidden="true" />}
 
       <div className="dashboard-content" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        <header
+        {!supportWorkspace && <header
           className="dashboard-header"
           style={{
             height: '72px',
@@ -375,7 +378,7 @@ export default function DashboardLayout({ children }) {
             </span>
             <span style={{ fontWeight: 600 }}>{userLabel}</span>
           </div>
-        </header>
+        </header>}
         <main className="dashboard-main" style={{ padding: '1rem 1.25rem', flex: 1 }}>
           {presentationBlocked ? <div style={{ position: 'sticky', top: '84px', height: 0, display: 'flow-root', zIndex: 20 }}>
             {presentationPending ? <div className="card" role="status">Loading dashboard presentation settings…</div> : profileError}
@@ -395,5 +398,6 @@ export default function DashboardLayout({ children }) {
         </main>
       </div>
     </div>
+    </DashboardNavigationContext.Provider>
   );
 }

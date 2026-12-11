@@ -18,6 +18,7 @@ test('Business Tools customers stays in the menu for every admin role without op
         'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard' },
         '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: session(role), adminProfile: { enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },
         '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: (key) => key }) },
+        '@/contexts/DashboardNavigationContext': { DashboardNavigationContext: { Provider: 'navigation-provider' } },
         '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' },
         '@/lib/regulator-presentation': { isRegulatorRestrictedRoute: () => false },
         '@/lib/admin-report-access': await reportAccessHelpers,
