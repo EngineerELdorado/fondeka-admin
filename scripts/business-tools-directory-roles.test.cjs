@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
+const reportAccessHelpers = import('data:text/javascript;base64,' + Buffer.from(require('node:fs').readFileSync(path.join(__dirname, '../lib/admin-report-access.js'), 'utf8')).toString('base64'));
 const React = require('react');
 const { mountComponent } = require('./helpers/date-filter-modules.cjs');
 const roles = ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF'];
@@ -15,10 +16,11 @@ test('Business Tools customers stays in the menu for every admin role without op
       props: { children: null }, modules: {
         'next/link': { __esModule: true, default: 'a' },
         'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard' },
-        '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: session(role), adminProfile: { enableRegulatorMode: false }, enableRegulatorMode: false }) },
+        '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: session(role), adminProfile: { enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },
         '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: (key) => key }) },
         '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' },
         '@/lib/regulator-presentation': { isRegulatorRestrictedRoute: () => false },
+        '@/lib/admin-report-access': await reportAccessHelpers,
         '@/lib/business-api-sandbox': { canReadSandboxHistory: () => false },
         './navigation.module.css': { __esModule: true, default: {} }
       }

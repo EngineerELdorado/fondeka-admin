@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
+const reportAccessHelpers = import('data:text/javascript;base64,' + Buffer.from(require('node:fs').readFileSync(path.join(__dirname, '../lib/admin-report-access.js'), 'utf8')).toString('base64'));
 const { mountComponent } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 
@@ -11,10 +12,11 @@ test('Reports submenu is limited to report roles, expands on report routes, and 
       props: { children: null }, modules: {
         'next/link': { __esModule: true, default: 'a' },
         'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard/reports/expenses' },
-        '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: { tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } }, adminProfile: { role, enableRegulatorMode: false }, enableRegulatorMode: false }) },
+        '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: { tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } }, adminProfile: { role, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },
         '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: key => key }) },
         '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' },
         '@/lib/regulator-presentation': { isRegulatorRestrictedRoute: () => false },
+        '@/lib/admin-report-access': await reportAccessHelpers,
         '@/lib/business-api-sandbox': { canReadSandboxHistory: () => false },
         './navigation.module.css': { __esModule: true, default: {} }
       }

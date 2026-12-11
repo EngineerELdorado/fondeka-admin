@@ -8,6 +8,7 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { RegulatorRouteBoundary } from '@/components/RegulatorPresentation';
 import { isRegulatorRestrictedRoute } from '@/lib/regulator-presentation';
 import { canReadSandboxHistory } from '@/lib/business-api-sandbox';
+import { reportAccessReady, reportLanding, reportRouteAllowed, reportNavigation } from '@/lib/admin-report-access';
 import navStyles from './navigation.module.css';
 
 const navItems = [
@@ -138,11 +139,18 @@ export default function DashboardLayout({ children }) {
     () => adminGroups.includes('ADMIN') || adminGroups.includes('SUPER_ADMIN'),
     [adminGroups]
   );
+  const scopedAccess = adminProfile?.reportAccess;
+  const restrictedReports = scopedAccess?.restricted === true;
+  const reportProfileReady = reportAccessReady(adminProfile);
+  useEffect(() => {
+    if (reportProfileReady && restrictedReports && !reportRouteAllowed(pathname, scopedAccess)) router.replace(reportLanding(scopedAccess));
+  }, [reportProfileReady, restrictedReports, scopedAccess, pathname, router]);
   const renderedNavItems = useMemo(() => {
+    if (restrictedReports) return reportProfileReady ? reportNavigation(scopedAccess, locale) : [];
     const baseItems = navItems.filter((item) => (!item.readRoles || adminGroups.some((role) => item.readRoles.includes(role))) && (!item.sandboxReadOnly || canReadSandboxHistory(session)) && ((item.href !== '/dashboard/admins' && !item.adminOnly) || canSeeAdminsMenu) && (enableRegulatorMode === false || !isRegulatorRestrictedRoute(item.href)));
     if (!showQaStubFailureModes) return baseItems;
     return [...baseItems, { href: '/dashboard/admin/stub-failure-modes', labelKey: 'layout.nav.stubFailureModes' }];
-  }, [adminGroups, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session]);
+  }, [adminGroups, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session, restrictedReports, reportProfileReady, scopedAccess, locale]);
   const userLabel = useMemo(() => {
     const payload = idTokenPayload || accessTokenPayload;
     return (
@@ -221,6 +229,13 @@ export default function DashboardLayout({ children }) {
     return profileError;
   }
 
+  if (!reportProfileReady) {
+    return <div className="card" role="alert" style={{ margin: '1.5rem' }}>
+      <p>{locale === 'fr' ? 'Les autorisations du tableau de bord sont indisponibles.' : 'Dashboard access settings are unavailable.'}</p>
+      <button type="button" className="btn-primary" onClick={refreshAdminProfile}>{locale === 'fr' ? 'Réessayer' : 'Retry'}</button>
+      <button type="button" className="btn-neutral" onClick={logout}>{t('layout.signOut')}</button>
+    </div>;
+  }
   return (
     <div className="dashboard-shell" style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg)', color: 'var(--text)' }}>
       <aside
@@ -342,7 +357,7 @@ export default function DashboardLayout({ children }) {
                 <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
               </svg>
             </button>
-            <Link href="/dashboard" style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', color: 'inherit', textDecoration: 'none' }}>
+            <Link href={restrictedReports ? reportLanding(scopedAccess) : "/dashboard"} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', color: 'inherit', textDecoration: 'none' }}>
               <img src="/icon.svg" alt="Fondeka" width={26} height={26} style={{ borderRadius: '8px' }} />
               <span>{t('layout.appName')}</span>
             </Link>
@@ -369,9 +384,11 @@ export default function DashboardLayout({ children }) {
             <PreservedAdminPresentation blocked={presentationBlocked}>
               <Suspense fallback={<div className="card" role="status">Loading page…</div>}>
                 {/* Feature flags filters its own editors; preserve its expanded sections across mode changes. */}
+                {restrictedReports ? (reportRouteAllowed(pathname, scopedAccess) ? children : <div role="status">Loading reports…</div>) : (
                 <RegulatorRouteBoundary key={pathname === '/dashboard/feature-flags' ? 'feature-flags' : String(adminProfile.enableRegulatorMode)}>
                   {children}
                 </RegulatorRouteBoundary>
+                )}
               </Suspense>
             </PreservedAdminPresentation>
           </div>

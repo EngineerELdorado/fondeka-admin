@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
 import { useAuth } from '@/contexts/AuthContext';
 
-const emptyState = { firstName: '', lastName: '', email: '', phoneNumber: '', role: '' };
+const emptyState = { firstName: '', lastName: '', email: '', phoneNumber: '', role: '', reportAccess: null };
 const ROLE_OPTIONS = [
   { value: 'SUPER_ADMIN', label: 'Super Admin', description: 'Full access' },
   { value: 'ADMIN', label: 'Admin', description: 'Standard read/write admin access' },
@@ -16,12 +16,13 @@ const ROLE_OPTIONS = [
 
 const formatRoleLabel = (value) => ROLE_OPTIONS.find((item) => item.value === value)?.label || value || '—';
 
-const toPayload = (state) => ({
+const toPayload = (state, includeReportAccess = true) => ({
   firstName: state.firstName,
   lastName: state.lastName,
   email: state.email,
   phoneNumber: state.phoneNumber,
-  role: state.role
+  role: state.role,
+  ...(includeReportAccess && state.reportAccess ? { reportAccess: state.reportAccess } : {})
 });
 
 const Modal = ({ title, onClose, children }) => (
@@ -69,6 +70,32 @@ export default function AdminsPage() {
   const [draft, setDraft] = useState(emptyState);
   const [selected, setSelected] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [reportProducts, setReportProducts] = useState([]);
+  const [reportProductsError, setReportProductsError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const writeLock = useRef(false);
+  useEffect(() => {
+    if (!canManageRegulatorMode || !(showCreate || showEdit) || !draft.reportAccess?.restricted) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const products = await api.partnerReports.products();
+        if (!Array.isArray(products)) throw new Error('Bill products could not be loaded.');
+        if (!cancelled) { setReportProducts(products); setReportProductsError(null); }
+      } catch (error) { if (!cancelled) setReportProductsError(error.message); }
+    })();
+    return () => { cancelled = true; };
+  }, [canManageRegulatorMode, showCreate, showEdit, draft.reportAccess?.restricted]);
+  const setReportAccess = (patch) => setDraft(previous => ({ ...previous, reportAccess: {
+    restricted: false, billProductIds: [], permissions: ['TRANSACTIONS', 'SALES_SUMMARY'], version: null,
+    ...previous.reportAccess, ...patch
+  } }));
+  const reportDraftError = () => {
+    if (!draft.reportAccess?.restricted) return null;
+    if (!['ADMIN', 'ASSISTANT'].includes(draft.role)) return 'Choose Admin or Assistant for restricted report access.';
+    if (!draft.reportAccess.billProductIds?.length || !draft.reportAccess.permissions?.length) return 'Select at least one bill product and one report.';
+    return null;
+  };
 
   const fetchRows = async () => {
     setLoading(true);
@@ -98,6 +125,7 @@ export default function AdminsPage() {
     { key: 'email', label: 'Email' },
     { key: 'phoneNumber', label: 'Phone' },
     { key: 'role', label: 'Role', render: (row) => formatRoleLabel(row.role) },
+    { key: 'reportAccess', label: 'Report access', render: row => row.reportAccess?.restricted ? `Restricted (${row.reportAccess.billProductIds.length} products)` : 'Standard role access' },
     { key: 'enableRegulatorMode', label: 'Review mode', render: (row) => typeof row.enableRegulatorMode === 'boolean' ? `${row.enableRegulatorMode ? 'Enabled' : 'Disabled'} (${row.regulatorModeOverride == null ? 'global' : 'override'})` : 'Unavailable' },
     {
       key: 'actions',
@@ -162,7 +190,8 @@ export default function AdminsPage() {
       lastName: row.lastName ?? '',
       email: row.email ?? '',
       phoneNumber: row.phoneNumber ?? '',
-      role: row.role ?? ''
+      role: row.role ?? '',
+      reportAccess: row.reportAccess ? { ...row.reportAccess } : null
     });
     setShowEdit(true);
     setInfo(null);
@@ -177,30 +206,45 @@ export default function AdminsPage() {
   };
 
   const handleCreate = async () => {
+    if (writeLock.current) return;
+    if (reportDraftError()) { setError(reportDraftError()); return; }
+    writeLock.current = true; setSaving(true);
     setError(null);
     setInfo(null);
     try {
-      await api.admins.create(toPayload(draft));
+      await api.admins.create(toPayload(draft, canManageRegulatorMode));
       setInfo('Created admin.');
       setShowCreate(false);
       fetchRows();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { writeLock.current = false; setSaving(false); }
   };
 
   const handleUpdate = async () => {
-    if (!selected?.id) return;
+    if (writeLock.current || !selected?.id) return;
+    if (reportDraftError()) { setError(reportDraftError()); return; }
+    writeLock.current = true; setSaving(true);
     setError(null);
     setInfo(null);
     try {
-      await api.admins.update(selected.id, toPayload(draft));
+      const accessChanged = JSON.stringify(draft.reportAccess) !== JSON.stringify(selected.reportAccess ?? null);
+      await api.admins.update(selected.id, toPayload(draft, canManageRegulatorMode && accessChanged));
       setInfo(`Updated admin ${selected.id}.`);
       setShowEdit(false);
       fetchRows();
+      void refreshAdminProfile?.();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { writeLock.current = false; setSaving(false); }
+  };
+
+  const reloadSelectedAdmin = async () => {
+    if (!selected?.id || writeLock.current) return;
+    writeLock.current = true; setSaving(true);
+    try { openEdit(await api.admins.get(selected.id)); }
+    catch (error) { setError(error.message); }
+    finally { writeLock.current = false; setSaving(false); }
   };
 
   const handleDelete = async () => {
@@ -247,9 +291,26 @@ export default function AdminsPage() {
           ))}
         </select>
         <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
-          {ROLE_OPTIONS.find((option) => option.value === draft.role)?.description || 'Choose the admin access level.'}
+          {draft.reportAccess?.restricted ? 'Read-only access to the selected reports and bill products.' : ROLE_OPTIONS.find((option) => option.value === draft.role)?.description || 'Choose the admin access level.'}
         </div>
       </div>
+      {canManageRegulatorMode && <fieldset style={{ gridColumn: '1 / -1', display: 'grid', gap: '0.75rem', padding: '1rem' }}>
+        <legend>Report access</legend>
+        <label><input type="checkbox" style={{ width: 'auto', marginRight: '.5rem' }} aria-label="Limit admin to selected reports" checked={Boolean(draft.reportAccess?.restricted)} onChange={event => setReportAccess({ restricted: event.target.checked })} /> Limit this admin to selected reports and bill products</label>
+        {draft.reportAccess?.restricted && <>
+          <p>Access is read-only. Internal Fondeka fees, costs and net revenue are hidden. Other admin pages and actions are blocked.</p>
+          <div style={{ display: 'flex', gap: '1rem' }}>{['TRANSACTIONS', 'SALES_SUMMARY'].map(permission => <label key={permission}>
+            <input type="checkbox" style={{ width: 'auto', marginRight: '.5rem' }} aria-label={permission === 'TRANSACTIONS' ? 'Allow transactions' : 'Allow sales summaries'} checked={draft.reportAccess.permissions.includes(permission)} onChange={event => setReportAccess({ permissions: event.target.checked ? [...draft.reportAccess.permissions, permission] : draft.reportAccess.permissions.filter(value => value !== permission) })} />
+            {permission === 'TRANSACTIONS' ? 'Transactions' : 'Sales summaries'}
+          </label>)}</div>
+          <strong>Allowed bill products</strong>
+          {reportProductsError && <p role="alert">{reportProductsError}</p>}
+          {!reportProducts.length && !reportProductsError && <p role="status">Loading bill products…</p>}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))', gap: '0.5rem', maxHeight: '16rem', overflowY: 'auto' }}>{reportProducts.map(product => <label key={product.id}>
+            <input type="checkbox" style={{ width: 'auto', marginRight: '.5rem' }} aria-label={`Allow ${product.displayName}`} checked={draft.reportAccess.billProductIds.includes(product.id)} onChange={event => setReportAccess({ billProductIds: event.target.checked ? [...draft.reportAccess.billProductIds, product.id] : draft.reportAccess.billProductIds.filter(id => id !== product.id) })} /> {product.displayName}
+          </label>)}</div>
+        </>}
+      </fieldset>}
     </div>
   );
 
@@ -312,21 +373,23 @@ export default function AdminsPage() {
       )}
 
       {showCreate && (
-        <Modal title="Add admin" onClose={() => setShowCreate(false)}>
-          {renderForm()}
+        <Modal title="Add admin" onClose={() => !saving && setShowCreate(false)}>
+          <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0 }}>{renderForm()}</fieldset>
+          {error && <div role="alert" style={{ color: 'var(--danger)' }}>{error}</div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-            <button type="button" onClick={() => setShowCreate(false)} className="btn-neutral">Cancel</button>
-            <button type="button" onClick={handleCreate} className="btn-success">Create</button>
+            <button type="button" onClick={() => setShowCreate(false)} className="btn-neutral" disabled={saving}>Cancel</button>
+            <button type="button" onClick={handleCreate} className="btn-success" disabled={saving}>{saving ? 'Creating…' : 'Create'}</button>
           </div>
         </Modal>
       )}
 
       {showEdit && (
-        <Modal title={`Edit admin ${selected?.id}`} onClose={() => setShowEdit(false)}>
-          {renderForm()}
+        <Modal title={`Edit admin ${selected?.id}`} onClose={() => !saving && setShowEdit(false)}>
+          <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0 }}>{renderForm()}</fieldset>
+          {error && <div role="alert" style={{ color: 'var(--danger)' }}>{error} <button type="button" className="btn-neutral" disabled={saving} onClick={reloadSelectedAdmin}>Reload saved admin</button></div>}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
-            <button type="button" onClick={() => setShowEdit(false)} className="btn-neutral">Cancel</button>
-            <button type="button" onClick={handleUpdate} className="btn-primary">Save</button>
+            <button type="button" onClick={() => setShowEdit(false)} className="btn-neutral" disabled={saving}>Cancel</button>
+            <button type="button" onClick={handleUpdate} className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save'}</button>
           </div>
         </Modal>
       )}
