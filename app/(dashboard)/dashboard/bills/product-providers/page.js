@@ -1026,16 +1026,25 @@ export default function BillProductProvidersPage() {
       </div>
 
       <div className="card" style={{ display: 'grid', gap: '0.85rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ display: 'grid', gap: '0.25rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-              <div style={{ fontWeight: 800 }}>Filters</div>
-              {activeAppliedFilterCount > 0 && <span style={{ padding: '0.18rem 0.5rem', borderRadius: '999px', border: '1px solid var(--border)', color: 'var(--muted)', fontSize: '12px', fontWeight: 800 }}>{activeAppliedFilterCount} applied</span>}
-            </div>
-            <div style={{ color: 'var(--muted)', fontSize: '13px' }}>Filter mappings by product, provider, active state and provider currency.</div>
+        <div style={{ display: 'flex', gap: '0.65rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap', marginRight: 'auto' }}>
+            <div style={{ fontWeight: 800 }}>Filters</div>
+            {activeAppliedFilterCount > 0 && <span style={{ padding: '0.18rem 0.5rem', borderRadius: '999px', border: '1px solid var(--border)', color: 'var(--muted)', fontSize: '12px', fontWeight: 800 }}>{activeAppliedFilterCount} applied</span>}
           </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <label htmlFor="page" style={{ margin: 0, fontSize: '13px' }}>Page</label>
+            <input id="page" type="number" min={0} max={totalPages - 1} value={currentPage} onChange={(e) => setPage(Math.min(totalPages - 1, Math.max(0, Math.trunc(Number(e.target.value)) || 0)))} style={{ width: '4.5rem', padding: '0.4rem 0.55rem' }} />
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+            <label htmlFor="size" style={{ margin: 0, fontSize: '13px' }}>Size</label>
+            <input id="size" type="number" min={1} max={200} value={size} onChange={(e) => { setSize(Math.min(200, Math.max(1, Math.trunc(Number(e.target.value)) || 1))); setPage(0); }} style={{ width: '4.5rem', padding: '0.4rem 0.55rem' }} />
+          </div>
+          <button type="button" onClick={fetchRows} disabled={loading} className="btn-primary btn-sm">{loading ? 'Loading…' : 'Refresh'}</button>
+          <button type="button" onClick={openCreate} className="btn-success btn-sm">Add mapping</button>
+          <button type="button" onClick={handleSeedGiftCards} className="btn-neutral btn-sm" disabled={seedingGiftCards}>{seedingGiftCards ? 'Seeding gift cards…' : 'Seed Gift Card Mappings'}</button>
           <button type="button" className="btn-neutral btn-sm" aria-expanded={showFilters} aria-controls="mapping-filters" onClick={() => setShowFilters(value => !value)}>{showFilters ? 'Hide filters' : 'Show filters'}</button>
         </div>
+        <div style={{ color: 'var(--muted)', fontSize: '13px' }}>Filter mappings by product, provider, active state and provider currency.</div>
         {showFilters && <form id="mapping-filters" onSubmit={event => { event.preventDefault(); setPage(0); setAppliedFilters({ ...filters, q: filters.q.trim() }); }} style={{ display: 'grid', gap: '0.85rem' }}>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap' }}>
             <button type="submit" className="btn-primary" disabled={loading}>Apply filters</button>
@@ -1053,26 +1062,6 @@ export default function BillProductProvidersPage() {
             <div><label htmlFor="mapping-currency">Provider currency</label><select id="mapping-currency" value={filters.providerCurrency} onChange={event => setFilters(value => ({ ...value, providerCurrency: event.target.value }))}><option value="">All currencies</option>{filterCurrencies.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></div>
           </div>
         </form>}
-      </div>
-
-      <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-        <div>
-          <label htmlFor="page">Page</label>
-          <input id="page" type="number" min={0} max={totalPages - 1} value={currentPage} onChange={(e) => setPage(Math.min(totalPages - 1, Math.max(0, Math.trunc(Number(e.target.value)) || 0)))} />
-        </div>
-        <div>
-          <label htmlFor="size">Size</label>
-          <input id="size" type="number" min={1} max={200} value={size} onChange={(e) => { setSize(Math.min(200, Math.max(1, Math.trunc(Number(e.target.value)) || 1))); setPage(0); }} />
-        </div>
-        <button type="button" onClick={fetchRows} disabled={loading} className="btn-primary">
-          {loading ? 'Loading…' : 'Refresh'}
-        </button>
-        <button type="button" onClick={openCreate} className="btn-success">
-          Add mapping
-        </button>
-        <button type="button" onClick={handleSeedGiftCards} className="btn-neutral" disabled={seedingGiftCards}>
-          {seedingGiftCards ? 'Seeding gift cards…' : 'Seed Gift Card Mappings'}
-        </button>
       </div>
 
       <div className="card" style={{ color: '#9a3412', fontSize: '13px', borderColor: '#fed7aa', background: '#fff7ed' }}>
