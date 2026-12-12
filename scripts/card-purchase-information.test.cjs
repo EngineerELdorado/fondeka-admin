@@ -28,7 +28,7 @@ test('all twelve localized sections round-trip independently, retaining commas, 
     row[field.name + language.suffix] = field.list ? ['  Épargne, achats\nDeuxième ligne  ', ' Second point '] : '  Frais d’aujourd’hui\nAutre ligne  ';
   }
   const draft = h.purchaseInformationDraft(row), payload = h.purchaseInformationPayload(draft);
-  assert.equal(Object.keys(payload).length, 14);
+  assert.equal(Object.keys(payload).length, 15);
   assert.equal(payload.issuerBankName, 'Example Bank');
   assert.equal(payload.cardCountryCode, '');
   assert.equal(h.purchaseInformationPayload({ ...draft, cardCountryCode: ' us ' }).cardCountryCode, 'US');
@@ -191,4 +191,17 @@ test('issuing-country selection retains configured values during lookup failures
   assert.deepEqual(props.value.prosFr, ['Français']);
   select().props.onChange({ target: { value: '' } }); await view.flush();
   assert.equal(h.purchaseInformationPayload(props.value).cardCountryCode, '');
+});
+
+
+test('card-face branding defaults hidden, uses the verified bank only on explicit selection and remains independent from pricing', async () => {
+  const h = await helpers;
+  const draft = h.purchaseInformationDraft({ issuerBankName: '  Official Bank  ', price: 10 });
+  assert.equal(draft.cardFaceBrandingMode, 'HIDDEN');
+  assert.equal(h.purchaseInformationPayload(draft).cardFaceBrandingMode, 'HIDDEN');
+  const payload = h.purchaseInformationPayload({ ...draft, cardFaceBrandingMode: 'ISSUER' });
+  assert.equal(payload.cardFaceBrandingMode, 'ISSUER'); assert.equal(payload.issuerBankName, 'Official Bank');
+  assert.throws(() => h.purchaseInformationPayload({ ...draft, cardFaceBrandingMode: 'ISSUER', issuerBankName: '' }), /issuing bank name/);
+  assert.throws(() => h.purchaseInformationPayload({ ...draft, cardFaceBrandingMode: 'APP' }), /supported card-face/);
+  assert.equal(h.purchaseInformationDetails({ cardFaceBrandingMode: 'ISSUER' }).find(row => row.label === 'Card-face branding').value, 'Issuing bank');
 });

@@ -9,9 +9,11 @@ import { regulatorVisibleFields } from '@/lib/regulator-presentation';
 
 import { useAuth } from '@/contexts/AuthContext';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
+import RegidesoProvinceSelect from '@/components/regideso/ProvinceSelect';
+import { regidesoAdminAccess } from '@/lib/regideso';
 
 const giftCardKeys = ['SPOTIFY', 'APP_STORE', 'GOOGLE_PLAY', 'NETFLIX', 'APPLE', 'AIRBNB', 'UBER'];
 
@@ -19,6 +21,7 @@ const emptyState = {
   billProductId: '',
   billProviderId: '',
   providerCurrency: 'USD',
+  regidesoProvince: '',
   rank: '',
   active: true,
   commissionPercentage: '',
@@ -73,6 +76,7 @@ const toPayload = (state) => ({
   billProductId: Number(state.billProductId) || 0,
   billProviderId: Number(state.billProviderId) || 0,
   providerCurrency: String(state.providerCurrency || 'USD').trim().toUpperCase(),
+  regidesoProvince: String(state.regidesoProvince || '').trim().toUpperCase() || null,
   rank: state.rank === '' ? null : Number(state.rank),
   commissionPercentage: state.commissionPercentage === '' ? null : Number(state.commissionPercentage),
   kwhPerUsd: state.kwhPerUsd === '' ? null : Number(state.kwhPerUsd),
@@ -157,6 +161,8 @@ const buildCegawebCatalogRefreshDraft = (row) => {
 };
 
 export default function BillProductProvidersPage() {
+  const { adminProfile } = useAuth();
+  const canManageRegideso = regidesoAdminAccess(adminProfile);
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
@@ -173,6 +179,8 @@ export default function BillProductProvidersPage() {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [draft, setDraft] = useState(emptyState);
   const [selected, setSelected] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
   const [seedingGiftCards, setSeedingGiftCards] = useState(false);
   const [zenditSearch, setZenditSearch] = useState(emptyZenditSearch);
   const [zenditGroupedBillers, setZenditGroupedBillers] = useState([]);
@@ -211,17 +219,15 @@ export default function BillProductProvidersPage() {
   useEffect(() => {
     const loadOptions = async () => {
       try {
-        const [prodRes, provRes, profilesRes] = await Promise.all([
+        const results = await Promise.allSettled([
           api.billProducts.options(new URLSearchParams({ page: '0', size: '200' })),
-          api.billProviders.list(new URLSearchParams({ page: '0', size: '200' })),
+          api.billProviders.options(),
           api.cegawebProfiles.list(new URLSearchParams({ page: '0', size: '200' }))
         ]);
-        const prodList = Array.isArray(prodRes) ? prodRes : prodRes?.content || [];
-        const provList = Array.isArray(provRes) ? provRes : provRes?.content || [];
-        const profileList = Array.isArray(profilesRes) ? profilesRes : profilesRes?.content || [];
-        setProducts(prodList);
-        setProviders(provList);
-        setCegawebProfiles(profileList);
+        [setProducts, setProviders, setCegawebProfiles].forEach((setOptions, index) => {
+          const result = results[index];
+          if (result.status === 'fulfilled') setOptions(Array.isArray(result.value) ? result.value : result.value?.content || []);
+        });
       } catch {
         // silent fail for option loading
       }
@@ -233,13 +239,15 @@ export default function BillProductProvidersPage() {
   const selectedProvider = providers.find((p) => String(p.id) === String(draft.billProviderId));
   const selectedProductName = String(selectedProduct?.name || '').toUpperCase();
   const selectedProductCode = String(selectedProduct?.code || '').toUpperCase();
-  const selectedProviderName = normalizeProviderLabel(selectedProvider);
+  const selectedProviderName = normalizeProviderLabel(selectedProvider || (String(selected?.billProviderId) === String(draft.billProviderId) ? { name: selected?.billProviderName } : null));
+  const regidesoSelected = selectedProviderName === 'REGIDESO';
   const reloadlyGiftCardProductSelected = giftCardKeys.includes(selectedProductName) || giftCardKeys.includes(selectedProductCode);
   const reloadlyUtilitiesProviderSelected = isReloadlyUtilitiesProviderLabel(selectedProviderName);
   const zenditProviderSelected = isZenditProviderLabel(selectedProviderName);
   const reloadlyProvider = providers.find((provider) => isReloadlyGiftCardProviderLabel(normalizeProviderLabel(provider)));
   const zenditProvider = providers.find((provider) => isZenditProviderLabel(normalizeProviderLabel(provider)));
-  const availableProviders = providers.filter((provider) => !isReloadlyUtilitiesProviderLabel(normalizeProviderLabel(provider)));
+  const availableProviders = providers.filter((provider) => !isReloadlyUtilitiesProviderLabel(normalizeProviderLabel(provider))
+    && (canManageRegideso || normalizeProviderLabel(provider) !== 'REGIDESO'));
 
   const columns = useMemo(() => [
     { key: 'id', label: 'ID' },
@@ -250,6 +258,7 @@ export default function BillProductProvidersPage() {
       render: (row) => (
         <div style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'wrap' }}>
           <span>{row.billProviderName || '—'}</span>
+          {row.regidesoProvince && <small style={{ color: 'var(--muted)' }}>· {row.regidesoProvince}</small>}
           {isReloadlyUtilitiesMapping(row) && (
             <span style={{ padding: '0.18rem 0.5rem', borderRadius: '999px', border: '1px solid #fed7aa', background: '#fff7ed', color: '#9a3412', fontSize: '12px', fontWeight: 800 }}>
               Retired
@@ -301,7 +310,7 @@ export default function BillProductProvidersPage() {
           {isCegawebCatalogCandidate(row) && (
             <button type="button" onClick={() => openCegawebCatalogRefresh(row)} className="btn-neutral">Refresh CGAWEB catalog</button>
           )}
-          {!isReloadlyUtilitiesMapping(row) && (
+          {!isReloadlyUtilitiesMapping(row) && (canManageRegideso || normalizeProviderLabel({ name: row.billProviderName }) !== 'REGIDESO') && (
             <>
               <button type="button" onClick={() => openEdit(row)} className="btn-neutral">Edit</button>
               <button type="button" onClick={() => setConfirmDelete(row)} className="btn-danger">Delete</button>
@@ -310,7 +319,7 @@ export default function BillProductProvidersPage() {
         </div>
       )
     }
-  ], []);
+  ], [canManageRegideso]);
 
   const resetZenditState = () => {
     setZenditSearch(emptyZenditSearch);
@@ -319,12 +328,14 @@ export default function BillProductProvidersPage() {
   };
 
   const closeCreate = () => {
+    if (saveLock.current) return;
     setShowCreate(false);
     setDraft(emptyState);
     resetZenditState();
   };
 
   const closeEdit = () => {
+    if (saveLock.current) return;
     setShowEdit(false);
     setDraft(emptyState);
     setSelected(null);
@@ -345,6 +356,7 @@ export default function BillProductProvidersPage() {
       billProductId: row.billProductId ?? '',
       billProviderId: row.billProviderId ?? '',
       providerCurrency: row.providerCurrency || 'USD',
+      regidesoProvince: row.regidesoProvince ?? '',
       rank: row.rank ?? '',
       commissionPercentage: row.commissionPercentage ?? '',
       kwhPerUsd: row.kwhPerUsd ?? '',
@@ -470,6 +482,12 @@ export default function BillProductProvidersPage() {
   const validateDraft = () => {
     if (!draft.billProductId) return 'Select a bill product.';
     if (!draft.billProviderId) return 'Select a bill provider.';
+    if (regidesoSelected) {
+      if (!canManageRegideso) return 'Only unrestricted Admin and Super Admin users can configure REGIDESO.';
+      if (selectedProductCode !== 'REGIDESO' && !(showEdit && !selectedProductCode && String(draft.billProductId) === String(selected?.billProductId))) return 'Select the REGIDESO bill product.';
+      if (!/^[A-Z0-9_-]{2,16}$/.test(draft.regidesoProvince)) return 'Select a REGIDESO province.';
+      if (!['CDF', 'USD'].includes(draft.providerCurrency)) return 'Choose CDF or USD as the invoice payment currency.';
+    }
     if (zenditProviderSelected) {
       if (!draft.zenditBrand || !draft.zenditCountry || !draft.zenditSubType) {
         return 'Select a grouped Zendit biller before saving a ZENDIT mapping.';
@@ -480,6 +498,7 @@ export default function BillProductProvidersPage() {
   };
 
   const handleCreate = async () => {
+    if (saveLock.current) return;
     const validationError = validateDraft();
     if (validationError) {
       setError(validationError);
@@ -487,18 +506,20 @@ export default function BillProductProvidersPage() {
     }
     setError(null);
     setInfo(null);
+    saveLock.current = true; setSaving(true);
     try {
       await api.billProductBillProviders.create(toPayload(draft));
       setInfo('Created mapping.');
+      saveLock.current = false;
       closeCreate();
       fetchRows();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { saveLock.current = false; setSaving(false); }
   };
 
   const handleUpdate = async () => {
-    if (!selected?.id) return;
+    if (saveLock.current || !selected?.id) return;
     const validationError = validateDraft();
     if (validationError) {
       setError(validationError);
@@ -506,14 +527,16 @@ export default function BillProductProvidersPage() {
     }
     setError(null);
     setInfo(null);
+    saveLock.current = true; setSaving(true);
     try {
       await api.billProductBillProviders.update(selected.id, toPayload(draft));
       setInfo(`Updated mapping ${selected.id}.`);
+      saveLock.current = false;
       closeEdit();
       fetchRows();
     } catch (err) {
       setError(err.message);
-    }
+    } finally { saveLock.current = false; setSaving(false); }
   };
 
   const handleDelete = async () => {
@@ -805,7 +828,7 @@ export default function BillProductProvidersPage() {
           </div>
         )}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+      {!regidesoSelected && <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
         <label htmlFor="cegawebProfileKey">CegaWeb profile</label>
         <select id="cegawebProfileKey" value={draft.cegawebProfileKey} onChange={(e) => setDraft((prev) => ({ ...prev, cegawebProfileKey: e.target.value }))}>
           <option value="">Inherit provider</option>
@@ -815,17 +838,21 @@ export default function BillProductProvidersPage() {
             </option>
           ))}
         </select>
-      </div>
+      </div>}
+      {regidesoSelected && canManageRegideso && <RegidesoProvinceSelect key={`${selected?.id || 'new'}:${draft.billProviderId}`} value={draft.regidesoProvince} onChange={value => setDraft(previous => ({ ...previous, regidesoProvince: value }))} disabled={saving} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-        <label htmlFor="providerCurrency">Provider currency</label>
-        <input
+        <label htmlFor="providerCurrency">{regidesoSelected ? 'Invoice payment currency' : 'Provider currency'}</label>
+        {regidesoSelected ? <select id="providerCurrency" value={draft.providerCurrency} required onChange={event => setDraft(previous => ({ ...previous, providerCurrency: event.target.value }))}>
+          {!['CDF', 'USD'].includes(draft.providerCurrency) && <option value={draft.providerCurrency}>{draft.providerCurrency || 'Select currency'}</option>}
+          <option value="CDF">CDF</option><option value="USD">USD</option>
+        </select> : <input
           id="providerCurrency"
           value={draft.providerCurrency}
           onChange={(e) => setDraft((prev) => ({ ...prev, providerCurrency: e.target.value.toUpperCase() }))}
           placeholder="USD"
           maxLength={3}
-        />
-        <div style={{ color: 'var(--muted)', fontSize: '12px' }}>Currency submitted to the bill provider. Old records default to USD.</div>
+        />}
+        <div style={{ color: 'var(--muted)', fontSize: '12px' }}>{regidesoSelected ? 'Currency paid to REGIDESO, separate from the customer wallet. USD requires a provider-supplied USD invoice balance.' : 'Currency submitted to the bill provider. Old records default to USD.'}</div>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
         <label htmlFor="rank">Rank</label>
@@ -835,10 +862,10 @@ export default function BillProductProvidersPage() {
         <label htmlFor="commissionPercentage">Commission (%)</label>
         <input id="commissionPercentage" type="number" step="0.01" value={draft.commissionPercentage} onChange={(e) => setDraft((prev) => ({ ...prev, commissionPercentage: e.target.value }))} />
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+      {!regidesoSelected && <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
         <label htmlFor="kwhPerUsd">kWh per USD</label>
         <input id="kwhPerUsd" type="number" step="0.0001" value={draft.kwhPerUsd} onChange={(e) => setDraft((prev) => ({ ...prev, kwhPerUsd: e.target.value }))} />
-      </div>
+      </div>}
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         <input id="active" type="checkbox" checked={draft.active} onChange={(e) => setDraft((prev) => ({ ...prev, active: e.target.checked }))} />
         <label htmlFor="active">Active</label>
@@ -1024,13 +1051,14 @@ export default function BillProductProvidersPage() {
               <div style={{ fontWeight: 700 }}>Add mapping</div>
               <button type="button" onClick={closeCreate} style={{ border: 'none', background: 'transparent', fontSize: '18px', cursor: 'pointer', color: 'var(--text)' }}>×</button>
             </div>
-            {renderForm()}
+            <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0 }}>{renderForm()}</fieldset>
+            {error && <div role="alert" style={{ color: 'var(--danger)' }}>{error}</div>}
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button type="button" onClick={closeCreate} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)' }}>
+              <button type="button" onClick={closeCreate} disabled={saving} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)' }}>
                 Cancel
               </button>
-              <button type="button" onClick={handleCreate} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: '#22c55e', color: '#fff' }}>
-                Create
+              <button type="button" onClick={handleCreate} disabled={saving} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: '#22c55e', color: '#fff' }}>
+                {saving ? 'Creating…' : 'Create'}
               </button>
             </div>
           </div>
@@ -1044,13 +1072,14 @@ export default function BillProductProvidersPage() {
               <div style={{ fontWeight: 700 }}>Edit mapping {selected?.id}</div>
               <button type="button" onClick={closeEdit} style={{ border: 'none', background: 'transparent', fontSize: '18px', cursor: 'pointer', color: 'var(--text)' }}>×</button>
             </div>
-            {renderForm()}
+            <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0 }}>{renderForm()}</fieldset>
+            {error && <div role="alert" style={{ color: 'var(--danger)' }}>{error}</div>}
             <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
-              <button type="button" onClick={closeEdit} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)' }}>
+              <button type="button" onClick={closeEdit} disabled={saving} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)' }}>
                 Cancel
               </button>
-              <button type="button" onClick={handleUpdate} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: '#f97316', color: '#fff' }}>
-                Save
+              <button type="button" onClick={handleUpdate} disabled={saving} style={{ padding: '0.65rem 0.95rem', borderRadius: '10px', border: '1px solid var(--border)', background: '#f97316', color: '#fff' }}>
+                {saving ? 'Saving…' : 'Save'}
               </button>
             </div>
           </div>
@@ -1070,6 +1099,7 @@ export default function BillProductProvidersPage() {
                 { label: 'Product', value: selected?.billProductName || selected?.billProductId },
                 { label: 'Provider', value: selected?.billProviderName || selected?.billProviderId },
                 { label: 'Provider currency', value: selected?.providerCurrency || 'USD' },
+                ...(selected?.regidesoProvince ? [{ label: 'REGIDESO province', value: selected.regidesoProvince }] : []),
                 { label: 'Zendit brand', value: selected?.zenditBrand ?? '—' },
                 { label: 'Zendit country', value: selected?.zenditCountry ?? '—' },
                 { label: 'Zendit subtype', value: selected?.zenditSubType ?? '—' },

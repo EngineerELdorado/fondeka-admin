@@ -19,6 +19,8 @@ import { DataTable } from '@/components/DataTable';
 import TableText, { TableCellLines } from '@/components/TableCell';
 import ResellerTransactionPanel from '@/components/resellers/TransactionInspector';
 import OsmoseTransactionPanel from '@/components/osmose/TransactionPanel';
+import RegidesoPaymentCheck from '@/components/regideso/PaymentCheck';
+import { isRegidesoPayment } from '@/lib/regideso';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/lib/api';
@@ -1683,7 +1685,7 @@ export default function TransactionsPage() {
   }, [isSuperAdmin, selected, selectedPawapayDepositId]);
 
   const canRefetchBillStatus = useMemo(() => {
-    if (!selected) return false;
+    if (!selected || isRegidesoPayment(selected)) return false;
     const service = String(selected.service || '').toUpperCase();
     const status = String(selected.status || '').toUpperCase();
     if (service !== 'BILL_PAYMENTS') return false;
@@ -1691,7 +1693,7 @@ export default function TransactionsPage() {
   }, [selected]);
 
   const canRetryPostWebhook = useMemo(() => {
-    if (!selected) return false;
+    if (!selected || isRegidesoPayment(selected)) return false;
     const status = normalizeEnumKey(selected.status);
     return ['FUNDED', 'PROCESSING', 'EXECUTING', 'UNKNOWN', 'UNKOWN', 'MANUAL_INTERVENTION_REQUIRED'].includes(status);
   }, [selected]);
@@ -2760,6 +2762,11 @@ export default function TransactionsPage() {
             </div> : null}
             <ResellerTransactionPanel key={selected?.id} transaction={selected} />
             <OsmoseTransactionPanel transaction={selected} onTransaction={resource => setSelected(previous => String(previous?.transactionId || previous?.id) === String(resource.transactionId || resource.id) ? { ...previous, ...resource } : previous)} />
+            <RegidesoPaymentCheck transaction={selected} onTransaction={resource => {
+              setSelected(previous => String(previous?.transactionId || previous?.id) === String(resource.transactionId || resource.id) ? { ...previous, ...resource } : previous);
+              if (resource.status !== selected?.status) { void fetchRows(); void loadReceipt(resource.transactionId || resource.id); }
+              if (showInvestigation) void loadInvestigationTimeline(resource);
+            }} />
             <DetailGrid
               rows={[
                 { label: 'Transaction ID', value: selected?.transactionId || selected?.id },

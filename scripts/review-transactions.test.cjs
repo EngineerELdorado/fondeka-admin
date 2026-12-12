@@ -1,4 +1,5 @@
 const {test} = require('node:test');
+const regidesoHelpers = import('data:text/javascript;base64,' + Buffer.from(require('node:fs').readFileSync(require('node:path').join(__dirname, '../lib/regideso.js'), 'utf8')).toString('base64'));
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const {mountComponent} = require('./helpers/date-filter-modules.cjs');
@@ -20,7 +21,7 @@ async function fixture(t, {mode = true, read, query = ''} = {}) {
     paymentMethods:{options:async()=>catalogues.paymentMethods},paymentProviders:{list:async()=>catalogues.paymentProviders},paymentMethodPaymentProviders:{options:async()=>catalogues.pmps},billProducts:{options:async()=>catalogues.billProducts},billProviders:{list:noop},countries:{options:async()=>catalogues.countries}};
   const stubs = Object.fromEntries(['ResponsiveTable','TransactionStatusBadge','transactions/ProviderEndpoint','TableCell','resellers/TransactionInspector','osmose/TransactionPanel'].map(name=>['@/components/'+name,{__esModule:true,default:name,TableCellLines:'lines'}]));
   const view = await mountComponent(path.join(__dirname,'../app/(dashboard)/dashboard/transactions/page.js'), {modules:{...stubs,
-    '@/lib/api':{api},'@/contexts/AuthContext':{useAuth:()=>({enableRegulatorMode:state.mode,session:null})},'@/contexts/ToastContext':{useToast:()=>({pushToast(){}})},
+    '@/lib/regideso':await regidesoHelpers,'@/components/regideso/PaymentCheck':{__esModule:true,default:'regideso-check'},'@/lib/api':{api},'@/contexts/AuthContext':{useAuth:()=>({enableRegulatorMode:state.mode,session:null})},'@/contexts/ToastContext':{useToast:()=>({pushToast(){}})},
     'next/navigation':{useRouter:()=>({push(){},replace(){}}),useSearchParams:()=>params},'@/components/DataTable':{DataTable:'table'},'@/components/CatalogSelect':{CatalogSelect:'select'},
     '@/components/RegulatorPresentation':{PresentationLink:'a',PresentationSelect:'select',RegulatorRecord:'record',RegulatorField:'field',NonRegulatorContent:'normal'},
     '@/lib/regulator-presentation':{isRegulatorRestrictedRecord:()=>false,regulatorVisibleFields:rows=>rows},'@/lib/payout-failover':{payoutCapabilities:()=>({})},'@/lib/payout-manual-retry':{manualRetryCandidate:()=>false,manualRetryHref:()=>''},'@/lib/manual-tv':{tvCompletionExpiration:()=>null},'@/lib/payment-method-labels':{paymentMethodAdminLabel:r=>r.name,paymentMethodRouteAdminLabel:r=>r.id}

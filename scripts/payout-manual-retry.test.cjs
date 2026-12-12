@@ -271,6 +271,7 @@ async function transactions({ supported = true, role = 'ADMIN', transaction = nu
       accounts: { list: async () => [] }, auditLogs: { list: async () => [] }, paymentMethods: { options: async () => [] }, paymentProviders: { list: async () => [] }, paymentMethodPaymentProviders: { options: async () => [] }, billProducts: { options: async () => [] }, billProviders: { list: async () => [] } } },
     '@/components/ResponsiveTable': { __esModule: true, default: 'responsive' }, '@/components/TransactionStatusBadge': { __esModule: true, default: 'badge' },
     '@/components/osmose/TransactionPanel': { __esModule: true, default: 'osmose' },
+    '@/components/regideso/PaymentCheck': { __esModule: true, default: 'regideso-check' }, '@/lib/regideso': await load('lib/regideso.js'),
     '@/components/CatalogSelect': { CatalogSelect: 'select' }, '@/components/RegulatorPresentation': { RegulatorRecord: 'record', PresentationSelect: 'select', NonRegulatorContent: 'normal', PresentationLink: 'a', RegulatorField: 'field' },
     '@/lib/regulator-presentation': { isRegulatorRestrictedRecord: () => false, regulatorVisibleFields: rows => rows },
     '@/components/DataTable': { DataTable: 'table' }, '@/components/TableCell': { __esModule: true, default: 'text-cell', TableCellLines: 'lines' },
@@ -310,4 +311,11 @@ test('TV transaction reconciliation restores the expiration field and checks bac
       assert.equal(view.nodes().find(node => node.props.id === 'manualReconciliationNextExpirationDate').props.value, '2027-02-28');
     }
   }
+});
+
+test('REGIDESO details expose the dedicated GET-only inquiry flow without generic fulfillment retry or bill refetch', async t => {
+  const view = await transactions({ transaction: { transactionId: 124121, reference: 'TXREGIDESO', service: 'BILL_PAYMENTS', action: 'PAY_WATER_BILL', billProductName: 'Regideso', status: 'MANUAL_INTERVENTION_REQUIRED', amount: 10, currency: 'USD' } });
+  t.after(() => view.unmount());
+  assert.ok(view.nodes().some(node => node.type === 'regideso-check' && node.props.transaction.transactionId === 124121));
+  assert.ok(!view.nodes().some(node => node.type === 'button' && ['Retry', 'Refetch bill status'].includes(node.props.children)));
 });

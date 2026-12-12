@@ -20,6 +20,14 @@ export default function CardPurchaseInformationFields({ value, onChange, countri
         <span style={{ color: 'var(--muted)', fontSize: 12 }}>Use the bank’s official name. Leave empty if it has not been confirmed.</span>
       </div>
       <div style={{ display: 'grid', gap: '0.3rem' }}>
+        <label htmlFor="cardFaceBrandingMode">Card-face branding</label>
+        <select id="cardFaceBrandingMode" value={value.cardFaceBrandingMode || 'HIDDEN'} onChange={event => update('cardFaceBrandingMode', event.target.value)}>
+          <option value="HIDDEN">Hidden</option>
+          <option value="ISSUER">Issuing bank name</option>
+        </select>
+        <span style={{ color: 'var(--muted)', fontSize: 12 }}>Controls both sides of issued virtual cards. Hidden removes the wordmark; issuing bank uses the confirmed name above. Visa/Mastercard logos are independent. Requires a compatible app version.</span>
+      </div>
+      <div style={{ display: 'grid', gap: '0.3rem' }}>
         <label htmlFor="cardCountryCode">Issuing country</label>
         <select id="cardCountryCode" value={selectedCountry} onChange={event => update('cardCountryCode', event.target.value)}>
           <option value="">Not configured</option>
