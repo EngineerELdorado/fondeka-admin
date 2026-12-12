@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { anchorFeeCopy } from '@/lib/anchor-fee-copy';
 
 const STORAGE_KEY = 'fondeka-admin-locale';
 const SUPPORTED_LOCALES = ['en', 'fr'];
@@ -1199,6 +1200,9 @@ const messages = {
 };
 
 const LocaleContext = createContext(undefined);
+for (const language of ['en', 'fr']) {
+  Object.entries(anchorFeeCopy[language]).forEach(([key, value]) => { messages[language][`anchorFees.${key}`] = value; });
+}
 
 const detectLocale = () => {
   if (typeof window === 'undefined') return 'en';

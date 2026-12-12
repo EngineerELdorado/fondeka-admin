@@ -7,6 +7,7 @@ const { mountComponent } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 const load = file => import('data:text/javascript;base64,' + Buffer.from(readFileSync(path.join(root, file), 'utf8')).toString('base64'));
 const helpers = load('lib/regideso.js');
+const mappingFilters = load('lib/bill-product-provider-filters.js');
 const profile = { role: 'ADMIN', reportAccess: { restricted: false } };
 const transaction = { transactionId: 124121, reference: 'TX123456789012', service: 'BILL_PAYMENTS', action: 'PAY_WATER_BILL', billProductName: 'Regideso', status: 'MANUAL_INTERVENTION_REQUIRED' };
 const sites = [{ id: 'province-1', name: 'Development Equateur', acronym: 'EQT', simulated: true }, { id: 'province-2', name: 'Katanga', acronym: 'KAT' }];
@@ -59,9 +60,9 @@ async function mapping(t, options = {}) {
   const row = { id: 8, billProductId: 91, billProviderId: 12, billProviderName: 'REGIDESO', billProductName: 'Water', regidesoProvince: 'EQT', providerCurrency: 'CDF', rank: 2, active: true, commissionPercentage: 1.75, kwhPerUsd: 4, cegawebProfileKey: 'preserved', ...options.row };
   const state = { writes: [], row, products: [{ id: 91, code: 'REGIDESO', name: 'REGIDESO', displayName: 'Water' }, { id: 92, code: 'SOCODEE' }] };
   const api = { billProducts: { options: async () => state.products }, billProviders: { options: async () => [{ id: 12, name: 'REGIDESO' }, { id: 13, name: 'UMEME' }] },
-    cegawebProfiles: { list: async () => { throw failure(503); } }, billProductBillProviders: { list: async () => [state.row], create: async body => { state.writes.push({ body }); return options.save?.(body); }, update: async (id, body) => { state.writes.push({ id, body }); return options.save?.(body); } } };
+    cegawebProfiles: { list: async () => { throw failure(503); } }, billProductBillProviders: { listAll: async () => [state.row], create: async body => { state.writes.push({ body }); return options.save?.(body); }, update: async (id, body) => { state.writes.push({ id, body }); return options.save?.(body); } } };
   const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/bills/product-providers/page.js'), { props: {}, modules: {
-    '@/lib/api': { api }, '@/lib/regideso': await helpers, '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, enableRegulatorMode: false }) },
+    '@/lib/api': { api }, '@/lib/regideso': await helpers, '@/lib/bill-product-provider-filters': await mappingFilters, '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, enableRegulatorMode: false }) },
     '@/components/regideso/ProvinceSelect': { __esModule: true, default: 'province-selector' }, '@/components/ResponsiveTable': { __esModule: true, default: 'table' },
     '@/components/CatalogSelect': { CatalogSelect: 'select' }, '@/components/DataTable': { DataTable: 'data-table' }, '@/components/RegulatorPresentation': { RegulatorRecord: 'div', PresentationLink: 'a', RegulatorField: 'div' }, '@/lib/regulator-presentation': { regulatorVisibleFields: values => values }
   } }); t.after(() => view.unmount()); await view.flush();

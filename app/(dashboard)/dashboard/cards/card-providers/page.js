@@ -5,6 +5,8 @@ import { NonRegulatorContent, PresentationLink as Link } from '@/components/Regu
 import { regulatorVisibleFields } from '@/lib/regulator-presentation';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useLocale } from '@/contexts/LocaleContext';
+import { anchorFeeAccess } from '@/lib/anchor-fee-collection';
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
@@ -78,6 +80,7 @@ const DetailGrid = ({ rows }) => { const { enableRegulatorMode } = useAuth(); re
   </div>); };
 
 export default function CardProvidersPage() {
+  const { adminProfile } = useAuth(), { t } = useLocale();
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
@@ -263,9 +266,12 @@ export default function CardProvidersPage() {
           <div style={{ fontWeight: 800, fontSize: '20px' }}>Card Providers</div>
           <div style={{ color: 'var(--muted)' }}>Issuing providers and active state.</div>
         </div>
+        <div style={{ display: 'flex', gap: '.55rem', flexWrap: 'wrap' }}>
+        {anchorFeeAccess(adminProfile) ? <Link href="/dashboard/cards/anchor-fees" className="btn-primary">{t('anchorFees.title')}</Link> : null}
         <Link href="/dashboard/cards" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           ← Cards hub
         </Link>
+        </div>
       </div>
 
       <NonRegulatorContent><div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>

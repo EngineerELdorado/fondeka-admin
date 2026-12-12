@@ -1,6 +1,9 @@
 'use client';
 
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
+import { useAuth } from '@/contexts/AuthContext';
+import { useLocale } from '@/contexts/LocaleContext';
+import { anchorFeeAccess } from '@/lib/anchor-fee-collection';
 
 const sections = [
   { href: '/dashboard/cards/card-products', title: 'Card Products', blurb: 'Brands, logo, rank and activation.' },
@@ -16,6 +19,7 @@ const sections = [
 ];
 
 export default function CardsHubPage() {
+  const { adminProfile } = useAuth(), { t } = useLocale();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
@@ -23,7 +27,7 @@ export default function CardsHubPage() {
         <div style={{ color: 'var(--muted)' }}>Choose a cards area to manage with focused UIs.</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '1rem' }}>
-        {sections.map((item) => (
+        {[...sections.slice(0, 2), ...(anchorFeeAccess(adminProfile) ? [{ href: '/dashboard/cards/anchor-fees', title: t('anchorFees.title'), blurb: t('anchorFees.subtitle') }] : []), ...sections.slice(2)].map((item) => (
           <Link
             key={item.href}
             href={item.href}

@@ -8,6 +8,7 @@ import { RegulatorRecord, PresentationSelect, NonRegulatorContent, PresentationL
 import { regulatorVisibleFields, isRegulatorRestrictedRecord } from '@/lib/regulator-presentation';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
 import { useAuth } from '@/contexts/AuthContext';
@@ -219,6 +220,8 @@ const fiatWalletLabel = (wallet) => {
 
 export default function CardsPage() {
   const { session } = useAuth();
+  const searchParams = useSearchParams();
+  const linkedCardId = searchParams.get('cardId');
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
@@ -550,6 +553,15 @@ export default function CardsPage() {
     setProviderTxStartDate('');
     setProviderTxEndDate('');
   };
+
+  useEffect(() => {
+    if (!isSuperAdmin || !/^[1-9]\d*$/.test(linkedCardId || '') || !Number.isSafeInteger(Number(linkedCardId))) return;
+    let active = true;
+    api.cards.get(linkedCardId).then(card => {
+      if (active && String(card?.id) === linkedCardId) openDetail(card);
+    }).catch(error => { if (active) setError(error.message); });
+    return () => { active = false; };
+  }, [linkedCardId, isSuperAdmin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openAdjustment = (mode) => {
     setAdjustmentMode(mode);

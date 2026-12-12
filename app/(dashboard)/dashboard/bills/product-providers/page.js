@@ -9,11 +9,12 @@ import { regulatorVisibleFields } from '@/lib/regulator-presentation';
 
 import { useAuth } from '@/contexts/AuthContext';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
 import RegidesoProvinceSelect from '@/components/regideso/ProvinceSelect';
 import { regidesoAdminAccess } from '@/lib/regideso';
+import { emptyMappingFilters, filterBillProductMappings, mappingFilterCount, mappingFilterOptions } from '@/lib/bill-product-provider-filters';
 
 const giftCardKeys = ['SPOTIFY', 'APP_STORE', 'GOOGLE_PLAY', 'NETFLIX', 'APPLE', 'AIRBNB', 'UBER'];
 
@@ -166,6 +167,10 @@ export default function BillProductProvidersPage() {
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
+  const [filters, setFilters] = useState(emptyMappingFilters);
+  const [appliedFilters, setAppliedFilters] = useState(emptyMappingFilters);
+  const [showFilters, setShowFilters] = useState(false);
+  const listSequence = useRef(0), mounted = useRef(false);
   const [products, setProducts] = useState([]);
   const [providers, setProviders] = useState([]);
   const [cegawebProfiles, setCegawebProfiles] = useState([]);
@@ -195,26 +200,35 @@ export default function BillProductProvidersPage() {
   const [cegawebCatalogError, setCegawebCatalogError] = useState(null);
   const [cegawebCatalogWarningsAcknowledged, setCegawebCatalogWarningsAcknowledged] = useState(false);
 
-  const fetchRows = async () => {
+  const fetchRows = useCallback(async () => {
+    const sequence = ++listSequence.current;
     setLoading(true);
     setError(null);
     try {
-      const params = new URLSearchParams();
-      params.set('page', String(page));
-      params.set('size', String(size));
-      const res = await api.billProductBillProviders.list(params);
-      const list = Array.isArray(res) ? res : res?.content || [];
-      setRows(list || []);
+      const list = await api.billProductBillProviders.listAll();
+      if (!Array.isArray(list)) throw new Error('The mapping catalogue could not be read. Refresh to try again.');
+      if (mounted.current && sequence === listSequence.current) setRows(list);
     } catch (err) {
-      setError(err.message);
+      if (mounted.current && sequence === listSequence.current) { setError(err.message); setRows([]); }
     } finally {
-      setLoading(false);
+      if (mounted.current && sequence === listSequence.current) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
+    mounted.current = true;
     fetchRows();
-  }, [page, size]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { mounted.current = false; };
+  }, [fetchRows]);
+
+  const filteredRows = useMemo(() => filterBillProductMappings(rows, appliedFilters, products, providers), [rows, appliedFilters, products, providers]);
+  const totalPages = Math.max(1, Math.ceil(filteredRows.length / size));
+  const currentPage = Math.min(page, totalPages - 1);
+  const pageRows = filteredRows.slice(currentPage * size, (currentPage + 1) * size);
+  const activeAppliedFilterCount = mappingFilterCount(appliedFilters);
+  const filterProducts = useMemo(() => mappingFilterOptions(products, rows, 'product'), [products, rows]);
+  const filterProviders = useMemo(() => mappingFilterOptions(providers, rows, 'provider'), [providers, rows]);
+  const filterCurrencies = useMemo(() => [...new Set(rows.map(row => String(row.providerCurrency || 'USD').toUpperCase()))].sort(), [rows]);
 
   useEffect(() => {
     const loadOptions = async () => {
@@ -1011,14 +1025,44 @@ export default function BillProductProvidersPage() {
         </Link>
       </div>
 
+      <div className="card" style={{ display: 'grid', gap: '0.85rem' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div style={{ display: 'grid', gap: '0.25rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div style={{ fontWeight: 800 }}>Filters</div>
+              {activeAppliedFilterCount > 0 && <span style={{ padding: '0.18rem 0.5rem', borderRadius: '999px', border: '1px solid var(--border)', color: 'var(--muted)', fontSize: '12px', fontWeight: 800 }}>{activeAppliedFilterCount} applied</span>}
+            </div>
+            <div style={{ color: 'var(--muted)', fontSize: '13px' }}>Filter mappings by product, provider, active state and provider currency.</div>
+          </div>
+          <button type="button" className="btn-neutral btn-sm" aria-expanded={showFilters} aria-controls="mapping-filters" onClick={() => setShowFilters(value => !value)}>{showFilters ? 'Hide filters' : 'Show filters'}</button>
+        </div>
+        {showFilters && <form id="mapping-filters" onSubmit={event => { event.preventDefault(); setPage(0); setAppliedFilters({ ...filters, q: filters.q.trim() }); }} style={{ display: 'grid', gap: '0.85rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button type="submit" className="btn-primary" disabled={loading}>Apply filters</button>
+            <button type="button" className="btn-neutral" disabled={loading} onClick={() => { setFilters(emptyMappingFilters); setAppliedFilters(emptyMappingFilters); setPage(0); }}>Reset</button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))', gap: '0.75rem' }}>
+            <div><label htmlFor="mapping-search">Search</label><input id="mapping-search" value={filters.q} maxLength={200} placeholder="Name, code, ID, province or metadata" onChange={event => setFilters(value => ({ ...value, q: event.target.value }))} /></div>
+            <div><label htmlFor="mapping-product">Product</label><CatalogSelect id="mapping-product" aria-label="Filter by bill product" kind="bill-product" records={filterProducts} value={filters.billProductId} onChange={event => setFilters(value => ({ ...value, billProductId: event.target.value }))}>
+              <option value="">All products</option>{filterProducts.map(product => <option key={product.id} value={String(product.id)}>{product.displayName || product.name || `#${product.id}`}</option>)}
+            </CatalogSelect></div>
+            <div><label htmlFor="mapping-provider">Provider</label><CatalogSelect id="mapping-provider" aria-label="Filter by bill provider" kind="bill-provider" records={filterProviders} value={filters.billProviderId} onChange={event => setFilters(value => ({ ...value, billProviderId: event.target.value }))}>
+              <option value="">All providers</option>{filterProviders.map(provider => <option key={provider.id} value={String(provider.id)}>{provider.displayName || provider.name || `#${provider.id}`}</option>)}
+            </CatalogSelect></div>
+            <div><label htmlFor="mapping-active">Active</label><select id="mapping-active" value={filters.active} onChange={event => setFilters(value => ({ ...value, active: event.target.value }))}><option value="">All states</option><option value="true">Active</option><option value="false">Inactive</option></select></div>
+            <div><label htmlFor="mapping-currency">Provider currency</label><select id="mapping-currency" value={filters.providerCurrency} onChange={event => setFilters(value => ({ ...value, providerCurrency: event.target.value }))}><option value="">All currencies</option>{filterCurrencies.map(currency => <option key={currency} value={currency}>{currency}</option>)}</select></div>
+          </div>
+        </form>}
+      </div>
+
       <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <div>
           <label htmlFor="page">Page</label>
-          <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Number(e.target.value))} />
+          <input id="page" type="number" min={0} max={totalPages - 1} value={currentPage} onChange={(e) => setPage(Math.min(totalPages - 1, Math.max(0, Math.trunc(Number(e.target.value)) || 0)))} />
         </div>
         <div>
           <label htmlFor="size">Size</label>
-          <input id="size" type="number" min={1} value={size} onChange={(e) => setSize(Number(e.target.value))} />
+          <input id="size" type="number" min={1} max={200} value={size} onChange={(e) => { setSize(Math.min(200, Math.max(1, Math.trunc(Number(e.target.value)) || 1))); setPage(0); }} />
         </div>
         <button type="button" onClick={fetchRows} disabled={loading} className="btn-primary">
           {loading ? 'Loading…' : 'Refresh'}
@@ -1042,7 +1086,7 @@ export default function BillProductProvidersPage() {
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}
       {info && <div className="card" style={{ color: '#15803d', fontWeight: 700 }}>{info}</div>}
 
-      <DataTable columns={columns} rows={rows} page={page} pageSize={size} onPageChange={setPage} emptyLabel="No mappings found" />
+      <DataTable columns={columns} rows={pageRows} page={currentPage} pageSize={size} totalPages={totalPages} totalElements={filteredRows.length} onPageChange={setPage} emptyLabel={loading ? 'Loading mappings…' : error ? 'Mappings could not be loaded' : 'No mappings found'} />
 
       {showCreate && (
         <div className="modal-backdrop">

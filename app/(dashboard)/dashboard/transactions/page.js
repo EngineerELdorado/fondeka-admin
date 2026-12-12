@@ -6,6 +6,8 @@ import { dateFilterMillis, assertDateFilterRange } from '@/lib/date-filters';
 import ResponsiveTable from '@/components/ResponsiveTable';
 import TransactionStatusBadge from '@/components/TransactionStatusBadge';
 import ProviderEndpoint from '@/components/transactions/ProviderEndpoint';
+import AnchorFeeTimelineEvent from '@/components/anchor-fees/TimelineEvent';
+import { feeAmountFields } from '@/lib/anchor-fee-collection';
 
 import { CatalogSelect } from '@/components/CatalogSelect';
 import { RegulatorRecord, PresentationSelect, NonRegulatorContent, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
@@ -55,6 +57,7 @@ const actionOptions = [
   'BUY_CARD',
   'CARD_ONLINE_PAYMENT',
   'CARD_PAYMENT_REVERSAL',
+  'CARD_SERVICE_FEE',
   'BUY_CRYPTO',
   'CONVERT_FIAT',
   'SELL_CRYPTO',
@@ -172,6 +175,7 @@ const actionLabels = {
   BUY_CARD: 'Buy card',
   CARD_ONLINE_PAYMENT: 'Card online payment',
   CARD_PAYMENT_REVERSAL: 'Card payment reversal',
+  CARD_SERVICE_FEE: 'Card service fee',
   BUY_CRYPTO: 'Buy crypto',
   SELL_CRYPTO: 'Sell crypto',
   RECEIVE_CRYPTO: 'Receive crypto',
@@ -1485,7 +1489,7 @@ export default function TransactionsPage() {
         key: 'amount',
         label: 'Amount',
         priority: 1,
-        render: (row) => formatLocalAndUsd(row, 'amount', 'currency', 'usdAmount', true)
+        render: (row) => formatLocalAndUsd(feeAmountFields(row), 'amount', 'currency', 'usdAmount', true)
       },
       {
         key: 'paymentMethodName',
@@ -2782,7 +2786,7 @@ export default function TransactionsPage() {
                 { label: 'Effect', value: selected?.balanceEffect },
                 { label: 'Status', value: selected?.status },
                 { label: 'Updated at', value: formatDateTime(selected?.updatedAt) },
-                { label: 'Amount', value: formatLocalAndUsd(selected, 'amount', 'currency', 'usdAmount') },
+                { label: selected?.action === 'CARD_SERVICE_FEE' ? 'Fee amount' : 'Amount', value: formatLocalAndUsd(feeAmountFields(selected), 'amount', 'currency', 'usdAmount') },
                 { label: 'USD FX rate', value: selected?.usdFxRate ?? '—' },
                 ...(isSelectedLoanTransaction
                   ? [
@@ -3796,6 +3800,7 @@ export default function TransactionsPage() {
                                 />
                               )}
                               <NonRegulatorContent><ProviderEndpoint event={item} onCopy={copyToClipboard} /></NonRegulatorContent>
+                              <NonRegulatorContent><AnchorFeeTimelineEvent event={item} /></NonRegulatorContent>
                               {hasPayload || hasError || hasLastError ? (
                                 <details className="transaction-timeline-payload">
                                   <summary style={{ cursor: 'pointer', fontWeight: 800 }}>Payload</summary>
