@@ -8,7 +8,7 @@ const load = file => import(`data:text/javascript;base64,${Buffer.from(readFileS
 
 test('settings categories and search preserve canonical flag keys and handle readable names', async () => {
   const h = await load('lib/feature-flags-workspace.js');
-  for (const [key, category] of Object.entries({ 'business_api.bill_products.snel_goma.enabled': 'api', 'wallet.inter_transfer.enabled': 'payments', 'transactions.cross_border.enabled': 'payments', 'commerce.enabled': 'commerce', 'trusted_device_enforcement': 'security', 'savings.enabled': 'savings', 'crypto.enabled': 'crypto', 'outbox.dispatch.test': 'advanced', 'customer_service.enabled': 'general' })) assert.equal(h.featureFlagArea(key), category);
+  for (const [key, category] of Object.entries({ 'business_api.bill_products.snel_goma.enabled': 'api', 'wallet.inter_transfer.enabled': 'payments', 'transactions.cross_border.enabled': 'payments', 'commerce.enabled': 'commerce', 'trusted_device_enforcement': 'security', 'savings.enabled': 'savings', 'crypto.enabled': 'crypto', 'service.crypto.enabled': 'crypto', 'outbox.dispatch.test': 'advanced', 'customer_service.enabled': 'general' })) assert.equal(h.featureFlagArea(key), category);
   assert.ok(h.matchesFeatureFlagSearch('SNEL Goma', 'business_api.bill_products.snel_goma.enabled'));
   assert.ok(h.matchesFeatureFlagSearch('épargne', 'Epargne'));
   assert.equal(h.matchesFeatureFlagView({ key: 'business_api.bill_products.snel_goma.enabled' }, { area: 'payments', query: '' }), false);
@@ -16,10 +16,10 @@ test('settings categories and search preserve canonical flag keys and handle rea
   assert.equal(h.featureFlagSectionVisible({ area: 'security', query: '' }, 'api', 'API settings'), false);
 });
 
-async function fixture(t, { extraRows = [], locale = 'en' } = {}) {
+async function fixture(t, { extraRows = [], locale = 'en', updateError = null } = {}) {
   const writes = [], rows = [{ key: 'business_api.bill_products.snel_goma.enabled', enabled: false }, { key: 'business_api.bill_products.canal_plus_rwanda.enabled', enabled: true }, { key: 'auto_refund', enabled: true }, { key: 'enableRegulatorMode', enabled: false }, ...extraRows];
   const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/feature-flags/page.js'), { props: {}, modules: {
-    '@/lib/api': { api: { featureFlags: { list: async () => rows, get: async key => rows.find(row => row.key === key), update: async (key, payload) => { writes.push([key, payload]); const row = rows.find(row => row.key === key); Object.assign(row, payload); return { ...row }; } }, cryptoProducts: { list: async () => [] } } },
+    '@/lib/api': { api: { featureFlags: { list: async () => rows, get: async key => rows.find(row => row.key === key), update: async (key, payload) => { writes.push([key, payload]); if (updateError) throw updateError; const row = rows.find(row => row.key === key); Object.assign(row, payload); return { ...row }; } }, cryptoProducts: { list: async () => [] } } },
     '@/contexts/LocaleContext': { useLocale: () => ({ locale, t: value => value }) }, '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { 'cognito:groups': ['ADMIN'] } } } }, enableRegulatorMode: false }) },
     '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/RegulatorPresentation': { PresentationSelect: 'select', NonRegulatorContent: 'div', PresentationLink: 'a', RegulatorField: 'div' },
     '@/lib/regulator-presentation': { isRegulatorRestrictedService: () => false, isRegulatorRestrictedRecord: () => false },
@@ -87,4 +87,46 @@ test('savings operation controls have French labels and are searchable by their 
     assert.ok(!f.view.nodes().some(node => node.props['aria-label'] === deposit));
     assert.deepEqual(f.writes, []);
   }
+});
+
+
+test('paused savings and crypto flags expose customer messages and save custom text without enabling the service', async t => {
+  for (const key of ['savings.enabled', 'service.crypto.enabled', 'personal_saving.create', 'personal_saving.deposit', 'crypto.buy_crypto', 'crypto.sell_crypto', 'crypto.send_crypto', 'crypto.receive_crypto']) {
+    const flag = { key, enabled: false, disabledMessageEn: 'Old English notice', disabledMessageFr: 'Ancien avis', disabledBehavior: 'BLOCK_REQUEST', queuedProviderWorkMode: 'HOLD_ALL_PROVIDER_WORK', clientPresentation: 'HIDE' };
+    const f = await fixture(t, { extraRows: [flag] });await f.search(key);
+    const button = f.view.nodes().find(node => node.type === 'button' && String(node.props['aria-label'] || '').startsWith('Edit customer message for'));
+    assert.ok(button, key);await button.props.onClick();await f.view.flush();
+    const field = id => f.view.nodes().find(node => node.props.id === id).props;
+    assert.equal(field('editDisabledMessageEn').value, 'Old English notice');assert.equal(field('editDisabledMessageFr').value, 'Ancien avis');
+    assert.equal(field('editDisabledMessageEn').maxLength, 1000);assert.equal(field('editDisabledMessageFr').maxLength, 1000);
+    field('editDisabledMessageEn').onChange({ target: { value: 'Service paused.\nContact support. <notice>' } });
+    field('editDisabledMessageFr').onChange({ target: { value: 'Service suspendu.\nContactez le support.' } });await f.view.flush();
+    await f.view.nodes().filter(node => node.type === 'button' && node.props.children === 'featureFlags.save').at(-1).props.onClick();await f.view.flush();
+    assert.equal(f.writes.length, 1);const [writtenKey, payload] = f.writes[0];assert.equal(writtenKey, key);
+    assert.equal(payload.enabled, false);assert.equal(payload.disabledBehavior, 'BLOCK_REQUEST');assert.equal(payload.clientPresentation, 'HIDE');
+    assert.equal(payload.disabledMessageEn, 'Service paused.\nContact support. <notice>');assert.equal(payload.disabledMessageFr, 'Service suspendu.\nContactez le support.');
+    const preview = f.view.nodes().find(node => node.props['data-testid'] === `customer-message-${key}`);assert.ok(preview);
+    assert.match(JSON.stringify(preview.props.children), /Service paused/);assert.match(JSON.stringify(preview.props.children), /Service suspendu/);
+  }
+});
+
+test('service message controls follow savings and crypto categories and show the language fallback', async t => {
+  const f = await fixture(t, { extraRows: [{ key: 'savings.enabled', enabled: false, disabledMessageEn: '', disabledMessageFr: 'Avis commun' }, { key: 'service.crypto.enabled', enabled: false }] });
+  const area = async name => { f.view.nodes().find(node => node.type === 'button' && node.props.children?.[0] === name).props.onClick();await f.view.flush(); };
+  const messageButton = name => f.view.nodes().some(node => node.props['aria-label'] === `Edit customer message for ${name}`);
+  await area('Savings & loans');assert.ok(messageButton('Savings'));assert.equal(messageButton('Crypto'), false);
+  const preview = f.view.nodes().find(node => node.props['data-testid'] === 'customer-message-savings.enabled');assert.ok(preview);
+  const text = JSON.stringify(preview.props.children);assert.equal((text.match(/Avis commun/g) || []).length, 2);
+  await area('Crypto');assert.ok(messageButton('Crypto'));assert.equal(messageButton('Savings'), false);assert.deepEqual(f.writes, []);
+  const french = await fixture(t, { locale: 'fr', extraRows: [{ key: 'personal_saving.deposit', enabled: false }] });
+  await french.search('personal_saving.deposit');assert.match(french.view.text(), /Message client/);
+});
+
+test('failed customer message saves keep the draft and the service disabled', async t => {
+  const f = await fixture(t, { extraRows: [{ key: 'service.crypto.enabled', enabled: false }], updateError: new Error('Unable to save notice') });
+  await f.search('service.crypto.enabled');await f.view.nodes().find(node => node.props['aria-label'] === 'Edit customer message for Crypto').props.onClick();await f.view.flush();
+  f.view.nodes().find(node => node.props.id === 'editDisabledMessageEn').props.onChange({ target: { value: 'Retained notice' } });await f.view.flush();
+  await f.view.nodes().filter(node => node.type === 'button' && node.props.children === 'featureFlags.save').at(-1).props.onClick();await f.view.flush();
+  assert.ok(f.view.nodes().some(node => node.props.role === 'dialog'));assert.equal(f.view.nodes().find(node => node.props.id === 'editDisabledMessageEn').props.value, 'Retained notice');
+  assert.equal(f.writes[0][1].enabled, false);assert.ok(f.view.nodes().some(node => node.props.role === 'alert' && node.props.children === 'Unable to save notice'));
 });

@@ -153,6 +153,11 @@ const SAVINGS_OPERATION_FLAGS = {
     description: ['Controls new deposits into existing personal savings. Creation, viewing savings and withdrawals keep their own settings.', 'Contrôle les nouveaux dépôts dans les épargnes personnelles existantes. La création, la consultation et les retraits conservent leurs propres réglages.']
   }
 };
+const CUSTOMER_MESSAGE_FLAGS = new Set([
+  SAVINGS_ENABLED_KEY, 'service.crypto.enabled', ...Object.keys(SAVINGS_OPERATION_FLAGS),
+  'crypto.buy_crypto', 'crypto.sell_crypto', 'crypto.send_crypto', 'crypto.receive_crypto'
+]);
+const hasCustomerMessage = key => CUSTOMER_MESSAGE_FLAGS.has(String(key));
 const PHONE_VERIFICATION_REQUIRED_KEY = 'account.phone_verification.required';
 const ENHANCED_KYC_VERIFICATION_REQUIRED_KEY = 'account.enhanced_kyc_verification.required';
 const AVEC_LOAN_REQUEST_REASON_KEY = 'avecLoanRequestReasonEnabled';
@@ -255,7 +260,7 @@ const CRYPTO_COLLECTION_GATE_KYC_STATUSES = ['APPROVED', 'PROVISIONALLY_APPROVED
 const GENERIC_DISABLED_MESSAGE_HELP =
   'Optional. Shown to users when this feature is disabled. If left empty, the app will use the default maintenance message.';
 const SAVINGS_DISABLED_MESSAGE_HELP =
-  'Optional. Shown to users in accountData.savingsAccess.message when savings is globally disabled. If left empty, the app will receive the default savings unavailable message.';
+  'Explain the savings pause and the next steps customers can take. The message applies to global, country and account restrictions. Leave both languages blank to use the default savings notice.';
 const DISABLED_BEHAVIOR_OPTIONS = [
   { value: 'BLOCK_REQUEST', label: 'Block request' },
   { value: 'ACCEPT_AND_QUEUE', label: 'Accept and queue' }
@@ -1498,6 +1503,17 @@ export default function FeatureFlagsPage() {
     }
   };
 
+  const renderCustomerMessagePreview = (flag) => {
+    const english = String(flag.disabledMessageEn || '').trim(), french = String(flag.disabledMessageFr || '').trim();
+    const fallback = say('Default unavailable message', 'Message d’indisponibilité par défaut');
+    return <div data-testid={`customer-message-${flag.key}`} style={{ display: 'grid', gap: '.3rem', fontSize: '13px', color: 'var(--muted)' }}>
+      <strong>{say('Customer message', 'Message client')}</strong>
+      <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>EN: {english || french || fallback}</div>
+      <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>FR: {french || english || fallback}</div>
+      <small>{say('Used when this flag blocks access. A missing translation uses the other language.', 'Utilisé lorsque ce réglage bloque l’accès. Une traduction absente utilise l’autre langue.')}</small>
+    </div>;
+  };
+
   const renderFlag = (flag) => {
     const label = formatResolvedLabel(flag.key);
     const warning = WARNINGS[flag.key];
@@ -1506,7 +1522,7 @@ export default function FeatureFlagsPage() {
       <div className={styles.flagMain}>
         <div className={styles.flagIdentity}><strong>{label}</strong><code>{flag.key}</code></div>
         <div className={styles.flagActions}>
-          {editable && <button type="button" className="btn-neutral btn-sm" onClick={() => openEditDialog(flag)} disabled={savingKey === flag.key}>{say('Edit', 'Modifier')}</button>}
+          {editable && <button type="button" className="btn-neutral btn-sm" aria-label={hasCustomerMessage(flag.key) ? `${say('Edit customer message for', 'Modifier le message client pour')} ${label}` : undefined} onClick={() => openEditDialog(flag)} disabled={savingKey === flag.key}>{hasCustomerMessage(flag.key) ? say('Customer message', 'Message client') : say('Edit', 'Modifier')}</button>}
           <button type="button" className="btn-neutral btn-sm" onClick={() => openOverridesDialog(flag.key)} disabled={savingKey === flag.key}>{t('featureFlags.overrides')}</button>
           {editable && <RegulatorField field={flag}><label className={styles.flagSwitch}><input type="checkbox" role="switch" aria-label={flag.key === REGULATOR_MODE_KEY ? 'Review mode global setting' : `${say('Enable', 'Activer')} ${label}`} checked={Boolean(flag.enabled)} onChange={() => handleToggle(flag.key)} disabled={loading || savingKey === flag.key} />{flag.enabled ? t('featureFlags.enabled') : t('featureFlags.disabled')}</label></RegulatorField>}
         </div>
@@ -1516,6 +1532,7 @@ export default function FeatureFlagsPage() {
         <div>Allow up to 30 seconds for other processes to refresh their caches, then refresh account data in the client.</div>
         {!canManageRegulatorMode && <div>Read only. An administrator can change Review mode.</div>}
       </div> : <details className={styles.flagDetails}><summary>{say('Behavior and reset', 'Comportement et réinitialisation')}</summary><div><FeatureFlagMeta flag={flag} /><button type="button" className="btn-neutral btn-sm" onClick={() => setDeleteConfirm({ key: flag.key })} disabled={savingKey === flag.key}>{t('featureFlags.delete')}</button></div></details>}
+      {hasCustomerMessage(flag.key) && !flag.enabled && renderCustomerMessagePreview(flag)}
       {flag.key !== REGULATOR_MODE_KEY && !flag.enabled && warning && <div style={{ color: 'var(--text)', borderLeft: '3px solid var(--warning)', paddingLeft: '.6rem', fontSize: '13px' }}>{warning}</div>}
       {flag.key === CUSTOMER_SERVICE_ENABLED_KEY && <div style={{ color: 'var(--muted)', fontSize: '12px', display: 'grid', gap: '.25rem' }}>
         <div>Default is enabled when the flag is missing or null.</div><div>Account overrides can hide the customer service FAB for specific users.</div><div>The audience policy is an additional condition, including for accounts with an enabled override.</div><Link href="/dashboard/customer-service-visibility-policy">Manage customer service audience</Link>
@@ -1985,12 +2002,12 @@ export default function FeatureFlagsPage() {
       </CollapsibleSection>
 
       <CollapsibleSection view={flagView}
-        category="general" searchTerms={CUSTOMER_APP_SERVICE_FLAGS.map(item => item.key)} title="Customer App Services"
+        category={['general', 'savings', 'crypto']} searchTerms={CUSTOMER_APP_SERVICE_FLAGS.map(item => item.key)} title="Customer App Services"
         subtitle="Services are available by default unless disabled globally, by country, or by account."
         borderColor="#16a34a"
       >
         <div style={{ display: 'grid', gap: '0.7rem' }}>
-          {customerAppServiceRows.map(({ key, label, flag }) => (
+          {customerAppServiceRows.filter(({ label, flag }) => matchesFeatureFlagView(flag, flagView, label)).map(({ key, label, flag }) => (
             <div key={key} style={{ display: 'grid', gap: '0.5rem', border: '1px solid var(--border)', borderRadius: '10px', padding: '0.75rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
                 <div>
@@ -1998,8 +2015,8 @@ export default function FeatureFlagsPage() {
                   <div style={{ color: 'var(--muted)', fontSize: '13px' }}>{key}</div>
                 </div>
                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                  <button type="button" className="btn-neutral btn-sm" onClick={() => openEditDialog(flag)} disabled={savingKey === key}>
-                    Messages
+                  <button type="button" className="btn-neutral btn-sm" aria-label={hasCustomerMessage(key) ? `${say('Edit customer message for', 'Modifier le message client pour')} ${label}` : undefined} onClick={() => openEditDialog(flag)} disabled={savingKey === key}>
+                    {hasCustomerMessage(key) ? say('Customer message', 'Message client') : 'Messages'}
                   </button>
                   <button type="button" className="btn-neutral btn-sm" onClick={() => openOverridesDialog(key)} disabled={savingKey === key}>
                     Overrides
@@ -2013,12 +2030,7 @@ export default function FeatureFlagsPage() {
                   </button>
                 </div>
               </div>
-              {!flag.enabled ? (
-                <div style={{ display: 'grid', gap: '0.25rem', color: 'var(--muted)', fontSize: '13px' }}>
-                  <div>EN: {flag.disabledMessageEn || 'Default unavailable message'}</div>
-                  <div>FR: {flag.disabledMessageFr || 'Default unavailable message'}</div>
-                </div>
-              ) : null}
+              {!flag.enabled ? renderCustomerMessagePreview(flag) : null}
             </div>
           ))}
         </div>
@@ -2625,6 +2637,7 @@ export default function FeatureFlagsPage() {
                       <button
                         type="button"
                         onClick={() => openEditDialog(flag)}
+                        aria-label={hasCustomerMessage(flag.key) ? `${say('Edit customer message for', 'Modifier le message client pour')} ${label}` : undefined}
                         disabled={savingKey === flag.key}
                         style={{
                           border: `1px solid var(--border)`,
@@ -2635,7 +2648,7 @@ export default function FeatureFlagsPage() {
                           color: 'var(--text)'
                         }}
                       >
-                        Edit
+                        {hasCustomerMessage(flag.key) ? say('Customer message', 'Message client') : 'Edit'}
                       </button>
                       <button
                         type="button"
@@ -2679,6 +2692,7 @@ export default function FeatureFlagsPage() {
                       </button>
                     </div>
                   </div>
+                  {hasCustomerMessage(flag.key) && !flag.enabled && renderCustomerMessagePreview(flag)}
                   {SAVINGS_OPERATION_FLAGS[flag.key] && (
                     <div style={{ display: 'grid', gap: '0.25rem', color: 'var(--muted)', fontSize: '12px' }}>
                       <div>{say(...SAVINGS_OPERATION_FLAGS[flag.key].description)}</div>
@@ -2879,7 +2893,7 @@ export default function FeatureFlagsPage() {
                 ×
               </button>
             </div>
-            {editDialog.key === REGULATOR_MODE_KEY && error ? <div role="alert" className="alert alert-error">{error}</div> : null}
+            {error ? <div role="alert" className="alert alert-error">{error}</div> : null}
             {editLoading ? (
               <div style={{ color: 'var(--muted)' }}>Loading feature flag details…</div>
             ) : (
@@ -2960,6 +2974,7 @@ export default function FeatureFlagsPage() {
                     <label htmlFor="editDisabledMessageEn">Disabled message (English)</label>
                     <textarea
                       id="editDisabledMessageEn"
+                      maxLength={1000}
                       rows={4}
                       value={editDraftDisabledMessageEn}
                       onChange={(e) => setEditDraftDisabledMessageEn(e.target.value)}
@@ -2971,6 +2986,7 @@ export default function FeatureFlagsPage() {
                     <label htmlFor="editDisabledMessageFr">Disabled message (French)</label>
                     <textarea
                       id="editDisabledMessageFr"
+                      maxLength={1000}
                       rows={4}
                       value={editDraftDisabledMessageFr}
                       onChange={(e) => setEditDraftDisabledMessageFr(e.target.value)}
