@@ -1064,14 +1064,6 @@ export default function BillProductProvidersPage() {
         </form>}
       </div>
 
-      <div className="card" style={{ color: '#9a3412', fontSize: '13px', borderColor: '#fed7aa', background: '#fff7ed' }}>
-        Reloadly Utilities bill payments are retired. Existing mappings remain visible for history, but they are read-only and cannot be selected for new or edited bill product mappings. Reloadly gift cards remain available through provider <strong>RELOADLY</strong>.
-      </div>
-
-      <div className="card" style={{ color: 'var(--muted)', fontSize: '13px' }}>
-        Zendit utilities should be mapped as grouped billers, not one product per catalog row. Pick one grouped Zendit result by brand, country, and subtype, then save one <strong>Bill Product ↔ ZENDIT</strong> mapping. Fixed amounts and open-range variants stay underneath that one product.
-      </div>
-
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}
       {info && <div className="card" style={{ color: '#15803d', fontWeight: 700 }}>{info}</div>}
 
