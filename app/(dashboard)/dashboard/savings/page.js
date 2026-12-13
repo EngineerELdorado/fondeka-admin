@@ -10,6 +10,11 @@ export default function SavingsHubPage() {
   const router = useRouter();
   const sections = [
     {
+      href: '/dashboard/customer-holdings',
+      title: t('savings.nav.customers'),
+      blurb: t('savings.hub.customersBlurb')
+    },
+    {
       href: '/dashboard/savings/products',
       title: t('savings.hub.productsTitle'),
       blurb: t('savings.hub.productsBlurb')

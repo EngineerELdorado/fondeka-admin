@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useLocale } from '@/contexts/LocaleContext';
 
 export const savingsNavItems = [
+  { href: '/dashboard/customer-holdings', labelKey: 'savings.nav.customers' },
   { href: '/dashboard/savings', labelKey: 'savings.nav.savings' },
   { href: '/dashboard/savings/products', labelKey: 'savings.nav.products' },
   { href: '/dashboard/savings/personal', labelKey: 'savings.nav.personal' },

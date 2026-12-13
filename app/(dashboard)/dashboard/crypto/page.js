@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 const sections = [
+  { href: '/dashboard/customer-holdings', title: 'Savings & crypto customers', blurb: 'Customers with current savings balances, active group memberships or crypto holdings.' },
   { href: '/dashboard/crypto/networks', title: 'Crypto Networks', blurb: 'Manage supported blockchains and status.' },
   { href: '/dashboard/crypto/products', title: 'Crypto Products', blurb: 'Currencies, display names and rates.' },
   { href: '/dashboard/crypto/product-networks', title: 'Product ↔ Network', blurb: 'Map products to networks with rank.' },

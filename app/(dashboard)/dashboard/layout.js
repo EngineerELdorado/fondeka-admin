@@ -24,6 +24,7 @@ const navItems = [
   { href: '/dashboard/liquidity', labelKey: 'layout.nav.liquidity', label: 'Liquidity', adminOnly: true },
   { href: '/dashboard/assets', labelKey: 'layout.nav.assets', label: 'Asset register', adminOnly: true },
   { href: '/dashboard/accounts/accounts', labelKey: 'layout.nav.accounts' },
+  { href: '/dashboard/customer-holdings', labelKey: 'layout.nav.customerHoldings', label: 'Savings & crypto customers', readRoles: ['ADMIN', 'SUPER_ADMIN'] },
   { href: '/dashboard/accounts/custom-fees', labelKey: 'layout.nav.accountsCustomFees', label: 'Accounts with Custom Fees' },
   { href: '/dashboard/fiat-wallets', labelKey: 'layout.nav.fiatWallets', label: 'Fiat Wallets' },
   { href: '/dashboard/wallet-currency-audit', labelKey: 'layout.nav.walletCurrencyAudit', label: 'Wallet Currency Audit' },
