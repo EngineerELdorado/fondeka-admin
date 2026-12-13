@@ -16,7 +16,11 @@ These are historical opening observations. Refresh changed balances through norm
 
 `customerFunds` exposes the read-only `CUSTOMER_FUNDS` basis, USD amount, native-currency breakdown and calculation time. Its balances are read inside the same repeatable-read snapshot as the manual register and archived loans; provider projection remains outside that transaction. Other registered currency rows use the matching native customer liability, never the consolidated USD figure relabeled as another currency. Native funds are displayed at the currency's minor-unit precision. Currencies are not summed together.
 
-Manual LIABILITY observations remain visible and retain their history, but no longer enter liabilities, source completeness or net position. An unavailable customer-funds calculation fails the overview read rather than substituting an old manual balance. No balances, transactions or opening observations are changed by this read. Deploy the backend and dashboard together for the new calculation basis.
+The **Customer Balances** starter source (`REGISTRY-V1-26`, kind `LIABILITY`) displays the same live customer-funds amount in the overview, source list and source details. It is read only, with `balanceMode:"CALCULATED"`, `balanceEditable:false` and `calculatedBalance:{key:"CUSTOMER_FUNDS",recordedAmount,calculatedAt}`. For USD, its `amount` equals the consolidated `customerFunds.amount`; another valuation currency uses the matching native liability. Projection happens before amount sorting and pagination. Each register load or refresh recalculates the balance; this does not add financial revisions or depend on a provider worker.
+
+Its existing `effectiveDate`, `recordedAt`, recorder, note and revision identify the preserved historical observation. Show the live balance with `calculatedBalance.calculatedAt`, and label `calculatedBalance.recordedAmount` and the existing observation date as historical evidence in details. The history endpoint returns the original recorded amounts, including the 13,770 USD opening balance. Hide balance-edit and delete actions for this calculated source; the backend rejects both. No database migration or balance backfill is required.
+
+Other manual LIABILITY observations remain visible and retain their history, but do not enter liabilities, source completeness or net position. The calculated customer source also remains excluded from the manual sums, so customer funds are deducted exactly once. An unavailable customer-funds calculation fails the read rather than substituting an old manual balance. No balances, transactions or opening observations are changed by this read. Deploy the backend and dashboard together for the live row and its evidence labels.
 
 Use `GET /admin-api/liquidity` for one consistent current overview:
 
@@ -46,9 +50,9 @@ Every source now includes:
 
 | Field | Dashboard behavior |
 |---|---|
-| `balanceMode` | `MANUAL` or `AUTO`; show **Manual / Manuel** or **Automatic / Automatique** |
+| `balanceMode` | `MANUAL`, `AUTO` or the read-only customer row's `CALCULATED`; show **Manual / Manuel**, **Automatic / Automatique** or **Calculated / Calculé** |
 | `balanceProvider` | Optional provider binding, such as `OSMOSE_CD` or `BRIDGECARD` |
-| `balanceEditable` | True for manual mode; offer **Enter manually / Saisir manuellement** before changing an automatic amount |
+| `balanceEditable` | True for editable manual sources; false for the calculated customer row and AUTO sources. Offer **Enter manually / Saisir manuellement** before changing a provider amount |
 | `automaticBalanceAllowed` | False for settlements, liabilities, receivables, non-USD sources and the registry's Trust Wallet entry |
 | `amount` | Current USD value in AUTO mode, or the recorded manual amount in MANUAL mode; null means unavailable |
 | `providerBalance` | Evidence/status for AUTO mode; absent for MANUAL mode |

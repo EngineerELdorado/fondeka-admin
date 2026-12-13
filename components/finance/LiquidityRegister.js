@@ -14,6 +14,8 @@ export default function LiquidityRegister() {
   const actor = ['ADMIN', 'SUPER_ADMIN'].includes(adminProfile?.role) && adminProfile?.id != null ? String(adminProfile.id) : null;
   return actor ? enableRegulatorMode === true ? <ReviewLiquidityWorkspace key={`${actor}:review`} actor={actor} /> : <LiquidityWorkspace key={actor} actor={actor} /> : <p role="alert">{text('Admin access is required.', 'Un accès administrateur est nécessaire.')}</p>;
 }
+const customerFundsSource = row => row.reference === 'REGISTRY-V1-26' && row.kind === 'LIABILITY';
+const calculatedCustomerFunds = row => customerFundsSource(row) && row.calculatedBalance?.key === 'CUSTOMER_FUNDS';
 const emptyCategory = () => ({ nameEn: '', nameFr: '', active: true, displayOrder: '0' });
 function LiquidityIcon({ type }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{type === 'available' ? <><path d="M4 6h14a2 2 0 0 1 2 2v10H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h12" /><path d="M20 10h-5a2 2 0 0 0 0 4h5" /><path d="M16 12h.01" /></> : type === 'inTransit' ? <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></> : type === 'receivables' ? <><path d="M16 3h5v5M21 3l-7 7M8 21H3v-5M3 21l7-7" /><path d="M3 10V7a4 4 0 0 1 4-4h3m11 11v3a4 4 0 0 1-4 4h-3" /></> : type === 'check' ? <><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></> : <><circle cx="12" cy="12" r="9" /><path d="M12 7v6m0 4h.01" /></>}</svg>;
@@ -46,7 +48,7 @@ export function LiquidityWorkspace({ actor }) {
   }, [selected]);
   const detail = useFinanceRead(actor, JSON.stringify(selected), loadSource, Boolean(selected));
   useEffect(() => {
-    if (selected?.mode === 'edit' && detail.data && !form) setForm({ ...emptyLiquiditySource(), ...detail.data, categoryId: detail.data.categoryId ?? '', amount: detail.data.amount ?? '', expectedVersion: detail.data.version, effectiveDate: localFinanceDate(), note: detail.data.note || '', reason: '' });
+    if (selected?.mode === 'edit' && detail.data && !customerFundsSource(detail.data) && !form) setForm({ ...emptyLiquiditySource(), ...detail.data, categoryId: detail.data.categoryId ?? '', amount: detail.data.amount ?? '', expectedVersion: detail.data.version, effectiveDate: localFinanceDate(), note: detail.data.note || '', reason: '' });
   }, [selected, detail.data, form]);
   const loadHistory = useCallback(async signal => financePage(await api.liquidity.history(historyId, { page: historyPage, size: 20 }, { signal })), [historyId, historyPage]);
   const history = useFinanceRead(actor, JSON.stringify(['history', historyId, historyPage, revision]), loadHistory, Boolean(historyId));
@@ -60,16 +62,30 @@ export function LiquidityWorkspace({ actor }) {
   const duplicateStarter = template.data && overview.data?.sources.some(source => template.data.sources.some(row => row.reference === source.reference));
   const openSource = (id, mode) => { setForm(null); setSelected(previous => ({ id, mode, nonce: (previous?.nonce || 0) + 1 })); };
   const openHistory = id => { setHistoryId(id); setHistoryPage(0); };
-  const sourceFacts = row => [[text('Source', 'Source'), row.name], [text('Reference', 'Référence'), row.reference], [text('Classification', 'Classification'), names[row.kind] || row.kind], [text('Balance', 'Solde'), `${balance(row.amount)} ${row.currency}`], [text('Category', 'Catégorie'), categoryName(row, fr)], [text('Effective date', 'Date d’effet'), row.effectiveDate], [text('Recorded at', 'Enregistré le'), timestamp(row.recordedAt)], [text('Recorded by', 'Enregistré par'), row.recordedByAdminId], [text('Status', 'Statut'), row.active ? text('Active', 'Active') : text('Archived', 'Archivée')], [text('Notes', 'Notes'), row.note], [text('Reason', 'Motif'), row.reason], [text('Current version', 'Version courante'), row.version], [text('Displayed revision', 'Révision affichée'), row.revisionVersion]];
+  const classification = row => calculatedCustomerFunds(row) ? text('Customer funds (calculated)', 'Fonds des clients (calculés)') : names[row.kind] || row.kind;
+  const sourceFacts = row => [
+    [text('Source', 'Source'), row.name], [text('Reference', 'Référence'), row.reference],
+    [text('Classification', 'Classification'), classification(row)], [text('Balance', 'Solde'), `${balance(row.amount)} ${row.currency}`],
+    ...(calculatedCustomerFunds(row) ? [
+      [text('Calculated at', 'Calculé le'), timestamp(row.calculatedBalance.calculatedAt)],
+      [text('Historical recorded balance', 'Solde historique enregistré'), `${balance(row.calculatedBalance.recordedAmount)} ${row.currency}`]
+    ] : []),
+    [text('Category', 'Catégorie'), categoryName(row, fr)],
+    [calculatedCustomerFunds(row) ? text('Historical balance date', 'Date du solde historique') : text('Effective date', 'Date d’effet'), row.effectiveDate],
+    [text('Recorded at', 'Enregistré le'), timestamp(row.recordedAt)], [text('Recorded by', 'Enregistré par'), row.recordedByAdminId],
+    [text('Status', 'Statut'), row.active ? text('Active', 'Active') : text('Archived', 'Archivée')],
+    [text('Notes', 'Notes'), row.note], [text('Reason', 'Motif'), row.reason],
+    [text('Current version', 'Version courante'), row.version], [text('Displayed revision', 'Révision affichée'), row.revisionVersion]
+  ];
   const columns = [
     { key: 'name', label: text('Source', 'Source'), priority: 0, render: row => <span className={styles.identity}><strong>{row.name}</strong><small>{row.reference}</small></span> },
-    { key: 'kind', label: text('Classification', 'Classification'), priority: 1, render: row => names[row.kind] || row.kind },
-    { key: 'amount', label: text('Balance', 'Solde'), priority: 1, render: row => `${balance(row.amount)} ${row.currency}` },
+    { key: 'kind', label: text('Classification', 'Classification'), priority: 1, render: classification },
+    { key: 'amount', label: text('Balance', 'Solde'), priority: 1, render: row => <span className={styles.identity}>{balance(row.amount)} {row.currency}{calculatedCustomerFunds(row) && <small>{text('Live customer funds', 'Fonds actuels des clients')}</small>}</span> },
     { key: 'category', label: text('Category', 'Catégorie'), render: row => categoryName(row, fr) },
-    { key: 'effectiveDate', label: text('Effective date', 'Date d’effet'), priority: 1 },
-    { key: 'recordedAt', label: text('Recorded', 'Enregistré'), render: row => <span className={styles.identity}>{timestamp(row.recordedAt)}<small>{text('Admin', 'Admin')} {row.recordedByAdminId}</small></span> },
+    { key: 'effectiveDate', label: text('Effective / calculated', 'Date d’effet / de calcul'), priority: 1, render: row => calculatedCustomerFunds(row) ? timestamp(row.calculatedBalance.calculatedAt) : row.effectiveDate },
+    { key: 'recordedAt', label: text('Recorded', 'Enregistré'), render: row => calculatedCustomerFunds(row) ? text('Calculated automatically', 'Calculé automatiquement') : <span className={styles.identity}>{timestamp(row.recordedAt)}<small>{text('Admin', 'Admin')} {row.recordedByAdminId}</small></span> },
     { key: 'active', label: text('Status', 'Statut'), render: row => row.active ? text('Active', 'Active') : text('Archived', 'Archivée') },
-    { key: 'actions', label: text('Actions', 'Actions'), render: row => <div className={styles.actions}><button type="button" className="btn-neutral btn-sm" onClick={() => openSource(row.id, 'view')}>{text('Details', 'Détails')}</button><button type="button" className="btn-neutral btn-sm" disabled={write.frozen} onClick={() => openSource(row.id, 'edit')}>{text('Record balance', 'Relever le solde')}</button><button type="button" className="btn-neutral btn-sm" onClick={() => openHistory(row.id)}>{text('History', 'Historique')}</button>{row.active && <button type="button" className="btn-danger btn-sm" disabled={write.frozen} onClick={() => openSource(row.id, 'delete')}>{text('Delete', 'Supprimer')}</button>}</div> }
+    { key: 'actions', label: text('Actions', 'Actions'), render: row => <div className={styles.actions}><button type="button" className="btn-neutral btn-sm" onClick={() => openSource(row.id, 'view')}>{text('Details', 'Détails')}</button>{!customerFundsSource(row) && <button type="button" className="btn-neutral btn-sm" disabled={write.frozen} onClick={() => openSource(row.id, 'edit')}>{text('Record balance', 'Relever le solde')}</button>}<button type="button" className="btn-neutral btn-sm" onClick={() => openHistory(row.id)}>{text('History', 'Historique')}</button>{row.active && !customerFundsSource(row) && <button type="button" className="btn-danger btn-sm" disabled={write.frozen} onClick={() => openSource(row.id, 'delete')}>{text('Delete', 'Supprimer')}</button>}</div> }
   ];
   function apply(event) {
     event.preventDefault();

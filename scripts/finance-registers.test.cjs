@@ -246,6 +246,46 @@ test('liquidity labels its backend-calculated liability as customer funds in bot
   }
 });
 
+test('customer balance row is live and read only, refreshes with customer funds and retains the opening history', async t => {
+  let amount = '12500.25';
+  const historical = { ...source, name: 'Customer Balances', reference: 'REGISTRY-V1-26', kind: 'LIABILITY', amount: '13770.00', active: true };
+  const live = () => ({ ...historical, amount, balanceMode: 'CALCULATED', balanceEditable: false,
+    calculatedBalance: { key: 'CUSTOMER_FUNDS', recordedAmount: historical.amount, calculatedAt: '2026-12-13T12:00:00Z' } });
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', handlers: {
+    'liquidity.sources': () => page([live()]), 'liquidity.getSource': live, 'liquidity.history': () => page([historical]),
+    'liquidity.overview': () => { const result = overview(); result.customerFunds.amount = amount; result.totals[0].liabilities = amount; result.sources = [live()]; return result; }
+  } });
+  const columns = () => tables(f.view)[0].columns;
+  assert.equal(tables(f.view)[0].rows[0].amount, amount);
+  assert.match(textOf(columns().find(column => column.key === 'amount').render(live())), /12500.25 USDLive customer funds/);
+  assert.equal(textOf(columns().find(column => column.key === 'actions').render(live())), 'DetailsHistory');
+  assert.equal(columns().find(column => column.key === 'kind').render(live()), 'Customer funds (calculated)');
+  assert.equal(columns().find(column => column.key === 'recordedAt').render(live()), 'Calculated automatically');
+  assert.notEqual(columns().find(column => column.key === 'effectiveDate').render(live()), historical.effectiveDate);
+  await rowAction(f.view, 'Details', live());
+  const facts = component(f.view, 'Evidence').rows;
+  assert.equal(facts.find(([key]) => key === 'Balance')[1], '12500.25 USD');
+  assert.equal(facts.find(([key]) => key === 'Historical recorded balance')[1], '13770.00 USD');
+  assert.equal(facts.find(([key]) => key === 'Historical balance date')[1], historical.effectiveDate);
+  assert.ok(facts.find(([key]) => key === 'Calculated at'));
+  amount = '12600.50'; await f.view.click('Refresh register');
+  assert.equal(tables(f.view)[0].rows[0].amount, amount);assert.match(f.view.text(), /12600.50 USD/);
+  await rowAction(f.view, 'History', live());
+  assert.match(f.view.text(), /13770.00 USD/);
+  assert.ok(!f.state.calls.some(call => /create|update|remove|import/.test(call.name)));
+});
+
+test('calculated customer balance has French labels and never allows editing a legacy customer reference', async t => {
+  const row = { ...source, reference: 'REGISTRY-V1-26', kind: 'LIABILITY', active: true,
+    calculatedBalance: { key: 'CUSTOMER_FUNDS', recordedAmount: '13770.00', calculatedAt: '2026-12-13T12:00:00Z' } };
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', locale: 'fr', handlers: { 'liquidity.sources': () => page([row]) } });
+  const columns = tables(f.view)[0].columns;
+  assert.equal(columns.find(column => column.key === 'kind').render(row), 'Fonds des clients (calculés)');
+  assert.equal(columns.find(column => column.key === 'recordedAt').render(row), 'Calculé automatiquement');
+  assert.equal(textOf(columns.find(column => column.key === 'actions').render(row)), 'DétailsHistorique');
+  assert.equal(textOf(columns.find(column => column.key === 'actions').render({ ...row, calculatedBalance: null })), 'DétailsHistorique');
+});
+
 test('liquidity refuses to present a legacy manual liability as current customer funds', async t => {
   const f = await fixture(t, 'components/finance/LiquidityRegister.js', { exportName: 'LiquidityWorkspace', handlers: {
     'liquidity.overview': () => { const result = overview(); delete result.customerFunds; return result; }
