@@ -1,0 +1,13 @@
+.page { display: grid; gap: 1rem; max-width: 1180px; }
+.heading { display: flex; gap: 1rem; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.heading h1 { font-size: clamp(1.4rem, 2vw, 1.8rem); margin: 0 0 .4rem; letter-spacing: -.025em; }.heading p { color: var(--muted); margin: 0; font-size: .88rem; line-height: 1.6; }.heading h2 { font-size: 1.15rem; margin: 0; }
+.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1rem; align-items: start; }
+.tabs { display: flex; flex-direction: column; gap: .5rem; }.tabs button { text-align: left; padding: .8rem 1rem; }
+.tabs [aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); box-shadow: inset 3px 0 var(--accent); }
+.editor { display: grid; gap: 1rem; min-width: 0; }.field { display: flex; flex-direction: column; gap: .45rem; margin: 0; font-size: .86rem; font-weight: 650; color: var(--text); }
+.field select { width: 100%; padding: .75rem; background: var(--surface); color: var(--text); }.field select:disabled { opacity: .7; }
+.note, .notice, .alert { padding: .9rem 1rem; border: 1px solid var(--border); border-radius: 12px; line-height: 1.65; font-size: .85rem; overflow-wrap: anywhere; }.note, .notice { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }.alert { background: color-mix(in srgb, #ba853f 9%, var(--surface)); }.note p { margin: .4rem 0 0; }
+.muted { color: var(--muted); font-size: .8rem; line-height: 1.65; margin: 0; }.badge { color: var(--muted); background: var(--bg); padding: .3rem .6rem; border-radius: .5rem; font-size: .75rem; }
+.details { border-block: 1px solid var(--border); padding-block: .9rem; font-size: .83rem; line-height: 1.65; }.details summary { cursor: pointer; font-weight: 650; }.details p:last-child { margin-bottom: 0; }
+.footer { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }.footer > div { display: flex; gap: .5rem; flex-wrap: wrap; }.footer small { color: var(--muted); font-size: .75rem; }
+@media (max-width: 700px) { .layout { grid-template-columns: 1fr; }.tabs { flex-direction: row; flex-wrap: wrap; gap: .4rem; }.tabs button { padding: .6rem .8rem; font-size: .82rem; }.tabs [aria-pressed=true] { box-shadow: inset 0 -2px var(--accent); } }
