@@ -6,7 +6,7 @@ const { mountComponent, compileComponent } = require('./helpers/component-harnes
 const root = path.join(__dirname, '..');
 const load = name => import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, name), 'utf8')).toString('base64')}`);
 const page = (content, number = 0, total = content.length) => ({ content, page: { number, size: 20, totalElements: total, totalPages: Math.ceil(total / 20) } });
-const customer = { accountId: 7, accountReference: 'ACC-7', name: 'Alice Saver', email: 'alice@test.invalid', phone: '+243123456789', countryName: 'Congo', personalSavingCount: 1, activeGroupMembershipCount: 1, cryptoWalletCount: 1,
+const customer = { accountId: 7, accountReference: 'ACC-7', name: 'Alice Saver', email: 'alice@test.invalid', phone: '+243123456789', countryName: 'Congo', estimatedHoldingsUsd: '100.25', personalSavingCount: 1, activeGroupMembershipCount: 1, cryptoWalletCount: 1,
   savingsBalances: [{ currency: 'USD', amount: '100.25', pendingAmount: '0' }], cryptoBalances: [{ currency: 'BTC', amount: '0.000000000000000001', pendingAmount: null }] };
 const saving = { id: 11, name: 'Main saving', reference: 'S-11', principalBalance: '100.25', pendingWithdrawalAmount: '0', currency: 'USD', status: 'ACTIVE' };
 const crypto = { id: 41, productName: 'Bitcoin', currency: 'BTC', balance: '0.000000000000000001', networkName: 'BITCOIN' };
@@ -48,7 +48,7 @@ test('amounts preserve the smallest crypto units and pagination rejects malforme
 
 test('the directory prioritizes contacts, uses server filters and pagination and only reads current positions', async t => {
   const f = await fixture(t);
-  assert.deepEqual(f.calls[0].args[0], { kind: 'ALL', search: '', page: 0, size: 20 });
+  assert.deepEqual(f.calls[0].args[0], { kind: 'ALL', search: '', sort: 'HOLDINGS_DESC', page: 0, size: 20 });
   const table = f.paged();assert.equal(table.resource.data.page.totalElements, 41);
   assert.deepEqual(table.columns.slice(0, 4).map(row => row.key), ['name', 'email', 'phone', 'countryName']);
   assert.equal(table.columns.find(row => row.key === 'email').render(customer).props.href, 'mailto:alice@test.invalid');
@@ -57,9 +57,25 @@ test('the directory prioritizes contacts, uses server filters and pagination and
   const kind = f.view.nodes().find(row => row.props['aria-label'] === 'Holdings');kind.props.onChange({ target: { value: 'CRYPTO' } });await f.view.flush();
   assert.equal(f.calls.length, 1);
   f.view.nodes().find(row => row.type === 'form').props.onSubmit({ preventDefault() {} });await f.view.flush();
-  assert.deepEqual(f.calls.at(-1).args[0], { kind: 'CRYPTO', search: 'alice@test.invalid', page: 0, size: 20 });
+  assert.deepEqual(f.calls.at(-1).args[0], { kind: 'CRYPTO', search: 'alice@test.invalid', sort: 'HOLDINGS_DESC', page: 0, size: 20 });
   f.paged().onPageChange(1);await f.view.flush();assert.equal(f.calls.at(-1).args[0].page, 1);
   assert.ok(f.calls.every(row => row.name === 'list'));
+});
+
+test('holdings ordering is server-side, resets pagination, displays valuation gaps and preserves email selections', async t => {
+  const f = await fixture(t);
+  assert.equal(f.calls[0].args[0].sort, 'HOLDINGS_DESC');
+  const value = f.paged().columns.find(row => row.key === 'estimatedHoldingsUsd');
+  assert.equal(value.render(customer), '100.25 USD');
+  assert.equal(value.render({ ...customer, estimatedHoldingsUsd: null }), 'Value unavailable');
+  assert.equal(value.render({ ...customer, estimatedHoldingsUsd: null, personalSavingCount: 0, cryptoWalletCount: 0 }), 'Group funds separate');
+  f.paged().columns.find(row => row.key === 'selected').render(customer).props.onChange({ target: { checked: true } });await f.view.flush();
+  f.paged().onPageChange(1);await f.view.flush();assert.equal(f.calls.at(-1).args[0].page, 1);
+  f.view.nodes().find(row => row.props['aria-label'] === 'Order by').props.onChange({ target: { value: 'HOLDINGS_ASC' } });await f.view.flush();
+  assert.deepEqual(f.calls.at(-1).args[0], { kind: 'ALL', search: '', sort: 'HOLDINGS_ASC', page: 0, size: 20 });
+  await f.view.click('Email selected customers (1)');
+  const dialog = f.view.nodes().find(row => row.type === 'email-campaign-dialog');
+  assert.deepEqual(dialog.props.audience, { kind: 'ALL', search: '', accountIds: [7] });
 });
 
 test('contacts export uses the applied filters for all matching customers, independently of the visible page', async t => {
@@ -69,7 +85,7 @@ test('contacts export uses the applied filters for all matching customers, indep
   t.after(() => { global.document = before.document;URL.createObjectURL = before.create;URL.revokeObjectURL = before.revoke; });
   const f = await fixture(t);f.paged().onPageChange(1);await f.view.flush();
   await f.view.click('Export filtered contacts (CSV)');
-  assert.deepEqual(f.calls.find(row => row.name === 'exportContacts').args, [{ kind: 'ALL', search: '' }]);
+  assert.deepEqual(f.calls.find(row => row.name === 'exportContacts').args, [{ kind: 'ALL', search: '', sort: 'HOLDINGS_DESC' }]);
   assert.deepEqual(downloads, ['customer-holdings-contacts.csv']);
 });
 
@@ -135,9 +151,10 @@ test('all holdings and activity APIs are authenticated no-store GETs with bounde
   const previous = global.fetch, calls = [];t.after(() => { global.fetch = previous; });
   global.fetch = async (url, init) => { calls.push({ url, init });return url.includes('contacts.csv') ? new Response('Name,Email,Phone', { headers: { 'content-type': 'text/csv' } }) : Response.json({}); };
   const { api } = await load('lib/api.js');api.setAuthToken('test-token');const h = api.customerHoldings;
-  await h.list({ kind: 'CRYPTO', search: '+243 test', page: 0, size: 20 });await h.get(7);await h.savings(7, { page: 0, size: 20 });await h.groups(7, { page: 0, size: 20 });await h.crypto(7, { page: 0, size: 20 });
+  await h.list({ kind: 'CRYPTO', search: '+243 test', sort: 'HOLDINGS_DESC', page: 0, size: 20 });await h.get(7);await h.savings(7, { page: 0, size: 20 });await h.groups(7, { page: 0, size: 20 });await h.crypto(7, { page: 0, size: 20 });
   await h.savingDetails(11);await h.savingActivities(11, { page: 1, size: 20 });await h.cryptoDetails(41);await h.cryptoActivities(41, { page: 1, size: 20 });assert.ok(await h.exportContacts({ kind: 'CRYPTO', search: '+243 test' }) instanceof Blob);
   assert.equal(new URL(calls[0].url, 'https://local.test').searchParams.get('search'), '+243 test');
+  assert.equal(new URL(calls[0].url, 'https://local.test').searchParams.get('sort'), 'HOLDINGS_DESC');
   assert.ok(calls.some(row => row.url.includes('/savings/11/activities')));assert.ok(calls.some(row => row.url.includes('/crypto-wallets/41/activities')));
   for (const row of calls) { assert.ok(!row.init.method || row.init.method === 'GET');assert.equal(row.init.cache, 'no-store');assert.equal(row.init.headers.Authorization, 'Bearer test-token'); }
 });

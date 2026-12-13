@@ -41,15 +41,17 @@ export default function CustomerHoldingsPage() {
 export function CustomerHoldingsWorkspace() {
   const text = useText();
   const [draft, setDraft] = useState({ kind: 'ALL', search: '' }), [filters, setFilters] = useState({ kind: 'ALL', search: '' });
+  const [sort, setSort] = useState('HOLDINGS_DESC');
   const [page, setPage] = useState(0), [selected, setSelected] = useState(null), [exporting, setExporting] = useState(false), [exportError, setExportError] = useState(''), [checkedIds, setCheckedIds] = useState([]), [campaignDialog, setCampaignDialog] = useState(null);
-  const load = useCallback(async signal => holdingsPage(await api.customerHoldings.list({ ...filters, page, size: 20 }, { signal })), [filters, page]);
-  const resource = useRead(JSON.stringify([filters, page]), load);
+  const load = useCallback(async signal => holdingsPage(await api.customerHoldings.list({ ...filters, sort, page, size: 20 }, { signal })), [filters, sort, page]);
+  const resource = useRead(JSON.stringify([filters, sort, page]), load);
   const labels = { SAVINGS: text('All savings (personal and groups)', 'Toutes les épargnes (personnelles et groupes)'), ALL: text('All current holdings', 'Tous les avoirs actuels'), PERSONAL_SAVINGS: text('Personal savings', 'Épargnes personnelles'), GROUP_SAVINGS: text('Group savings', 'Épargnes de groupe'), CRYPTO: text('Crypto', 'Cryptos') };
   const columns = [
     { key: 'name', label: text('Customer', 'Client'), priority: 0, render: row => <div className={styles.identity}><strong>{row.name}</strong><small>{row.accountReference} · #{row.accountId}</small></div> },
     { key: 'email', label: text('Email', 'Email'), priority: 1, render: row => row.email ? <a href={`mailto:${row.email}`}>{row.email}</a> : '—' },
     { key: 'phone', label: text('Phone', 'Téléphone'), priority: 1, render: row => row.phone ? <a href={`tel:${row.phone}`}>{row.phone}</a> : '—' },
     { key: 'countryName', label: text('Country', 'Pays') },
+    { key: 'estimatedHoldingsUsd', label: text('Estimated holdings (USD)', 'Avoirs estimés (USD)'), priority: 1, render: row => row.estimatedHoldingsUsd != null ? holdingAmount(row.estimatedHoldingsUsd, 'USD') : row.personalSavingCount + row.cryptoWalletCount > 0 ? text('Value unavailable', 'Valeur indisponible') : text('Group funds separate', 'Fonds du groupe séparés') },
     { key: 'selected', label: text('Select', 'Sélectionner'), render: row => <input type="checkbox" aria-label={`${text('Select', 'Sélectionner')} ${row.name}`} checked={checkedIds.includes(row.accountId)} onChange={event => setCheckedIds(ids => event.target.checked ? [...new Set([...ids, row.accountId])] : ids.filter(id => id !== row.accountId))} /> },
     { key: 'savingsBalances', label: labels.PERSONAL_SAVINGS, priority: 1, render: row => <Balances values={row.savingsBalances} /> },
     { key: 'activeGroupMembershipCount', label: text('Active group memberships', 'Adhésions actives aux groupes'), priority: 1 },
@@ -60,7 +62,7 @@ export function CustomerHoldingsWorkspace() {
     if (exporting) return;
     setExporting(true);setExportError('');
     try {
-      const blob = await api.customerHoldings.exportContacts(filters);
+      const blob = await api.customerHoldings.exportContacts({ ...filters, sort });
       const url = URL.createObjectURL(blob), link = document.createElement('a');
       link.href = url;link.download = 'customer-holdings-contacts.csv';document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
     } catch (error) { setExportError(error.message || text('Unable to export contacts.', 'Impossible d’exporter les contacts.')); }
@@ -72,9 +74,10 @@ export function CustomerHoldingsWorkspace() {
     <form className={`card ${styles.filters}`} onSubmit={event => { event.preventDefault();setFilters({ kind: draft.kind, search: draft.search.trim() });setPage(0);setCheckedIds([]); }}>
       <label>{text('Holdings', 'Avoirs')}<select aria-label={text('Holdings', 'Avoirs')} value={draft.kind} onChange={event => setDraft(value => ({ ...value, kind: event.target.value }))}>{holdingKinds.map(key => <option key={key} value={key}>{labels[key]}</option>)}</select></label>
       <label>{text('Search customers', 'Rechercher des clients')}<input type="search" aria-label={text('Search customers', 'Rechercher des clients')} maxLength={200} value={draft.search} onChange={event => setDraft(value => ({ ...value, search: event.target.value }))} placeholder={text('Name, email, phone, account ID or reference', 'Nom, email, téléphone, identifiant ou référence du compte')} /></label>
+      <label>{text('Order by', 'Trier par')}<select aria-label={text('Order by', 'Trier par')} value={sort} onChange={event => { setSort(event.target.value);setPage(0); }}>{[['HOLDINGS_DESC', text('Biggest holdings first', 'Avoirs les plus élevés en premier')], ['HOLDINGS_ASC', text('Smallest holdings first', 'Avoirs les plus faibles en premier')], ['NAME_ASC', text('Customer name (A–Z)', 'Nom du client (A–Z)')]].map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <button className="btn-primary">{text('Apply filters', 'Appliquer les filtres')}</button>
     </form>
-    <small>{text('Balances stay in their original currency or crypto asset. Pending savings withdrawals are shown separately. Group balances belong to the group.', 'Les soldes restent dans leur devise ou crypto d’origine. Les retraits d’épargne en attente sont présentés séparément. Les fonds des groupes appartiennent au groupe.')}</small>
+    <small>{text('Ordering uses estimated USD value of personal savings and crypto. Missing values appear last. Native balances and pending withdrawals remain separate; group funds belong to the group.', 'Le tri utilise la valeur estimée en USD des épargnes personnelles et cryptos. Les valeurs indisponibles sont placées à la fin. Les soldes natifs et retraits en attente restent séparés ; les fonds des groupes appartiennent au groupe.')}</small>
     <PagedTable resource={resource} columns={columns} onPageChange={setPage} emptyLabel={text('No customers match these current holdings.', 'Aucun client ne correspond à ces avoirs actuels.')} />
     {checkedIds.length > 0 && <button type="button" className="btn-neutral" onClick={() => setCheckedIds([])}>{text('Clear selected customers', 'Effacer la sélection des clients')}</button>}
     {campaignDialog && <CustomerEmailCampaignDialog audience={campaignDialog.audience} onClose={() => setCampaignDialog(null)} />}
