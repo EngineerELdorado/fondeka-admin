@@ -10,7 +10,7 @@ export const BILL_RECEIPT_DOCUMENT_FLAG_KEY = 'bill_payments.receipt_document.en
 const COPY = {
   en: {
     label: 'Bill payment receipt documents',
-    description: 'Allow customers to create and share a Fondeka receipt for completed TV and electricity payments.',
+    description: 'Allow customers to create and share a Fondeka receipt for completed TV, electricity and water payments.',
     enabled: 'Enabled', disabled: 'Disabled', loading: 'Loading…', saving: 'Saving…', checking: 'Checking the saved setting…', refresh: 'Refresh', retry: 'Retry', unavailable: 'Setting unavailable',
     saved: 'Receipt document setting saved.',
     failed: 'Unable to load or save the receipt document setting.',
@@ -24,7 +24,7 @@ const COPY = {
   },
   fr: {
     label: 'Documents des paiements de factures',
-    description: 'Autoriser les clients à créer et partager un reçu Fondeka pour leurs paiements TV et électricité terminés.',
+    description: 'Autoriser les clients à créer et partager un reçu Fondeka pour leurs paiements TV, électricité et eau terminés.',
     enabled: 'Activé', disabled: 'Désactivé', loading: 'Chargement…', saving: 'Enregistrement…', checking: 'Vérification du paramètre enregistré…', refresh: 'Actualiser', retry: 'Réessayer', unavailable: 'Paramètre indisponible',
     saved: 'Paramètre des documents de reçu enregistré.',
     failed: 'Impossible de charger ou d’enregistrer le paramètre des documents de reçu.',
