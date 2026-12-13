@@ -16,11 +16,11 @@ test('settings categories and search preserve canonical flag keys and handle rea
   assert.equal(h.featureFlagSectionVisible({ area: 'security', query: '' }, 'api', 'API settings'), false);
 });
 
-async function fixture(t) {
-  const writes = [], rows = [{ key: 'business_api.bill_products.snel_goma.enabled', enabled: false }, { key: 'business_api.bill_products.canal_plus_rwanda.enabled', enabled: true }, { key: 'auto_refund', enabled: true }, { key: 'enableRegulatorMode', enabled: false }];
+async function fixture(t, { extraRows = [], locale = 'en' } = {}) {
+  const writes = [], rows = [{ key: 'business_api.bill_products.snel_goma.enabled', enabled: false }, { key: 'business_api.bill_products.canal_plus_rwanda.enabled', enabled: true }, { key: 'auto_refund', enabled: true }, { key: 'enableRegulatorMode', enabled: false }, ...extraRows];
   const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/feature-flags/page.js'), { props: {}, modules: {
-    '@/lib/api': { api: { featureFlags: { list: async () => rows, update: (...args) => { writes.push(args); } }, cryptoProducts: { list: async () => [] } } },
-    '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: value => value }) }, '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { 'cognito:groups': ['ADMIN'] } } } }, enableRegulatorMode: false }) },
+    '@/lib/api': { api: { featureFlags: { list: async () => rows, get: async key => rows.find(row => row.key === key), update: async (key, payload) => { writes.push([key, payload]); const row = rows.find(row => row.key === key); Object.assign(row, payload); return { ...row }; } }, cryptoProducts: { list: async () => [] } } },
+    '@/contexts/LocaleContext': { useLocale: () => ({ locale, t: value => value }) }, '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { accessToken: { payload: { 'cognito:groups': ['ADMIN'] } } } }, enableRegulatorMode: false }) },
     '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/RegulatorPresentation': { PresentationSelect: 'select', NonRegulatorContent: 'div', PresentationLink: 'a', RegulatorField: 'div' },
     '@/lib/regulator-presentation': { isRegulatorRestrictedService: () => false, isRegulatorRestrictedRecord: () => false },
     '@/components/BusinessApiLivePaymentsPanel': { __esModule: true, default: 'api-live-panel' }, '@/components/BusinessApiMobileMoneyCountriesPanel': { __esModule: true, default: 'api-countries-panel' },
@@ -28,7 +28,7 @@ async function fixture(t) {
     '@/lib/cross-border-policy': await load('lib/cross-border-policy.js'), '@/lib/feature-flags-workspace': await load('lib/feature-flags-workspace.js'), './feature-flags.module.css': { __esModule: true, default: new Proxy({}, { get: (_v, key) => key }) }
   } });
   t.after(() => view.unmount()); await view.flush();
-  const search = async value => { view.nodes().find(node => node.props['aria-label'] === 'Search feature flags').props.onChange({ target: { value } }); await view.flush(); };
+  const search = async value => { view.nodes().find(node => node.type === 'input' && node.props.type === 'search').props.onChange({ target: { value } }); await view.flush(); };
   return { view, writes, search };
 }
 
@@ -56,4 +56,35 @@ test('dedicated panels stay reachable, disclosures start collapsed, and destruct
   const metadata = f.view.nodes().find(node => node.type === 'details' && node.props.className === 'flagDetails');
   assert.ok(metadata); assert.ok(!metadata.props.open);
   assert.ok(f.view.nodes().some(node => node.type === 'button' && node.props.children === 'featureFlags.delete'));
+});
+
+test('savings creation and deposit controls preserve independent values and leave the master access setting unchanged', async t => {
+  for (const [key, label] of [['personal_saving.create', 'Create savings'], ['personal_saving.deposit', 'Deposit into savings']]) {
+    const f = await fixture(t, { extraRows: [
+      { key: 'personal_saving.create', enabled: true }, { key: 'personal_saving.deposit', enabled: true }, { key: 'savings.enabled', enabled: false }
+    ] });
+    const field = name => f.view.nodes().find(node => node.type === 'input' && node.props['aria-label'] === name).props;
+    assert.equal(field('Create savings').checked, true);assert.equal(field('Deposit into savings').checked, true);
+    assert.match(f.view.text(), /Savings access and the service operation mode still apply/);
+    field(label).onChange();await f.view.flush();assert.deepEqual(f.writes, [], 'disabling requires the existing confirmation');
+    await f.view.click('featureFlags.disable');
+    assert.equal(field(label).checked, false);
+    assert.equal(field(label === 'Create savings' ? 'Deposit into savings' : 'Create savings').checked, true);
+    assert.deepEqual(f.writes.map(([writtenKey, payload]) => [writtenKey, payload.enabled, payload.disabledBehavior]), [[key, false, 'BLOCK_REQUEST']]);
+    field(label).onChange();await f.view.flush();
+    assert.equal(field(label).checked, true);assert.equal(f.writes.length, 2);
+    assert.ok(f.writes.every(([writtenKey]) => writtenKey === key));
+  }
+});
+
+test('savings operation controls have French labels and are searchable by their displayed names', async t => {
+  for (const [locale, create, deposit, query] of [['en', 'Create savings', 'Deposit into savings', 'Create savings'], ['fr', 'Créer une épargne', 'Déposer dans une épargne', 'créer épargne']]) {
+    const f = await fixture(t, { locale, extraRows: [{ key: 'personal_saving.create', enabled: false }, { key: 'personal_saving.deposit', enabled: true }] });
+    assert.ok(f.view.nodes().some(node => node.props['aria-label'] === create));
+    assert.ok(f.view.nodes().some(node => node.props['aria-label'] === deposit));
+    await f.search(query);
+    assert.ok(f.view.nodes().some(node => node.props['aria-label'] === create));
+    assert.ok(!f.view.nodes().some(node => node.props['aria-label'] === deposit));
+    assert.deepEqual(f.writes, []);
+  }
 });

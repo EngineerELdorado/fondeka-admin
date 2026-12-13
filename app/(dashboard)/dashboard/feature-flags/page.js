@@ -143,6 +143,16 @@ const MARKETPLACE_PRODUCT_TYPE_FLAGS = [
 ];
 const MARKETPLACE_PRODUCT_TYPE_KEYS = new Set(MARKETPLACE_PRODUCT_TYPE_FLAGS.map((item) => item.key));
 const SAVINGS_ENABLED_KEY = 'savings.enabled';
+const SAVINGS_OPERATION_FLAGS = {
+  'personal_saving.create': {
+    label: ['Create savings', 'Créer une épargne'],
+    description: ['Controls creation of new personal savings. Existing savings, deposits and withdrawals keep their own settings.', 'Contrôle la création de nouvelles épargnes personnelles. Les épargnes existantes, dépôts et retraits conservent leurs propres réglages.']
+  },
+  'personal_saving.deposit': {
+    label: ['Deposit into savings', 'Déposer dans une épargne'],
+    description: ['Controls new deposits into existing personal savings. Creation, viewing savings and withdrawals keep their own settings.', 'Contrôle les nouveaux dépôts dans les épargnes personnelles existantes. La création, la consultation et les retraits conservent leurs propres réglages.']
+  }
+};
 const PHONE_VERIFICATION_REQUIRED_KEY = 'account.phone_verification.required';
 const ENHANCED_KYC_VERIFICATION_REQUIRED_KEY = 'account.enhanced_kyc_verification.required';
 const AVEC_LOAN_REQUEST_REASON_KEY = 'avecLoanRequestReasonEnabled';
@@ -815,6 +825,7 @@ export default function FeatureFlagsPage() {
 
   const formatResolvedLabel = (key) => {
     const raw = String(key || '');
+    if (SAVINGS_OPERATION_FLAGS[raw]) return say(...SAVINGS_OPERATION_FLAGS[raw].label);
     const cryptoProductMatch = raw.match(/^crypto\.product\.([^.]+)\.(collection|payout)\.enabled$/);
     if (cryptoProductMatch) {
       const [, cryptoProductId, flow] = cryptoProductMatch;
@@ -2594,13 +2605,13 @@ export default function FeatureFlagsPage() {
 
       {!loading && savingsFlags.length > 0 && (
         <NonRegulatorContent><CollapsibleSection view={flagView}
-          category="savings" searchTerms={savingsFlags.map(item => item.key)} title={t('featureFlags.savings')}
+          category="savings" searchTerms={savingsFlags.map(item => `${item.key} ${formatResolvedLabel(item.key)}`)} title={t('featureFlags.savings')}
           subtitle={t('featureFlags.savingsDescription')}
-          count={`${savingsFlags.length} flags`}
+          count={`${savingsFlags.filter(flag => matchesFeatureFlagView(flag, flagView, formatResolvedLabel(flag.key))).length} flags`}
           borderColor="#16a34a"
         >
           <div style={{ display: 'grid', gap: '0.75rem' }}>
-            {savingsFlags.map((flag) => {
+            {savingsFlags.filter(flag => matchesFeatureFlagView(flag, flagView, formatResolvedLabel(flag.key))).map((flag) => {
               const label = formatResolvedLabel(flag.key);
               return (
                 <div key={flag.key} style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
@@ -2644,6 +2655,7 @@ export default function FeatureFlagsPage() {
                       <RegulatorField field={flag}><label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600 }}>
                         <input
                           type="checkbox"
+                          aria-label={label}
                           checked={Boolean(flag.enabled)}
                           onChange={() => handleToggle(flag.key)}
                           disabled={loading || savingKey === flag.key}
@@ -2667,6 +2679,12 @@ export default function FeatureFlagsPage() {
                       </button>
                     </div>
                   </div>
+                  {SAVINGS_OPERATION_FLAGS[flag.key] && (
+                    <div style={{ display: 'grid', gap: '0.25rem', color: 'var(--muted)', fontSize: '12px' }}>
+                      <div>{say(...SAVINGS_OPERATION_FLAGS[flag.key].description)}</div>
+                      <div>{say('Savings access and the service operation mode still apply. The default is enabled.', 'L’accès à l’épargne et le mode de fonctionnement du service restent applicables. Activé par défaut.')}</div>
+                    </div>
+                  )}
                   {flag.key === SAVINGS_ENABLED_KEY && (
                     <div style={{ display: 'grid', gap: '0.25rem', color: 'var(--muted)', fontSize: '12px' }}>
                       <div>{t('featureFlags.savingsResolution')}</div>
