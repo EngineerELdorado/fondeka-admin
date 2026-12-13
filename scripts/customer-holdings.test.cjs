@@ -50,9 +50,12 @@ test('the directory prioritizes contacts, uses server filters and pagination and
   const f = await fixture(t);
   assert.deepEqual(f.calls[0].args[0], { kind: 'ALL', search: '', sort: 'HOLDINGS_DESC', page: 0, size: 20 });
   const table = f.paged();assert.equal(table.resource.data.page.totalElements, 41);
-  assert.deepEqual(table.columns.slice(0, 4).map(row => row.key), ['name', 'email', 'phone', 'countryName']);
-  assert.equal(table.columns.find(row => row.key === 'email').render(customer).props.href, 'mailto:alice@test.invalid');
-  assert.equal(table.columns.find(row => row.key === 'phone').render(customer).props.href, 'tel:+243123456789');
+  assert.equal(table.columns[0].key, 'selected');
+  assert.match(textOf(table.columns.find(row => row.key === 'name').render(customer)), /Alice Saver.*ACC-7.*Congo/);
+  const contacts = table.columns.find(row => row.key === 'contacts').render(customer).props.children;
+  assert.equal(contacts[0].props.href, 'mailto:alice@test.invalid');
+  assert.equal(contacts[1].props.href, 'tel:+243123456789');
+  await f.view.click('Show filters');
   const search = f.view.nodes().find(row => row.props['aria-label'] === 'Search customers');search.props.onChange({ target: { value: '  alice@test.invalid ' } });
   const kind = f.view.nodes().find(row => row.props['aria-label'] === 'Holdings');kind.props.onChange({ target: { value: 'CRYPTO' } });await f.view.flush();
   assert.equal(f.calls.length, 1);
@@ -66,14 +69,14 @@ test('holdings ordering is server-side, resets pagination, displays valuation ga
   const f = await fixture(t);
   assert.equal(f.calls[0].args[0].sort, 'HOLDINGS_DESC');
   const value = f.paged().columns.find(row => row.key === 'estimatedHoldingsUsd');
-  assert.equal(value.render(customer), '100.25 USD');
-  assert.equal(value.render({ ...customer, estimatedHoldingsUsd: null }), 'Value unavailable');
-  assert.equal(value.render({ ...customer, estimatedHoldingsUsd: null, personalSavingCount: 0, cryptoWalletCount: 0 }), 'Group funds separate');
+  assert.equal(textOf(value.render(customer)), '100.25 USD');
+  assert.equal(textOf(value.render({ ...customer, estimatedHoldingsUsd: null })), 'Value unavailable');
+  assert.equal(textOf(value.render({ ...customer, estimatedHoldingsUsd: null, personalSavingCount: 0, cryptoWalletCount: 0 })), 'Group funds separate');
   f.paged().columns.find(row => row.key === 'selected').render(customer).props.onChange({ target: { checked: true } });await f.view.flush();
   f.paged().onPageChange(1);await f.view.flush();assert.equal(f.calls.at(-1).args[0].page, 1);
   f.view.nodes().find(row => row.props['aria-label'] === 'Order by').props.onChange({ target: { value: 'HOLDINGS_ASC' } });await f.view.flush();
   assert.deepEqual(f.calls.at(-1).args[0], { kind: 'ALL', search: '', sort: 'HOLDINGS_ASC', page: 0, size: 20 });
-  await f.view.click('Email selected customers (1)');
+  await f.view.click('Email selected (1)');
   const dialog = f.view.nodes().find(row => row.type === 'email-campaign-dialog');
   assert.deepEqual(dialog.props.audience, { kind: 'ALL', search: '', accountIds: [7] });
 });
@@ -84,9 +87,60 @@ test('contacts export uses the applied filters for all matching customers, indep
   URL.createObjectURL = () => 'blob:test';URL.revokeObjectURL = () => {};
   t.after(() => { global.document = before.document;URL.createObjectURL = before.create;URL.revokeObjectURL = before.revoke; });
   const f = await fixture(t);f.paged().onPageChange(1);await f.view.flush();
-  await f.view.click('Export filtered contacts (CSV)');
+  await f.view.click('Export contacts (CSV)');
   assert.deepEqual(f.calls.find(row => row.name === 'exportContacts').args, [{ kind: 'ALL', search: '', sort: 'HOLDINGS_DESC' }]);
   assert.deepEqual(downloads, ['customer-holdings-contacts.csv']);
+});
+
+test('filters start collapsed, retain an unapplied draft when hidden and do not fetch until applied', async t => {
+  const f = await fixture(t);
+  assert.equal(f.view.button('Show filters')['aria-expanded'], false);
+  assert.equal(f.view.nodes().some(node => node.type === 'form'), false);
+  await f.view.click('Show filters');
+  f.view.nodes().find(node => node.props['aria-label'] === 'Search customers').props.onChange({ target: { value: '  Alice  ' } });await f.view.flush();
+  await f.view.click('Hide filters');await f.view.click('Show filters');
+  assert.equal(f.view.nodes().find(node => node.props['aria-label'] === 'Search customers').props.value, '  Alice  ');
+  assert.equal(f.calls.length, 1);
+  f.view.nodes().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });await f.view.flush();
+  assert.equal(f.calls.at(-1).args[0].search, 'Alice');
+  const toggle = f.view.nodes().find(node => node.props['aria-controls'] === 'customer-holdings-filters');toggle.props.onClick();await f.view.flush();
+  assert.match(f.view.text(), /Alice/);assert.equal(f.view.nodes().some(node => node.type === 'form'), false);
+});
+
+test('clearing filters restores the full directory at page zero, clears recipients and preserves ordering', async t => {
+  const f = await fixture(t);await f.view.click('Show filters');
+  f.view.nodes().find(node => node.props['aria-label'] === 'Holdings').props.onChange({ target: { value: 'CRYPTO' } });await f.view.flush();
+  f.view.nodes().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });await f.view.flush();
+  f.paged().columns.find(node => node.key === 'selected').render(customer).props.onChange({ target: { checked: true } });await f.view.flush();
+  f.paged().onPageChange(1);await f.view.flush();
+  await f.view.click('Clear filters');
+  assert.deepEqual(f.calls.at(-1).args[0], { kind: 'ALL', search: '', sort: 'HOLDINGS_DESC', page: 0, size: 20 });
+  assert.equal(f.paged().columns.find(node => node.key === 'selected').render(customer).props.checked, false);
+  assert.equal(f.view.nodes().find(node => node.props['aria-label'] === 'Holdings').props.value, 'ALL');
+  await f.view.click('Email customers');
+  assert.deepEqual(f.view.nodes().find(node => node.type === 'email-campaign-dialog').props.audience, { kind: 'ALL', search: '', accountIds: [] });
+});
+
+test('campaign actions keep the applied audience and clearing selection returns to all filtered customers', async t => {
+  const f = await fixture(t);await f.view.click('Show filters');
+  f.view.nodes().find(node => node.props['aria-label'] === 'Holdings').props.onChange({ target: { value: 'PERSONAL_SAVINGS' } });await f.view.flush();
+  f.view.nodes().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} });await f.view.flush();
+  f.paged().columns.find(node => node.key === 'selected').render(customer).props.onChange({ target: { checked: true } });await f.view.flush();
+  assert.deepEqual(f.paged().rowStyle(customer), { background: 'var(--accent-soft)' });
+  f.view.nodes().find(node => node.props['aria-label'] === 'Holdings').props.onChange({ target: { value: 'CRYPTO' } });await f.view.flush();
+  await f.view.click('Email selected (1)');
+  let dialog = f.view.nodes().find(node => node.type === 'email-campaign-dialog');
+  assert.deepEqual(dialog.props.audience, { kind: 'PERSONAL_SAVINGS', search: '', accountIds: [7] });
+  dialog.props.onClose();await f.view.flush();await f.view.click('Clear selected customers');await f.view.click('Email customers');
+  assert.deepEqual(f.view.nodes().find(node => node.type === 'email-campaign-dialog').props.audience, { kind: 'PERSONAL_SAVINGS', search: '', accountIds: [] });
+  assert.ok(f.calls.every(call => call.name === 'list'));
+});
+
+test('a failed directory disables export and recipient composition while campaign history stays accessible', async t => {
+  const f = await fixture(t, { handlers: { list: () => { throw new Error('Directory unavailable'); } } });
+  assert.equal(f.view.button('Export contacts (CSV)').disabled, true);assert.equal(f.view.button('Email customers').disabled, true);
+  assert.match(f.paged().resource.error, /Directory unavailable/);
+  await f.view.click('Campaign history');assert.equal(f.view.nodes().find(node => node.type === 'email-campaign-dialog').props.audience, null);
 });
 
 test('customer details expose contact/profile links and switch scoped sections without loading unrelated accounts', async t => {
@@ -129,6 +183,7 @@ test('a mismatched customer response is rejected and retries stay available', as
 test('obsolete filtered contact reads are cancelled and never replace the latest customer list', async t => {
   let release;
   const f = await fixture(t, { handlers: { list: query => query.search ? page([{ ...customer, accountId: 8, name: 'Chloe Crypto' }]) : new Promise(resolve => { release = resolve; }) } });
+  await f.view.click('Show filters');
   f.view.nodes().find(row => row.props['aria-label'] === 'Search customers').props.onChange({ target: { value: 'Chloe' } });await f.view.flush();
   f.view.nodes().find(row => row.type === 'form').props.onSubmit({ preventDefault() {} });await f.view.flush();
   assert.equal(f.paged().resource.data.content[0].name, 'Chloe Crypto');assert.equal(f.calls[0].args[1].signal.aborted, true);
@@ -144,7 +199,7 @@ test('restricted roles and Review mode never fetch the financial contact directo
   for (const options of [{ role: 'ASSISTANT' }, { role: 'CUSTOMER' }, { role: 'ADMIN', review: true }]) {
     const f = await fixture(t, { exportName: 'default', ...options });assert.deepEqual(f.calls, []);assert.doesNotMatch(f.view.text(), /alice@test/);
   }
-  const f = await fixture(t, { locale: 'fr' });assert.match(f.view.text(), /Clients avec épargne ou cryptos/);assert.match(f.view.text(), /Exporter les contacts filtrés/);
+  const f = await fixture(t, { locale: 'fr' });assert.match(f.view.text(), /Clients avec épargne ou cryptos/);assert.match(f.view.text(), /Exporter les contacts \(CSV\)/);
 });
 
 test('all holdings and activity APIs are authenticated no-store GETs with bounded, scoped queries', async t => {
