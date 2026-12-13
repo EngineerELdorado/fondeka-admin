@@ -42,6 +42,8 @@
 .individualActions { border-top: 1px solid var(--border); padding-top: 1rem; }
 .individualActions > summary, .batchResults > summary { cursor: pointer; font-size: 13px; font-weight: 600; }
 .individualActions > .field { margin-top: 1rem; }
+.individualActions > .help { margin-top: .75rem; }
+.individualActions > .bulkEditor { margin-top: 1rem; }
 .batchResults ul { display: grid; gap: .65rem; padding: 0; list-style: none; margin: .8rem 0 0; }
 .batchResults li { display: grid; gap: .2rem; font-size: 13px; }
 .batchResults li span { color: var(--muted); font-size: 12px; }

@@ -36,7 +36,7 @@ async function fixture(t, options = {}) {
     upsertOverride: (requested, target, payload) => write('account', requested, target, payload), removeOverride: (requested, target) => write('account', requested, target, null),
     upsertOverrideByEmail: (requested, target, payload) => write('email', requested, target, payload), removeOverrideByEmail: (requested, target) => write('email', requested, target, null)
   } };
-  const props = options.bulk ? { rows: structuredClone(state.rows), onRowsRead: rows => { props.rows = rows; }, onBusy: busy => { state.busy = busy; } } : options.directory ? { generalEnabled: true } : { flagKey: key, actionLabel: 'Pay a payment request' };
+  const props = options.bulk ? { rows: structuredClone(state.rows), editAllowances: Boolean(options.allowances), onRowsRead: rows => { props.rows = rows; }, onBusy: busy => { state.busy = busy; } } : options.directory ? { generalEnabled: true } : { flagKey: key, actionLabel: 'Pay a payment request' };
   const view = await mountComponent(path.join(root, options.directory || options.bulk ? 'components/CrossBorderActionsPanel.js' : 'components/CrossBorderTransactionsPanel.js'), { props, exportName: options.bulk ? 'CrossBorderActionsBulkEditor' : 'default', modules: {
     '@/lib/api': { api }, '@/lib/cross-border-policy': helper,
     '@/contexts/AuthContext': { useAuth: () => ({ session: state.auth }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) },
@@ -342,6 +342,88 @@ test('bulk permissions enforce admin write roles and retain French labels', asyn
   await f.change('Sélectionner Payer une demande de paiement', true);
   await f.change('Autorisation globale des opérations sélectionnées', 'allow'); await f.view.click('Appliquer aux opérations sélectionnées');
   assert.deepEqual(f.state.writes[0].payload, { enabled: true }); assert.match(f.view.text(), /Autorisation globale confirmée pour 2 opérations/);
+});
+
+const saveAllowances = 'Save allowed actions';
+test('deselecting a saved allowance enables Save even when the remaining checked actions already allow', async t => {
+  const f = await fixture(t, { bulk: true, allowances: true, state: { rows: [row('PAY_REQUEST', true, true), row('COMMERCE_CHECKOUT_PAYMENT', true, true), row('FUTURE_BACKEND_ACTION', false, false)] } });
+  assert.equal(f.view.button(saveAllowances).disabled, true); assert.deepEqual(f.state.writes, []);
+  await f.change('Allow Pay a payment request', false);
+  assert.equal(f.view.button(saveAllowances).disabled, false); assert.match(f.view.text(), /1 unsaved change/);
+  await f.view.click(saveAllowances);
+  assert.deepEqual(f.state.writes, [{ type: 'global', key, target: null, payload: null }]);
+  assert.equal(f.control('Allow Pay a payment request').checked, false); assert.equal(f.control('Allow Online checkout').checked, true);
+  assert.match(f.view.text(), /Allowed actions saved/); assert.equal(f.view.button(saveAllowances).disabled, true);
+  assert.deepEqual(f.state.accounts, [{ key, accountId: 12, enabled: false }]); assert.deepEqual(f.state.countries, [{ key, countryCode: 'CD', enabled: false }]);
+});
+
+test('removing the final allowance can be saved and restores inheritance rather than storing false', async t => {
+  const f = await fixture(t, { bulk: true, allowances: true, write: (state, _type, requested) => {
+    state.rows = state.rows.map(item => item.featureFlagKey === requested ? { ...item, enabled: null, effectiveGlobalEnabled: true } : item);
+  } });
+  await f.change('Allow Online checkout', false); assert.match(f.view.text(), /0 allowed actions/); assert.equal(f.view.button(saveAllowances).disabled, false);
+  await f.view.click(saveAllowances); assert.deepEqual(f.state.writes, [{ type: 'global', key: otherKey, target: null, payload: null }]);
+  assert.equal(f.state.rows.find(row => row.featureFlagKey === otherKey).effectiveGlobalEnabled, true); assert.match(f.view.text(), /still be allowed if that policy allows/);
+});
+
+test('one save handles added and removed allowances while preserving unchecked domestic-only settings', async t => {
+  const f = await fixture(t, { bulk: true, allowances: true });
+  await f.change('Allow Pay a payment request', true); await f.change('Allow Online checkout', false); await f.view.click(saveAllowances);
+  assert.deepEqual(f.state.writes, [ { type: 'global', key, target: null, payload: { enabled: true } }, { type: 'global', key: otherKey, target: null, payload: null } ]);
+  assert.equal(f.control('Allow Pay a payment request').checked, true); assert.equal(f.control('Allow Online checkout').checked, false);
+  assert.equal(f.state.rows.find(row => row.action === 'FUTURE_BACKEND_ACTION').enabled, false); assert.equal(f.state.reads.length, 1);
+});
+
+test('clearing allowed actions creates no immediate write and saves only removals of explicit allowances', async t => {
+  const f = await fixture(t, { bulk: true, allowances: true });
+  await f.view.click('Clear allowed actions'); assert.deepEqual(f.state.writes, []); assert.equal(f.view.button(saveAllowances).disabled, false);
+  await f.view.click(saveAllowances); assert.deepEqual(f.state.writes, [{ type: 'global', key: otherKey, target: null, payload: null }]);
+  assert.equal(f.state.rows.find(row => row.featureFlagKey === key).enabled, null); assert.equal(f.state.rows[2].enabled, false);
+});
+
+test('reverting a checkbox change disables Save and searching does not change hidden actions', async t => {
+  const f = await fixture(t, { bulk: true, allowances: true });
+  await f.change('Allow Online checkout', false); await f.change('Allow Online checkout', true); assert.equal(f.view.button(saveAllowances).disabled, true);
+  await f.change('Search allowed actions', 'PAY_REQUEST'); await f.view.click('Select all shown'); await f.view.click(saveAllowances);
+  assert.deepEqual(f.state.writes, [{ type: 'global', key, target: null, payload: { enabled: true } }]); assert.equal(f.state.rows[1].enabled, true);
+});
+
+test('a concurrent allowance on an untouched action is retained when a pending removal is saved', async t => {
+  const f = await fixture(t, { bulk: true, allowances: true });
+  await f.change('Allow Online checkout', false);
+  f.state.rows = f.state.rows.map(row => row.action === 'FUTURE_BACKEND_ACTION' ? { ...row, enabled: true, effectiveGlobalEnabled: true } : row);
+  f.props.rows = structuredClone(f.state.rows); await f.view.flush();
+  assert.equal(f.control('Allow Future backend action').checked, true); await f.view.click(saveAllowances);
+  assert.deepEqual(f.state.writes, [{ type: 'global', key: otherKey, target: null, payload: null }]); assert.equal(f.state.rows[2].enabled, true);
+});
+
+test('an uncertain removal is not replayed and a failed read-back requires a refresh', async t => {
+  let broken = true;
+  const f = await fixture(t, { bulk: true, allowances: true, write: (state, _type, requested) => {
+    state.rows = state.rows.map(row => row.featureFlagKey === requested ? { ...row, enabled: null, effectiveGlobalEnabled: false } : row); throw failure(503, 'Lost response');
+  }, read: state => { if (broken) throw failure(502, 'Read unavailable'); return state.rows; } });
+  await f.change('Allow Online checkout', false); await f.view.click(saveAllowances); assert.equal(f.state.writes.length, 1); assert.equal(f.view.button(saveAllowances).disabled, true);
+  await f.view.click(saveAllowances); assert.equal(f.state.writes.length, 1);
+  broken = false; await f.view.click('Refresh saved settings'); assert.equal(f.control('Allow Online checkout').checked, false); assert.equal(f.view.button(saveAllowances).disabled, true); assert.equal(f.state.writes.length, 1);
+});
+
+test('the main checklist edits saved allowances while bulk and individual controls remain collapsed', async t => {
+  const f = await fixture(t, { directory: true });
+  const editors = f.view.nodes().filter(node => node.type === f.view.modules.CrossBorderActionsBulkEditor);
+  assert.equal(editors[0].props.editAllowances, true); assert.equal(editors[1].props.editAllowances, undefined);
+  assert(f.view.nodes().filter(node => node.type === 'details').every(node => !node.props.open));
+});
+
+test('French allowance removal uses the canonical key and the same DELETE-only behavior', async t => {
+  const f = await fixture(t, { bulk: true, allowances: true, role: 'SUPER_ADMIN', locale: 'fr-CD' });
+  await f.change('Autoriser Paiement en ligne', false); assert.equal(f.view.button('Enregistrer les opérations autorisées').disabled, false);
+  await f.view.click('Enregistrer les opérations autorisées'); assert.deepEqual(f.state.writes, [{ type: 'global', key: otherKey, target: null, payload: null }]); assert.match(f.view.text(), /Opérations autorisées enregistrées/);
+});
+
+test('allowance planning rejects unknown actions and never converts an unrelated domestic rule into inheritance', async () => {
+  const h = await load('lib/cross-border-policy.js'), rows = [row('PAY_REQUEST', true, true), row('COMMERCE_CHECKOUT_PAYMENT', false, false)];
+  assert.deepEqual(h.crossBorderAllowanceChanges(rows, { [key]: false, [otherKey]: false }).map(row => [row.featureFlagKey, row.choice]), [[key, 'inherit']]);
+  assert.throws(() => h.crossBorderAllowanceChanges(rows, { unknown: false })); assert.throws(() => h.crossBorderAllowanceChanges(rows, { [key]: 'false' }));
 });
 
 test('verification notices another admin changing a selected action that originally needed no update', async t => {
