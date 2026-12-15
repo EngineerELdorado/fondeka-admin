@@ -69,7 +69,7 @@ test('defaults use the server options and a fresh complete 30-day calendar inter
   const h = await load('lib/reseller-analytics.js'), opts = h.readAnalyticsOptions(await options());
   const draft = h.analyticsDefaults(opts, new Date('2026-12-02T00:30:00Z'));
   assert.equal(draft.from, '2026-11-03'); assert.equal(draft.to, '2026-12-02'); assert.equal(draft.timeZone, 'UTC');
-  assert.equal(draft.enrollmentStates, 'ACTIVE,SUSPENDED,REMOVED'); assert.equal(draft.salesOnly, true);
+  assert.equal(draft.enrollmentStates, 'ACTIVE,SUSPENDED'); assert.equal(draft.salesOnly, true);
   const all = h.analyticsFilters({ ...draft, allTime: true, salesOnly: false, blacklisted: false });
   assert.equal(all.allTime, true); assert.equal(all.salesOnly, false); assert.equal(all.blacklisted, 'false'); assert.equal(all.from, undefined); assert.equal(all.to, undefined);
   for (const value of [null, {}, { ...opts, ordering: [] }, { ...opts, defaultDays: 0 }]) assert.throws(() => h.readAnalyticsOptions(value));
@@ -255,4 +255,15 @@ test('analytics errors and retry controls render the backend error without claim
   let retries = 0;
   const f = await fixture(t, 'components/resellers/AnalyticsCommon.js', { resource: { error: 'Backend not deployed', loading: false, reload: () => { retries++; } } }, {}, 'AnalyticsStatus');
   assert.match(f.view.text(), /Backend not deployed/); assert.doesNotMatch(f.view.text(), /No matching records/); await f.view.click('Retry analytics'); assert.equal(retries, 1);
+});
+
+
+test('current roster defaults exclude removed enrollments and clearing filters cannot add them implicitly', async () => {
+  const h = await load('lib/reseller-analytics.js'), server = await options();
+  const defaults = h.analyticsDefaults(server);
+  assert.equal(h.analyticsFilters(defaults).enrollmentStates, 'ACTIVE,SUSPENDED');
+  for (const enrollmentStates of ['', null, undefined, []]) assert.equal(h.analyticsFilters({ ...defaults, enrollmentStates }).enrollmentStates, 'ACTIVE,SUSPENDED');
+  assert.equal(h.analyticsFilters({ ...defaults, enrollmentStates: 'REMOVED' }).enrollmentStates, 'REMOVED');
+  assert.equal(h.analyticsSingleFilters(h.analyticsFilters(defaults)).enrollmentStates, undefined);
+  for (const [preset] of h.ANALYTICS_RANKINGS) assert.equal(h.analyticsRanking(preset, h.analyticsFilters(defaults)).filters.enrollmentStates, 'ACTIVE,SUSPENDED');
 });
