@@ -13,7 +13,7 @@ import styles from './service-visibility-policies.module.css';
 const positionHelp = {
   SAVINGS: ['An active, stopped or past-due personal saving, remaining principal, a pending withdrawal, or active membership in an existing group. Empty inactive personal records do not qualify.', 'Une épargne personnelle active, arrêtée ou en retard, un capital restant, un retrait en attente ou une participation active à un groupe existant. Les dossiers personnels vides et inactifs ne sont pas inclus.'],
   LOANS: ['An open loan, or a linked archived loan with a positive amount remaining.', 'Un prêt en cours ou un prêt archivé lié avec un montant restant positif.'],
-  CRYPTO: ['Any positive balance in a Fondeka crypto wallet, including very small balances. Empty wallets do not qualify.', 'Tout solde positif dans un portefeuille crypto Fondeka, même très faible. Les portefeuilles vides ne sont pas inclus.'],
+  CRYPTO: ['Combined positive crypto balances worth at least USD 0.005, using the latest stored USD prices. Smaller totals round to USD 0.00 and do not qualify. Balances without a usable price remain included.', 'Des soldes cryptos positifs dont la valeur totale atteint au moins 0,005 USD, selon les derniers prix USD enregistrés. Les totaux inférieurs sont arrondis à 0,00 USD et ne sont pas inclus. Les soldes sans prix exploitable restent inclus.'],
   CARDS: ['An active card.', 'Une carte active.'],
   BILL_PAYMENTS: ['A bill payment still being processed. There is no separate long-lived bill position.', 'Un paiement de facture en cours de traitement. Il n’existe pas d’encours durable distinct pour les factures.'],
   BANK_ACCOUNTS: ['An active bank account.', 'Un compte bancaire actif.']
