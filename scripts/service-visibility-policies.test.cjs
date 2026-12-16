@@ -19,7 +19,7 @@ async function panel(t,{role='ADMIN',read,write,locale='en',reviewMode=false,pro
   '@/lib/customer-service-visibility':{visibilityPermissions:()=>({canRead:['ADMIN','SUPER_ADMIN','ASSISTANT'].includes(role),canWrite:['ADMIN','SUPER_ADMIN'].includes(role)})},
   './service-visibility-policies.module.css':{default:{}}
  }});t.after(()=>view.unmount());await view.flush();
- const change=async(label,value)=>{const node=view.nodes().find(n=>n.type==='select'&&n.props['aria-label']===label);node.props.onChange({target:{value}});await view.flush();};
+ const change=async(label,value)=>{const node=view.nodes().find(n=>['select','input'].includes(n.type)&&n.props['aria-label']===label);node.props.onChange({target:{value}});await view.flush();};
  return {view,state,change};
 }
 test('admin saves only the selected service, including optimistic version, and can reset explicitly',async t=>{
@@ -116,4 +116,47 @@ test('unavailable or malformed backends show a reload state without editable def
  for(const read of [async()=>{throw Object.assign(new Error('Missing'),{status:404});},async()=>rows().slice(1)]) {
   const f=await panel(t,{read});assert.equal(f.view.nodes().filter(n=>n.type==='select').length,0);assert.equal(f.state.writes.length,0);assert.equal(f.view.button('Reload settings').disabled,false);
  }
+});
+
+
+test('all services support independent localized names and trimmed, versioned saves',async t=>{
+ const configured=()=>rows().map(row=>({...row,displayNameEn:'',displayNameFr:''}));
+ const f=await panel(t,{read:configured});
+ for(const name of ['Savings','Loans','Crypto','Cards','Bill payments','Bank accounts']) {
+  await f.view.click(name);
+  await f.change('English name','  Customer '+name+'  ');await f.change('French name','  Service '+name+'  ');
+  assert.equal(f.view.button('Save settings').disabled,false);
+  await f.view.click('Save settings');
+  const request=f.state.writes.at(-1);
+  assert.equal(request.payload.displayNameEn,'Customer '+name);assert.equal(request.payload.displayNameFr,'Service '+name);
+  assert.equal(request.payload.version,0);assert.match(f.view.text(),/Settings saved/);
+ }
+ assert.deepEqual(f.state.writes.map(row=>row.key),Object.keys((await load()).serviceNames));
+ await f.change('French name','');await f.view.click('Save settings');
+ assert.equal(f.state.writes.at(-1).payload.displayNameFr,'');assert.equal(f.state.writes.at(-1).payload.displayNameEn,'Customer Bank accounts');
+ assert.equal(f.state.writes.at(-1).payload.version,1);
+});
+test('legacy backends receive no name fields and assistants can only read names',async t=>{
+ const old=await panel(t);assert.equal(old.view.nodes().filter(n=>n.type==='input').length,0);
+ await old.change('Operations allowed','EXIT_ONLY');await old.view.click('Save settings');
+ assert(!Object.hasOwn(old.state.writes[0].payload,'displayNameEn'));
+ const assistant=await panel(t,{role:'ASSISTANT',read:()=>rows().map(row=>({...row,displayNameEn:'Example',displayNameFr:'Exemple'}))});
+ assert(assistant.view.nodes().filter(n=>n.type==='input').every(n=>n.props.disabled));assert.equal(assistant.state.writes.length,0);
+});
+test('name normalization rejects malformed and excessive values and requires name confirmation',async()=>{
+ const h=await load(),saved={...rows()[2],displayNameEn:'',displayNameFr:''};
+ for(const value of [null,2,[],{},'x'.repeat(121)])assert.throws(()=>h.readServicePolicies(rows().map(row=>row.service==='CRYPTO'?{...row,displayNameEn:value,displayNameFr:''}:row)));
+ const payload=h.servicePolicyPayload(saved,{...h.policyDraft(saved),displayNameEn:' Stablecoins ',displayNameFr:'Monnaies stables'});
+ assert.equal(payload.displayNameEn,'Stablecoins');
+ assert(h.servicePolicyConfirmed(saved,{...saved,...payload,version:1},payload));
+ assert(!h.servicePolicyConfirmed(saved,{...saved,...payload,displayNameEn:'Cryptos',version:1},payload));
+ assert.throws(()=>h.servicePolicyPayload(saved,{...h.policyDraft(saved),displayNameFr:'x'.repeat(121)}));
+});
+test('a lost name update preserves the draft and refresh never replays it',async t=>{
+ const f=await panel(t,{read:()=>rows().map(row=>({...row,displayNameEn:'',displayNameFr:''})),write:async()=>{throw new Error('Lost reply');}});
+ await f.view.click('Crypto');await f.change('English name','Stablecoins');await f.view.click('Save settings');
+ assert.equal(f.view.button('Save settings').disabled,true);
+ assert.equal(f.view.nodes().find(n=>n.props['aria-label']==='English name').props.value,'Stablecoins');
+ await f.view.click('Reload settings');assert.equal(f.state.writes.length,1);
+ assert.equal(f.view.nodes().find(n=>n.props['aria-label']==='English name').props.value,'');
 });

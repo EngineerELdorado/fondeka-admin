@@ -7,7 +7,7 @@ import { api } from '@/lib/api';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { isRegulatorRestrictedService } from '@/lib/regulator-presentation';
 import { visibilityPermissions } from '@/lib/customer-service-visibility';
-import { serviceNames, audienceOptions, modeOptions, presentationOptions, supportsExitOnly, readServicePolicies, servicePolicyPayload, servicePolicyConfirmed, policyDraft } from '@/lib/service-visibility-policies';
+import { serviceNames, audienceOptions, modeOptions, presentationOptions, supportsExitOnly, supportsServiceNames, servicePolicyFields, readServicePolicies, servicePolicyPayload, servicePolicyConfirmed, policyDraft } from '@/lib/service-visibility-policies';
 import styles from './service-visibility-policies.module.css';
 import ServiceVisibilityAccountOverrides from '@/components/ServiceVisibilityAccountOverrides';
 
@@ -42,7 +42,7 @@ export default function ServiceVisibilityPolicies() {
   active.current = owner;
   const currentRows = loadedOwner === owner ? rows : [];
   const saved = currentRows.find(row => row.service === selected);
-  const dirty = saved && draft && ['audience', 'mode', 'unmatchedPresentation'].some(key => saved[key] !== draft[key]);
+  const dirty = saved && draft && servicePolicyFields(saved).some(key => saved[key] !== draft[key]);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     const request = ++generation.current; let mounted = true;
@@ -68,7 +68,7 @@ export default function ServiceVisibilityPolicies() {
   const save = async () => {
     if (!canWrite || denied || accountEditing || active.current !== owner || !saved || !draft || !dirty || stale || locked.current || loading) return;
     let payload;
-    try { payload = servicePolicyPayload(saved, draft); } catch { setError(t('Choose a supported audience, presentation and operation mode.', 'Choisissez un public, une présentation et un mode de fonctionnement valides.')); return; }
+    try { payload = servicePolicyPayload(saved, draft); } catch { setError(t('Check the service settings and names (120 characters maximum per name).', 'Vérifiez les réglages et les noms du service (120 caractères maximum par nom).')); return; }
     locked.current = true; setBusy(true); setError(''); setInfo(''); const request = generation.current;
     try {
       const response = await api.serviceVisibilityPolicies.update(saved.service, payload);
@@ -96,7 +96,7 @@ export default function ServiceVisibilityPolicies() {
   const disabled = !canWrite || denied || busy || stale || loading || accountEditing;
   const field = (name, title, options, extraDisabled = false) => <label className={styles.field}>{title}<select aria-label={title} value={draft?.[name] || ''} disabled={disabled || extraDisabled} onChange={event => { if (!disabled && !extraDisabled && !locked.current) { setDraft(value => ({ ...value, [name]: event.target.value })); setInfo(''); setError(''); } }}>{Object.entries(options).map(([key, text]) => <option key={key} value={key}>{label(text)}</option>)}</select></label>;
   return <div className={styles.page}>
-    <header className={styles.heading}><div><h1>{t('Service audiences and operations', 'Public et fonctionnement des services')}</h1><p>{t('Choose which customers can see each service and which operations remain available.', 'Choisissez les clients qui peuvent voir chaque service et les opérations disponibles.')}</p></div><Link className="btn-neutral" href="/dashboard/feature-flags">{t('Feature flags', 'Fonctionnalités')}</Link></header>
+    <header className={styles.heading}><div><h1>{t('Service names and access', 'Noms et accès aux services')}</h1><p>{t('Choose the names customers see, who can access each service and the operations available.', 'Choisissez les noms affichés aux clients, le public de chaque service et les opérations disponibles.')}</p></div><Link className="btn-neutral" href="/dashboard/feature-flags">{t('Feature flags', 'Fonctionnalités')}</Link></header>
     {error ? <div className={styles.alert} role="alert">{error}</div> : null}{info && loadedOwner === owner ? <div className={styles.notice} role="status">{info}</div> : null}
     <div className={styles.heading}><span className={styles.muted}>{!canWrite || denied ? t('Read only · Admin or Super Admin access is required to save.', 'Lecture seule · Un accès Admin ou Super Admin est requis pour enregistrer.') : dirty || accountEditing ? t('Unsaved changes · Save or cancel before changing services.', 'Modifications non enregistrées · Enregistrez ou annulez avant de changer de service.') : ''}</span><button type="button" className="btn-neutral btn-sm" disabled={busy || loading || accountEditing} onClick={() => { if (!locked.current && !accountEditing) setReload(value => value + 1); }}>{t('Reload settings', 'Recharger les réglages')}</button></div>
     {loading || loadedOwner !== owner && !error ? <div className="card" role="status">{t('Loading saved policies…', 'Chargement des règles enregistrées…')}</div> : null}
@@ -104,6 +104,11 @@ export default function ServiceVisibilityPolicies() {
       <section className={'card ' + styles.editor} aria-busy={busy}>
         <div className={styles.heading}><h2>{label(serviceNames[selected])}</h2><span className={styles.badge}>{saved.updatedAt ? t('Saved policy', 'Règle enregistrée') : t('Default policy', 'Règle par défaut')}</span></div>
         {draft ? <>
+          {supportsServiceNames(saved) ? <section className={styles.names} aria-labelledby="service-names-heading">
+            <h3 id="service-names-heading">{t('Customer-facing name', 'Nom affiché aux clients')}</h3>
+            <p id="service-names-help" className={styles.muted}>{t('Set each language independently. Leave a name blank to keep the app’s usual label. This does not change service access or products.', 'Configurez chaque langue séparément. Laissez un nom vide pour conserver le libellé habituel de l’application. Cela ne change ni l’accès au service ni ses produits.')}</p>
+            <div className={styles.nameFields}>{[['displayNameEn', t('English name', 'Nom en anglais'), 0], ['displayNameFr', t('French name', 'Nom en français'), 1]].map(([key, title, language]) => <label key={key} className={styles.field}>{title}<input type="text" aria-label={title} aria-describedby="service-names-help" maxLength={120} value={draft[key]} placeholder={serviceNames[selected][language]} disabled={disabled} onChange={event => { if (!disabled && !locked.current) { setDraft(value => ({ ...value, [key]: event.target.value })); setInfo(''); setError(''); } }} /></label>)}</div>
+          </section> : <p className={styles.muted}>{t('Service names can be configured after the backend service-name update is deployed.', 'Les noms seront configurables après le déploiement de la mise à jour des noms de services sur le backend.')}</p>}
           {field('audience', t('Who can see this service?', 'Qui peut voir ce service ?'), audienceOptions)}
           {field('unmatchedPresentation', t('For everyone else', 'Pour les autres utilisateurs'), presentationOptions, draft.audience === 'EVERYONE')}
           {draft.audience === 'EVERYONE' ? <p className={styles.muted}>{t('Everyone matches this audience. The setting for other accounts has no effect.', 'Tout le monde correspond à ce public. Le réglage pour les autres comptes est sans effet.')}</p> : null}

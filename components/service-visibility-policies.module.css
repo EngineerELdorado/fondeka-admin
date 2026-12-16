@@ -5,7 +5,8 @@
 .tabs { display: flex; flex-direction: column; gap: .5rem; }.tabs button { text-align: left; padding: .8rem 1rem; }
 .tabs [aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); box-shadow: inset 3px 0 var(--accent); }
 .editor { display: grid; gap: 1rem; min-width: 0; }.field { display: flex; flex-direction: column; gap: .45rem; margin: 0; font-size: .86rem; font-weight: 650; color: var(--text); }
-.field select { width: 100%; padding: .75rem; background: var(--surface); color: var(--text); }.field select:disabled { opacity: .7; }
+.field select, .field input { width: 100%; min-width: 0; box-sizing: border-box; padding: .75rem; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; font: inherit; }.field select:disabled, .field input:disabled { opacity: .7; }
+.names { display: grid; gap: .75rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); }.names h3 { margin: 0; font-size: .95rem; }.nameFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .8rem; }
 .note, .notice, .alert { padding: .9rem 1rem; border: 1px solid var(--border); border-radius: 12px; line-height: 1.65; font-size: .85rem; overflow-wrap: anywhere; }.note, .notice { background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }.alert { background: color-mix(in srgb, #ba853f 9%, var(--surface)); }.note p { margin: .4rem 0 0; }
 .muted { color: var(--muted); font-size: .8rem; line-height: 1.65; margin: 0; }.badge { color: var(--muted); background: var(--bg); padding: .3rem .6rem; border-radius: .5rem; font-size: .75rem; }
 .details { border-block: 1px solid var(--border); padding-block: .9rem; font-size: .83rem; line-height: 1.65; }.details summary { cursor: pointer; font-weight: 650; }.details p:last-child { margin-bottom: 0; }
