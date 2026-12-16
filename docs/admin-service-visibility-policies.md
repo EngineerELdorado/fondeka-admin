@@ -6,6 +6,10 @@ The editor loads the six backend policies through `GET /admin-api/service-visibi
 
 Choose the audience, the presentation for unmatched customers, and the operation mode. Withdrawals and repayments only is available for Savings, Loans and Crypto. The page explains the selected service's existing-position rules and the actions retained or blocked by that mode. It does not derive membership from customer balances or history in the browser.
 
+The Account overrides section looks up an account by ID or email and shows its identity before editing. Visibility can follow the global audience, include the account, or exclude it with a chosen presentation. Operation mode can independently follow the global policy, permit normal operations, or allow withdrawals/repayments only. Feature flags and account restrictions continue to apply. An explicit exclusion also hides existing holdings under the selected presentation. The list is paginated; Assistants can inspect, while Admin and Super Admin can write. The matching backend migration `20270184_service_visibility_account_overrides.sql` is required.
+
+Overrides use `GET /service-visibility-policies/{service}/overrides`, lookup by account ID or `/by-email?email=...`, versioned PUT by account ID, and DELETE with the current `version` query parameter. Removal restores the global policy and returns a versioned inheritance record. Conflicts or uncertain responses retain the draft and require reloading the account; requests are not automatically replayed. The editor blocks account/service switches with an unsaved draft and ignores responses from a previous service or signed-in identity. No email is sent by these controls.
+
 For the savings scenario, keep the separate `savings.enabled` flag on and explicitly save:
 
 - Audience: **Existing positions or processing transactions**.

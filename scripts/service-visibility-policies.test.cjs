@@ -15,7 +15,7 @@ async function panel(t,{role='ADMIN',read,write,locale='en',reviewMode=false,pro
  const view=await mountComponent(path.join(root,'components/ServiceVisibilityPolicies.js'),{modules:{
   '@/contexts/AuthContext':{useAuth:()=>({session:state.session,adminProfile:state.profile,enableRegulatorMode:state.reviewMode})},'@/contexts/LocaleContext':{useLocale:()=>({locale})},'@/lib/api':{api},
   '@/lib/regulator-presentation':await import(uri(source('lib/regulator-presentation.js'))),
-  '@/components/RegulatorPresentation':{PresentationLink:'a'},'@/lib/service-visibility-policies':h,
+  '@/components/RegulatorPresentation':{PresentationLink:'a'},'@/components/ServiceVisibilityAccountOverrides':'account-overrides','@/lib/service-visibility-policies':h,
   '@/lib/customer-service-visibility':{visibilityPermissions:()=>({canRead:['ADMIN','SUPER_ADMIN','ASSISTANT'].includes(role),canWrite:['ADMIN','SUPER_ADMIN'].includes(role)})},
   './service-visibility-policies.module.css':{default:{}}
  }});t.after(()=>view.unmount());await view.flush();
@@ -41,6 +41,19 @@ test('API client sends the dedicated versioned resource with no logout on author
  const {api}=await import(uri(source('lib/api.js')));await api.serviceVisibilityPolicies.list();await api.serviceVisibilityPolicies.update('SAVINGS',{audience:'ACTIVE_CUSTOMERS',mode:'EXIT_ONLY',unmatchedPresentation:'HIDE',version:7});
  assert.match(calls[0].url,/\/service-visibility-policies$/);assert.match(calls[1].url,/\/service-visibility-policies\/SAVINGS$/);assert.equal(calls[1].init.method,'PUT');assert.equal(JSON.parse(calls[1].init.body).version,7);
  assert(calls.every(call=>call.init.cache==='no-store'));
+});
+test('account override API encodes email lookups and sends the version on save and removal',async t=>{
+ const original=global.fetch;t.after(()=>{global.fetch=original;});const calls=[];global.fetch=async(url,init)=>{calls.push({url,init});return {ok:true,status:200,headers:{get:()=> 'application/json'},json:async()=>({})};};
+ const {api}=await import(uri(source('lib/api.js'))),client=api.serviceVisibilityPolicies;
+ await client.listOverrides('CRYPTO',{page:1,size:20});await client.getOverride('CRYPTO',42);await client.getOverrideByEmail('CRYPTO','a+b@example.test');
+ await client.saveOverride('CRYPTO',42,{visibility:'INCLUDE',mode:'NORMAL',unmatchedPresentation:'HIDE',version:7});await client.removeOverride('CRYPTO',42,8);
+ assert.match(calls[0].url,/CRYPTO\/overrides\?page=1&size=20$/);assert.match(calls[1].url,/CRYPTO\/overrides\/42$/);assert.equal(new URL(calls[2].url,'https://test.invalid').searchParams.get('email'),'a+b@example.test');
+ assert.equal(calls[3].init.method,'PUT');assert.equal(JSON.parse(calls[3].init.body).version,7);assert.equal(calls[4].init.method,'DELETE');assert.match(calls[4].url,/\/42\?version=8$/);assert(calls.every(call=>call.init.cache==='no-store'));
+});
+test('unsaved account overrides prevent a service switch or a global policy edit',async t=>{
+ const f=await panel(t);const editor=f.view.nodes().find(n=>n.type==='account-overrides');editor.props.onEditingChange(true);await f.view.flush();
+ assert.equal(f.view.button('Loans').disabled,true);await f.view.click('Loans');assert.equal(f.view.nodes().find(n=>n.type==='h2').props.children,'Savings');assert.equal(f.view.button('Reload settings').disabled,true);
+ assert(f.view.nodes().filter(n=>n.type==='select').every(n=>n.props.disabled));editor.props.onEditingChange(false);await f.view.flush();assert.equal(f.view.button('Loans').disabled,false);
 });
 
 test('opening the editor never writes, and non-exit services only expose normal operations',async t=>{

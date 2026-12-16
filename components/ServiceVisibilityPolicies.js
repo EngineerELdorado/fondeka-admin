@@ -9,6 +9,7 @@ import { isRegulatorRestrictedService } from '@/lib/regulator-presentation';
 import { visibilityPermissions } from '@/lib/customer-service-visibility';
 import { serviceNames, audienceOptions, modeOptions, presentationOptions, supportsExitOnly, readServicePolicies, servicePolicyPayload, servicePolicyConfirmed, policyDraft } from '@/lib/service-visibility-policies';
 import styles from './service-visibility-policies.module.css';
+import ServiceVisibilityAccountOverrides from '@/components/ServiceVisibilityAccountOverrides';
 
 const positionHelp = {
   SAVINGS: ['An active, stopped or past-due personal saving, remaining principal, a pending withdrawal, or active membership in an existing group. Empty inactive personal records do not qualify.', 'Une épargne personnelle active, arrêtée ou en retard, un capital restant, un retrait en attente ou une participation active à un groupe existant. Les dossiers personnels vides et inactifs ne sont pas inclus.'],
@@ -36,6 +37,7 @@ export default function ServiceVisibilityPolicies() {
   const owner = JSON.stringify([session?.tokens?.accessToken?.payload?.sub || session?.tokens?.idToken?.payload?.sub || '', adminProfile?.id, canRead, canWrite, reviewMode]);
   const [rows, setRows] = useState([]), [selected, setSelected] = useState(services[0]), [draft, setDraft] = useState(null), [loadedOwner, setLoadedOwner] = useState(null);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [info, setInfo] = useState(''), [stale, setStale] = useState(false), [denied, setDenied] = useState(false), [reload, setReload] = useState(0);
+  const [accountEditing, setAccountEditing] = useState(false);
   const active = useRef(owner), generation = useRef(0), locked = useRef(false), alive = useRef(true);
   active.current = owner;
   const currentRows = loadedOwner === owner ? rows : [];
@@ -44,7 +46,7 @@ export default function ServiceVisibilityPolicies() {
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => {
     const request = ++generation.current; let mounted = true;
-    locked.current = false; setBusy(false); setRows([]); setDraft(null); setLoadedOwner(null); setLoading(true); setError(''); setInfo(''); setStale(false); setDenied(false);
+    locked.current = false; setBusy(false); setAccountEditing(false); setRows([]); setDraft(null); setLoadedOwner(null); setLoading(true); setError(''); setInfo(''); setStale(false); setDenied(false);
     if (!canRead) { setLoading(false); return () => { mounted = false; }; }
     api.serviceVisibilityPolicies.list().then(data => {
       const policies = readServicePolicies(data);
@@ -64,7 +66,7 @@ export default function ServiceVisibilityPolicies() {
   }, [owner, reload]);
 
   const save = async () => {
-    if (!canWrite || denied || active.current !== owner || !saved || !draft || !dirty || stale || locked.current || loading) return;
+    if (!canWrite || denied || accountEditing || active.current !== owner || !saved || !draft || !dirty || stale || locked.current || loading) return;
     let payload;
     try { payload = servicePolicyPayload(saved, draft); } catch { setError(t('Choose a supported audience, presentation and operation mode.', 'Choisissez un public, une présentation et un mode de fonctionnement valides.')); return; }
     locked.current = true; setBusy(true); setError(''); setInfo(''); const request = generation.current;
@@ -91,14 +93,14 @@ export default function ServiceVisibilityPolicies() {
   };
   if (adminProfileLoading) return <div className="card" role="status">{t('Loading access…', 'Chargement des droits…')}</div>;
   if (!canRead) return <div className="card" role="alert">{t('Admin, Super Admin or Assistant access is required. Restricted report profiles cannot manage service settings.', 'Un accès Admin, Super Admin ou Assistant est requis. Les profils de rapports restreints ne peuvent pas gérer les services.')}</div>;
-  const disabled = !canWrite || denied || busy || stale || loading;
+  const disabled = !canWrite || denied || busy || stale || loading || accountEditing;
   const field = (name, title, options, extraDisabled = false) => <label className={styles.field}>{title}<select aria-label={title} value={draft?.[name] || ''} disabled={disabled || extraDisabled} onChange={event => { if (!disabled && !extraDisabled && !locked.current) { setDraft(value => ({ ...value, [name]: event.target.value })); setInfo(''); setError(''); } }}>{Object.entries(options).map(([key, text]) => <option key={key} value={key}>{label(text)}</option>)}</select></label>;
   return <div className={styles.page}>
     <header className={styles.heading}><div><h1>{t('Service audiences and operations', 'Public et fonctionnement des services')}</h1><p>{t('Choose which customers can see each service and which operations remain available.', 'Choisissez les clients qui peuvent voir chaque service et les opérations disponibles.')}</p></div><Link className="btn-neutral" href="/dashboard/feature-flags">{t('Feature flags', 'Fonctionnalités')}</Link></header>
     {error ? <div className={styles.alert} role="alert">{error}</div> : null}{info && loadedOwner === owner ? <div className={styles.notice} role="status">{info}</div> : null}
-    <div className={styles.heading}><span className={styles.muted}>{!canWrite || denied ? t('Read only · Admin or Super Admin access is required to save.', 'Lecture seule · Un accès Admin ou Super Admin est requis pour enregistrer.') : dirty ? t('Unsaved changes · Save or cancel before changing services.', 'Modifications non enregistrées · Enregistrez ou annulez avant de changer de service.') : ''}</span><button type="button" className="btn-neutral btn-sm" disabled={busy || loading} onClick={() => { if (!locked.current) setReload(value => value + 1); }}>{t('Reload settings', 'Recharger les réglages')}</button></div>
+    <div className={styles.heading}><span className={styles.muted}>{!canWrite || denied ? t('Read only · Admin or Super Admin access is required to save.', 'Lecture seule · Un accès Admin ou Super Admin est requis pour enregistrer.') : dirty || accountEditing ? t('Unsaved changes · Save or cancel before changing services.', 'Modifications non enregistrées · Enregistrez ou annulez avant de changer de service.') : ''}</span><button type="button" className="btn-neutral btn-sm" disabled={busy || loading || accountEditing} onClick={() => { if (!locked.current && !accountEditing) setReload(value => value + 1); }}>{t('Reload settings', 'Recharger les réglages')}</button></div>
     {loading || loadedOwner !== owner && !error ? <div className="card" role="status">{t('Loading saved policies…', 'Chargement des règles enregistrées…')}</div> : null}
-    {!loading && currentRows.length ? <div className={styles.layout}><nav className={styles.tabs} aria-label={t('Service', 'Service')}>{services.map(key => <button key={key} type="button" className="btn-neutral" aria-pressed={selected === key} disabled={busy || Boolean(dirty)} onClick={() => { if (!locked.current && !dirty) { setSelected(key); setDraft(policyDraft(currentRows.find(row => row.service === key))); setInfo(''); } }}>{label(serviceNames[key])}</button>)}</nav>
+    {!loading && currentRows.length ? <div className={styles.layout}><nav className={styles.tabs} aria-label={t('Service', 'Service')}>{services.map(key => <button key={key} type="button" className="btn-neutral" aria-pressed={selected === key} disabled={busy || Boolean(dirty) || accountEditing} onClick={() => { if (!locked.current && !dirty && !accountEditing) { setSelected(key); setDraft(policyDraft(currentRows.find(row => row.service === key))); setInfo(''); } }}>{label(serviceNames[key])}</button>)}</nav>
       <section className={'card ' + styles.editor} aria-busy={busy}>
         <div className={styles.heading}><h2>{label(serviceNames[selected])}</h2><span className={styles.badge}>{saved.updatedAt ? t('Saved policy', 'Règle enregistrée') : t('Default policy', 'Règle par défaut')}</span></div>
         {draft ? <>
@@ -111,6 +113,7 @@ export default function ServiceVisibilityPolicies() {
           <p className={styles.muted}>{t('Feature flags and account restrictions still apply. Keep the service enabled if customers need to withdraw or repay. Saving here does not change those flags or cancel accepted operations.', 'Les fonctionnalités et restrictions de compte restent applicables. Gardez le service activé pour permettre les retraits ou remboursements. Cet enregistrement ne change pas ces fonctionnalités et n’annule pas les opérations acceptées.')}</p>
           <div className={styles.footer}><div>{canWrite ? <button type="button" className="btn-primary" disabled={disabled || !dirty} onClick={save}>{busy ? t('Saving…', 'Enregistrement…') : t('Save settings', 'Enregistrer')}</button> : null}<button type="button" className="btn-neutral" disabled={busy || !dirty} onClick={() => { if (!locked.current) { setDraft(policyDraft(saved)); setInfo(''); } }}>{t('Cancel changes', 'Annuler les modifications')}</button></div><small>{saved.updatedAt && Number.isFinite(Date.parse(saved.updatedAt)) ? t('Updated', 'Mis à jour') + ' ' + new Date(saved.updatedAt).toLocaleString(locale) : ''}</small></div>
         </> : null}
+        <ServiceVisibilityAccountOverrides key={owner + selected} service={selected} owner={owner} canWrite={canWrite && !denied} disabled={busy || Boolean(dirty) || stale} locale={locale} onEditingChange={setAccountEditing} />
       </section></div> : null}
   </div>;
 }
