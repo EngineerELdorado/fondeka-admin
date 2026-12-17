@@ -9,6 +9,7 @@ import { DashboardMenuButton } from '@/contexts/DashboardNavigationContext';
 import { visibilityPermissions } from '@/lib/customer-service-visibility';
 import { mergeSupportMessages, validSupportFile, uploadSupportFile } from '@/lib/support.mjs';
 import styles from './SupportInbox.module.css';
+import SupportBrandingSettings from './SupportBrandingSettings';
 
 const copy = {
   en: { title: 'Customer service', OPEN: 'Needs reply', PENDING: 'Waiting for customer', RESOLVED: 'Resolved', all: 'All conversations', mine: 'Assigned to me', unassigned: 'Unassigned', search: 'Search name, email, account or subject', country: 'Country code', empty: 'No conversations found.', select: 'Choose a conversation to read and reply.', reply: 'Reply to customer', note: 'Internal note', noteHint: 'Only admins can see this note and its files.', message: 'Write your message…', send: 'Send', retry: 'Retry the same message', sending: 'Sending…', attach: 'Attach media or PDF', uploading: 'Uploading…', unavailable: 'Attachments are not configured yet.', invalidFile: 'Choose a supported image, video, audio or PDF within the upload limit.', older: 'Load earlier messages', refresh: 'Refresh', assign: 'Assigned to', status: 'Status', history: 'Activity history', readOnly: 'You have read-only access.', denied: 'You do not have access to the support inbox.', previous: 'Previous', next: 'Next', customer: 'Customer', team: 'Fondeka team', saving: 'Saving…', loading: 'Loading…', remove: 'Remove', unread: 'Unread conversations', moreFiles: 'Attach up to five files.', frozen: 'Delivery could not be confirmed. Retry this same message to avoid sending it twice.', noMessages: 'No messages yet.', fileFailed: 'The file could not be uploaded. Please try again.', activityEmpty: 'No activity yet.', subject: 'Subject', oldest: 'Oldest first', latest: 'Latest first', close: 'Close', inbox: 'Inbox', filters: 'Filters', searchShort: 'Search conversations…', queues: 'Conversation queues', selectTitle: 'Select a conversation', selectHint: 'Select a customer from the inbox to see their messages and continue the conversation.', back: 'Back to inbox', conversation: 'Conversation', details: 'Conversation details', account: 'Account', email: 'Email', countryLabel: 'Country', replyHint: 'Visible to the customer', notePlaceholder: 'Write a private note…', sendReply: 'Send reply', addNote: 'Add note', page: 'Page', messages: 'Messages', emptyHint: 'Try a different search or adjust your filters.', clearFilters: 'Clear filters' },
@@ -79,6 +80,7 @@ export function SupportInboxView({ session }) {
   const [query, setQuery] = useState({ status: 'OPEN', assignment: 'ALL', search: '', country: '', page: 0, size: 25, sort: 'LATEST' });
   const [search, setSearch] = useState(''); const [data, setData] = useState(null); const [counts, setCounts] = useState({});
   const [selected, setSelected] = useState(null); const [error, setError] = useState(''); const [refreshing, setRefreshing] = useState(false);
+  const [brandingOpen, setBrandingOpen] = useState(false);
   const drafts = useRef(new Map());
   const queues = useRef(null);
   useEffect(() => { const timer = setTimeout(() => setQuery(q => ({ ...q, search, page: 0 })), 350); return () => clearTimeout(timer); }, [search]);
@@ -107,6 +109,7 @@ export function SupportInboxView({ session }) {
           <div className={styles.tabs} role="group" aria-label={text.queues}>{['OPEN', 'PENDING', 'RESOLVED'].map(status => <button type="button" key={status} aria-pressed={query.status === status} onClick={() => { filter('status', status); if (queues.current) queues.current.open = false; }}><span className={styles.queueMark}><SupportIcon name={status === 'OPEN' ? 'inbox' : status === 'PENDING' ? 'history' : 'check'} size={16} /></span><span className={styles.queueLabel}>{text[status]}</span><b>{counts[status.toLowerCase()] ?? '—'}</b></button>)}</div>
         </details>
         <div className={styles.sidebarTools}>
+          <button type="button" className="btn-neutral btn-sm" style={{ width: '100%', marginBottom: '.65rem' }} onClick={() => setBrandingOpen(true)}>{String(locale).startsWith('fr') ? 'Libellés du chat' : 'Messenger labels'}</button>
           <div className={styles.searchField}><SupportIcon name="search" /><input aria-label={text.search} placeholder={text.searchShort} value={search} onChange={event => setSearch(event.target.value)} /></div>
           <details className={styles.filters}>
             <summary><SupportIcon name="filter" size={16} /><span>{text.filters}</span>{activeFilters > 0 && <b>{activeFilters}</b>}<SupportIcon name="chevron" size={14} /></summary>
@@ -128,6 +131,7 @@ export function SupportInboxView({ session }) {
       </aside>
       {selected ? <SupportThread key={selected} id={selected} drafts={drafts.current} canWrite={permissions.canWrite} text={text} locale={locale} onChange={() => load()} onBack={() => setSelected(null)} /> : <div className={styles.placeholder}><SupportEmpty title={text.selectTitle}>{text.selectHint}</SupportEmpty></div>}
     </div>
+    {brandingOpen && <SupportBrandingSettings key={`${session?.tokens?.idToken?.payload?.sub || session?.tokens?.accessToken?.payload?.sub || ''}:${permissions.canWrite}`} canWrite={permissions.canWrite} locale={locale} onClose={() => setBrandingOpen(false)} />}
   </section>;
 }
 
