@@ -120,7 +120,7 @@ export function SupportInboxView({ session }) {
           <span className={styles.avatar}>{initials(item.customerName || text.customer)}</span>
           <span className={styles.conversationContent}>
             <span className={styles.conversationTop}><strong>{item.customerName || text.customer}</strong><time dateTime={item.updatedAt} title={new Date(item.updatedAt).toLocaleString(locale)}>{shortTime(item.updatedAt, locale)}</time></span>
-            <span className={styles.conversationSubject}>{item.subject}</span><span className={styles.preview}>{item.preview}</span>
+            <span className={styles.preview}>{item.preview}</span>
             <span className={styles.conversationFooter}><span className={styles.country}>{item.countryCode}</span><span>{item.assignedAdminName || text.unassigned}</span>{item.unreadCount > 0 && <b className={styles.badge} aria-label={`${item.unreadCount} ${text.unread}`}>{item.unreadCount}</b>}</span>
           </span>
         </button>)}</div>

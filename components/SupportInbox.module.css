@@ -67,7 +67,6 @@
 .conversationTop strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .85rem; font-weight: 550; letter-spacing: -.01em; }
 .unreadRow .conversationTop strong { font-weight: 750; }
 .conversationTop time { white-space: nowrap; color: var(--muted); font-size: .65rem; flex-shrink: 0; }
-.conversationSubject { font-size: .74rem; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .preview { color: var(--muted); font-size: .78rem; line-height: 1.55; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
 .conversationFooter { display: flex; align-items: center; gap: .45rem; margin-top: .3rem; font-size: .65rem; color: var(--muted); min-width: 0; }
 .conversationFooter > span:not(.country) { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
