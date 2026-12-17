@@ -80,7 +80,19 @@ export function SupportInboxView({ session }) {
   const [search, setSearch] = useState(''); const [data, setData] = useState(null); const [counts, setCounts] = useState({});
   const [selected, setSelected] = useState(null); const [error, setError] = useState(''); const [refreshing, setRefreshing] = useState(false);
   const drafts = useRef(new Map());
-  const queues = useRef(null);
+  const queues = useRef(null), filterDetails = useRef(null), inboxControls = useRef(null);
+  useEffect(() => {
+    const close = event => {
+      if (event.type === 'keydown' && event.key !== 'Escape') return;
+      if (event.type === 'pointerdown' && inboxControls.current?.contains(event.target)) return;
+      const expanded = [queues.current, filterDetails.current].find(element => element?.open);
+      if (event.type === 'keydown' && expanded?.contains(document.activeElement)) expanded.querySelector('summary')?.focus();
+      if (queues.current) queues.current.open = false;
+      if (filterDetails.current) filterDetails.current.open = false;
+    };
+    document.addEventListener('pointerdown', close);document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('pointerdown', close);document.removeEventListener('keydown', close); };
+  }, []);
   useEffect(() => { const timer = setTimeout(() => setQuery(q => ({ ...q, search, page: 0 })), 350); return () => clearTimeout(timer); }, [search]);
   const load = useCallback(async (alive = () => true) => {
     if (!permissions.canRead) return;
@@ -102,26 +114,27 @@ export function SupportInboxView({ session }) {
           <span className={styles.unreadTotal} aria-label={`${text.unread}: ${counts.unread ?? '—'}`}><i />{counts.unread ?? '—'} <span>{text.unread}</span></span>
           <button type="button" className={styles.iconButton} aria-label={text.refresh} title={text.refresh} disabled={refreshing} onClick={refresh}><SupportIcon name="refresh" className={refreshing ? styles.spinning : ''} size={16} /></button>
         </div>
-        <details ref={queues} className={styles.queueBar}>
-          <summary title={text.queues}><SupportIcon name={query.status === 'OPEN' ? 'inbox' : query.status === 'PENDING' ? 'history' : 'check'} size={16} /><span className={styles.queueLabel}>{text[query.status]}</span><b>{counts[query.status.toLowerCase()] ?? '—'}</b><SupportIcon name="chevron" size={14} /></summary>
-          <div className={styles.tabs} role="group" aria-label={text.queues}>{['OPEN', 'PENDING', 'RESOLVED'].map(status => <button type="button" key={status} aria-pressed={query.status === status} onClick={() => { filter('status', status); if (queues.current) queues.current.open = false; }}><span className={styles.queueMark}><SupportIcon name={status === 'OPEN' ? 'inbox' : status === 'PENDING' ? 'history' : 'check'} size={16} /></span><span className={styles.queueLabel}>{text[status]}</span><b>{counts[status.toLowerCase()] ?? '—'}</b></button>)}</div>
-        </details>
         <div className={styles.sidebarTools}>
           <div className={styles.searchField}><SupportIcon name="search" /><input aria-label={text.search} placeholder={text.searchShort} value={search} onChange={event => setSearch(event.target.value)} /></div>
-          <details className={styles.filters}>
+          <div className={styles.inboxControls} ref={inboxControls}>
+          <details ref={queues} className={styles.queueBar} onToggle={event => { if (event.currentTarget.open && filterDetails.current) filterDetails.current.open = false; }}>
+            <summary title={`${text.queues}: ${text[query.status]}`}><span className={styles.queueLabel}>{text[query.status]}</span><b>{counts[query.status.toLowerCase()] ?? '—'}</b><SupportIcon name="chevron" size={14} /></summary>
+            <div className={styles.tabs} role="group" aria-label={text.queues}>{['OPEN', 'PENDING', 'RESOLVED'].map(status => <button type="button" key={status} aria-pressed={query.status === status} onClick={() => { filter('status', status); if (queues.current) queues.current.open = false; }}><span className={styles.queueMark}><SupportIcon name={status === 'OPEN' ? 'inbox' : status === 'PENDING' ? 'history' : 'check'} size={16} /></span><span className={styles.queueLabel}>{text[status]}</span><b>{counts[status.toLowerCase()] ?? '—'}</b></button>)}</div>
+          </details>
+          <details ref={filterDetails} className={styles.filters} onToggle={event => { if (event.currentTarget.open && queues.current) queues.current.open = false; }}>
             <summary><SupportIcon name="filter" size={16} /><span>{text.filters}</span>{activeFilters > 0 && <b>{activeFilters}</b>}<SupportIcon name="chevron" size={14} /></summary>
             <div className={styles.filterFields}><label>{text.assign}<select aria-label={text.assign} value={query.assignment} onChange={e => filter('assignment', e.target.value)}><option value="ALL">{text.all}</option><option value="MINE">{text.mine}</option><option value="UNASSIGNED">{text.unassigned}</option></select></label>
               <div className={styles.filterRow}><label>{text.country}<input aria-label={text.country} placeholder="CD" maxLength={2} value={query.country} onChange={e => filter('country', e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))} /></label><label>{locale.startsWith('fr') ? 'Ordre' : 'Order'}<select aria-label={locale.startsWith('fr') ? 'Ordre' : 'Order'} value={query.sort} onChange={e => filter('sort', e.target.value)}><option value="LATEST">{text.latest}</option><option value="OLDEST">{text.oldest}</option></select></label></div>
               {activeFilters > 0 && <button className={styles.textButton} type="button" onClick={() => { setData(null); setQuery(q => ({ ...q, assignment: 'ALL', country: '', sort: 'LATEST', page: 0 })); }}>{text.clearFilters}</button>}
             </div>
           </details>
+          </div>
         </div>
         <div className={styles.conversations}>{!data ? <SupportEmpty title={text.loading} loading /> : !data.content.length ? <SupportEmpty title={text.empty}>{text.emptyHint}</SupportEmpty> : data.content.map(item => <button type="button" key={item.id} className={`${styles.conversationRow} ${selected === item.id ? styles.selected : ''} ${item.unreadCount > 0 ? styles.unreadRow : ''}`} aria-current={selected === item.id ? 'true' : undefined} onClick={() => setSelected(item.id)}>
           <span className={styles.avatar}>{initials(item.customerName || text.customer)}</span>
           <span className={styles.conversationContent}>
-            <span className={styles.conversationTop}><strong>{item.customerName || text.customer}</strong><time dateTime={item.updatedAt} title={new Date(item.updatedAt).toLocaleString(locale)}>{shortTime(item.updatedAt, locale)}</time></span>
-            <span className={styles.preview}>{item.preview}</span>
-            <span className={styles.conversationFooter}><span className={styles.country}>{item.countryCode}</span><span>{item.assignedAdminName || text.unassigned}</span>{item.unreadCount > 0 && <b className={styles.badge} aria-label={`${item.unreadCount} ${text.unread}`}>{item.unreadCount}</b>}</span>
+            <span className={styles.conversationTop}><span className={styles.conversationName}><strong title={item.customerName || text.customer}>{item.customerName || text.customer}</strong>{item.countryCode && <span className={styles.country} aria-label={`${text.countryLabel}: ${item.countryCode}`}>{item.countryCode}</span>}</span><time dateTime={item.updatedAt} title={new Date(item.updatedAt).toLocaleString(locale)}>{shortTime(item.updatedAt, locale)}</time></span>
+            <span className={styles.conversationBottom}><span className={styles.preview}>{item.preview}</span>{item.assignedAdminName && <span className={styles.assignee} title={`${text.assign}: ${item.assignedAdminName}`}>{item.assignedAdminName}</span>}{item.unreadCount > 0 && <b className={styles.badge} aria-label={`${item.unreadCount} ${text.unread}`}>{item.unreadCount}</b>}</span>
           </span>
         </button>)}</div>
         {(query.page > 0 || data?.totalElements > query.size) && <div className={styles.pagination}><button type="button" aria-label={text.previous} title={text.previous} disabled={query.page === 0} onClick={() => { setData(null); setQuery(q => ({ ...q, page: q.page - 1 })); }}><SupportIcon name="back" size={16} /></button><span>{text.page} <strong>{query.page + 1}</strong>{data && ` / ${Math.max(1, Math.ceil(data.totalElements / query.size))}`}</span><button type="button" aria-label={text.next} title={text.next} disabled={!data || (query.page + 1) * query.size >= data.totalElements} onClick={() => { setData(null); setQuery(q => ({ ...q, page: q.page + 1 })); }}><SupportIcon name="chevron" size={16} /></button></div>}
