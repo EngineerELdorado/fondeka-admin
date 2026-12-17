@@ -24,7 +24,7 @@ async function fixture(t, { extraRows = [], locale = 'en', updateError = null } 
     '@/components/CountrySelect': { CountrySelect: 'country-select' }, '@/components/RegulatorPresentation': { PresentationSelect: 'select', NonRegulatorContent: 'div', PresentationLink: 'a', RegulatorField: 'div' },
     '@/lib/regulator-presentation': { isRegulatorRestrictedService: () => false, isRegulatorRestrictedRecord: () => false },
     '@/components/BusinessApiLivePaymentsPanel': { __esModule: true, default: 'api-live-panel' }, '@/components/BusinessApiMobileMoneyCountriesPanel': { __esModule: true, default: 'api-countries-panel' },
-    '@/components/resellers/CardVisibilityPanel': { __esModule: true, default: 'reseller-card-panel' }, '@/components/BillReceiptDocumentsPanel': { __esModule: true, default: 'receipt-panel', BILL_RECEIPT_DOCUMENT_FLAG_KEY: 'bill_payments.receipt_document.enabled' }, '@/components/CrossBorderActionsPanel': { InternationalTransactionsSettings: 'international-panel' },
+    '@/components/resellers/CardVisibilityPanel': { __esModule: true, default: 'reseller-card-panel' }, '@/components/BillReceiptDocumentsPanel': { __esModule: true, default: 'receipt-panel', BILL_RECEIPT_DOCUMENT_FLAG_KEY: 'bill_payments.receipt_document.enabled' }, '@/components/SupportBrandingControl': { __esModule: true, default: 'support-branding-control' }, '@/components/CrossBorderActionsPanel': { InternationalTransactionsSettings: 'international-panel' },
     '@/lib/cross-border-policy': await load('lib/cross-border-policy.js'), '@/lib/feature-flags-workspace': await load('lib/feature-flags-workspace.js'), './feature-flags.module.css': { __esModule: true, default: new Proxy({}, { get: (_v, key) => key }) }
   } });
   t.after(() => view.unmount()); await view.flush();
@@ -129,4 +129,13 @@ test('failed customer message saves keep the draft and the service disabled', as
   await f.view.nodes().filter(node => node.type === 'button' && node.props.children === 'featureFlags.save').at(-1).props.onClick();await f.view.flush();
   assert.ok(f.view.nodes().some(node => node.props.role === 'dialog'));assert.equal(f.view.nodes().find(node => node.props.id === 'editDisabledMessageEn').props.value, 'Retained notice');
   assert.equal(f.writes[0][1].enabled, false);assert.ok(f.view.nodes().some(node => node.props.role === 'alert' && node.props.children === 'Unable to save notice'));
+});
+
+test('customer service flags provide the messenger labels control beside audience settings', async t => {
+  const f = await fixture(t);
+  const controls = f.view.nodes().filter(node => node.type === 'support-branding-control');assert.equal(controls.length, 1);
+  assert.ok(f.view.nodes().some(node => node.type === 'a' && node.props.href === '/dashboard/customer-service-visibility-policy'));
+  await f.search('customer service');assert.equal(f.view.nodes().filter(node => node.type === 'support-branding-control').length, 1);
+  await f.search('snel goma');assert.equal(f.view.nodes().filter(node => node.type === 'support-branding-control').length, 0);
+  assert.deepEqual(f.writes, []);
 });

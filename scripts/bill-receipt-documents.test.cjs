@@ -142,7 +142,7 @@ test('the feature settings screen mounts one dedicated receipt panel instead of 
     '@/lib/regulator-presentation': { isRegulatorRestrictedService: () => false, isRegulatorRestrictedRecord: () => false },
     '@/components/BusinessApiLivePaymentsPanel': { __esModule: true, default: 'api-payments-panel' }, '@/components/BusinessApiMobileMoneyCountriesPanel': { __esModule: true, default: 'api-countries-panel' },
     '@/components/resellers/CardVisibilityPanel': { __esModule: true, default: 'reseller-panel' }, '@/components/BillReceiptDocumentsPanel': { __esModule: true, default: 'receipt-documents-panel', BILL_RECEIPT_DOCUMENT_FLAG_KEY: key },
-    '@/components/CrossBorderActionsPanel': { InternationalTransactionsSettings: 'international-policy-panel' },
+    '@/components/SupportBrandingControl': { __esModule: true, default: 'support-branding-control' }, '@/components/CrossBorderActionsPanel': { InternationalTransactionsSettings: 'international-policy-panel' },
     '@/lib/cross-border-policy': await load('lib/cross-border-policy.js'),
     '@/lib/feature-flags-workspace': await load('lib/feature-flags-workspace.js'), './feature-flags.module.css': new Proxy({}, { get: (_v, name) => String(name) })
   } });

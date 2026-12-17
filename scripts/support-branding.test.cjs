@@ -103,24 +103,39 @@ test('API client uses uncached reads and a sparse PATCH with a saved version', a
   assert(calls.every(call => call.init.cache === 'no-store'));
 });
 
-test('opening and closing settings retains the selected conversation key and draft store', async t => {
+test('support inbox keeps messenger label settings out of the conversation workspace', async t => {
   const previous = global.document; global.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
-  const conversation = { id: '11111111-1111-4111-8111-111111111111', customerName: 'Customer One', subject: 'Help', updatedAt: '2026-12-17T10:00:00Z' };
   let view;
   t.after(() => { view?.unmount(); global.document = previous; });
   view = await mountComponent(path.join(root, 'components/SupportInbox.js'), {
-    exportName: 'SupportInboxView', props: { session: { tokens: { idToken: { payload: { sub: 'operator-1' } } } } },
+    exportName: 'SupportInboxView', props: { session: {} },
     modules: {
-      'next/link': { __esModule: true, default: 'link' }, '@/lib/api': { api: { support: { list: async () => ({ content: [conversation], totalElements: 1 }), counts: async () => ({}) } } },
+      'next/link': { __esModule: true, default: 'link' }, '@/lib/api': { api: { support: { list: async () => ({ content: [], totalElements: 0 }), counts: async () => ({}) } } },
       '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' },
-      '@/lib/customer-service-visibility': { visibilityPermissions: () => ({ canRead: true, canWrite: true }) }, '@/lib/support.mjs': {},
-      './SupportInbox.module.css': { __esModule: true, default: {} }, './SupportBrandingSettings': { __esModule: true, default: 'branding-settings-stub' }
+      '@/lib/customer-service-visibility': { visibilityPermissions: () => ({ canRead: true, canWrite: true }) }, '@/lib/support.mjs': {}, './SupportInbox.module.css': { __esModule: true, default: {} }
     }
   });
-  await view.flush(); view.nodes().find(n => n.type === 'button' && Object.hasOwn(n.props, 'aria-current')).props.onClick(); await view.flush();
-  const thread = () => view.nodes().find(n => n.type === view.modules.SupportThread);
-  const initial = thread(); initial.props.drafts.set(conversation.id, { body: 'Keep my reply', pending: 'client-message-id' });
-  await view.click('Messenger labels'); assert.equal(thread().key, initial.key); assert.equal(thread().props.drafts, initial.props.drafts);
-  view.nodes().find(n => n.type === 'branding-settings-stub').props.onClose(); await view.flush();
-  assert.equal(thread().key, initial.key); assert.deepEqual(thread().props.drafts.get(conversation.id), { body: 'Keep my reply', pending: 'client-message-id' });
+  await view.flush(); assert.doesNotMatch(view.text(), /Messenger labels/);
+});
+async function brandingControl(t, { role = 'ADMIN', locale = 'en' } = {}) {
+  const source = file => readFileSync(path.join(root, file), 'utf8');
+  const uri = text => `data:text/javascript;base64,${Buffer.from(text).toString('base64')}`;
+  const permissionsSource = source('lib/customer-service-visibility.js')
+    .replace("'@/lib/contact-exports'", JSON.stringify(uri(source('lib/contact-exports.js'))))
+    .replace("'@/lib/notification-business-audience'", JSON.stringify(uri(source('lib/notification-business-audience.js'))));
+  const view = await mountComponent(path.join(root, 'components/SupportBrandingControl.js'), { props: {}, modules: {
+    '@/contexts/AuthContext': { useAuth: () => ({ session: { tokens: { idToken: { payload: { sub: 'operator-1', 'cognito:groups': [role] } } } } }) },
+    '@/contexts/LocaleContext': { useLocale: () => ({ locale }) }, '@/lib/customer-service-visibility': await import(uri(permissionsSource)),
+    './SupportBrandingSettings': { __esModule: true, default: 'support-branding-settings' }
+  } });
+  t.after(() => view.unmount()); await view.flush();return view;
+}
+test('customer service control opens localized settings with the signed-in role and closes without changing flags', async t => {
+  for (const [role, locale, label] of [['ADMIN', 'en', 'Messenger labels'], ['SUPER_ADMIN', 'fr', 'Libellés du chat'], ['ASSISTANT', 'en', 'Messenger labels']]) {
+    const view = await brandingControl(t, { role, locale });
+    assert(!view.nodes().some(n => n.type === 'support-branding-settings')); await view.click(label);
+    const settings = view.nodes().find(n => n.type === 'support-branding-settings');assert.equal(settings.props.locale, locale);assert.equal(settings.props.canWrite, role !== 'ASSISTANT');
+    settings.props.onClose(); await view.flush();assert(!view.nodes().some(n => n.type === 'support-branding-settings'));
+  }
+  const denied = await brandingControl(t, { role: 'CUSTOMER' });assert.equal(denied.nodes().length, 0);
 });

@@ -17,6 +17,7 @@ import { InternationalTransactionsSettings } from '@/components/CrossBorderActio
 import { isCrossBorderPolicyKey } from '@/lib/cross-border-policy';
 import { FEATURE_FLAG_AREAS, featureFlagArea, featureFlagSectionVisible, matchesFeatureFlagView } from '@/lib/feature-flags-workspace';
 import styles from './feature-flags.module.css';
+import SupportBrandingControl from '@/components/SupportBrandingControl';
 
 const LABELS = {
   trusted_device_enforcement: 'Enforce Trusted Device',
@@ -1536,6 +1537,7 @@ export default function FeatureFlagsPage() {
       {flag.key !== REGULATOR_MODE_KEY && !flag.enabled && warning && <div style={{ color: 'var(--text)', borderLeft: '3px solid var(--warning)', paddingLeft: '.6rem', fontSize: '13px' }}>{warning}</div>}
       {flag.key === CUSTOMER_SERVICE_ENABLED_KEY && <div style={{ color: 'var(--muted)', fontSize: '12px', display: 'grid', gap: '.25rem' }}>
         <div>Default is enabled when the flag is missing or null.</div><div>Account overrides can hide the customer service FAB for specific users.</div><div>The audience policy is an additional condition, including for accounts with an enabled override.</div><Link href="/dashboard/customer-service-visibility-policy">Manage customer service audience</Link>
+        <SupportBrandingControl />
       </div>}
     </div>;
   };
