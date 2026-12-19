@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { mountComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent, compileComponent } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 const load = (file, tag = '') => import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, file), 'utf8')).toString('base64')}#${tag}`);
 const session = (role) => ({ tokens: { accessToken: { payload: { sub: 'fees-admin', 'cognito:groups': [role] } } } });
@@ -232,6 +232,9 @@ test('existing card operation editor retains human percentages and sends nulls o
   const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/cards/product-providers/page.js'), { modules: {
     '@/lib/card-purchase-information': await load('lib/card-purchase-information.js'),
     '@/components/cards/CardPurchaseInformationFields': { __esModule: true, default: 'purchase-information-fields' },
+    '@/components/anchor-fees/ProductPurchasePrices': { __esModule: true, default: 'product-purchase-prices', ProductMonthlyPrices: 'product-monthly-prices' },
+    '@/lib/anchor-fee-collection': (await compileComponent(path.join(root, 'lib/anchor-fee-collection.js')))(require('react'), { '@/lib/profitability-reports': await load('lib/profitability-reports.js') }),
+    '@/components/anchor-fees/Common': { useFeeText: () => ({ text: key => key }) },
     '@/contexts/AuthContext': { useAuth: () => ({ enableRegulatorMode: false }) }, '@/components/TableActions': 'table-actions', '@/components/ResponsiveTable': 'table', '@/components/fees/CardOperationFeeNotice': 'operation-notice', '@/components/DataTable': { DataTable: 'data-table' }, '@/components/RegulatorPresentation': { RegulatorRecord: 'record', PresentationLink: 'a', RegulatorField: 'regulator-field' }, '@/lib/regulator-presentation': { regulatorVisibleFields: (rows) => rows },
     '@/lib/api': { api: { cardProductCardProviders: { list: async () => page([mapping]), metadataDefaults: async () => ({}), update: async (id, payload) => { writes.push(payload); return payload; } }, cardProducts: { list: data }, cardProviders: { list: data }, countries: { options: data } } }
   } }); t.after(() => view.unmount()); await view.flush();

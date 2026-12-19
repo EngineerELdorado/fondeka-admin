@@ -2,14 +2,18 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { mountComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent, compileComponent } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 const helpers = import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, 'lib/card-purchase-information.js'), 'utf8')).toString('base64')}`);
 
 async function mountMappingPage(t, api) {
+  const feeHelpers = (await compileComponent(path.join(root, 'lib/anchor-fee-collection.js')))(require('react'), { '@/lib/profitability-reports': await import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, 'lib/profitability-reports.js'), 'utf8')).toString('base64')}`) });
   const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/cards/product-providers/page.js'), { modules: {
     '@/lib/api': { api }, '@/lib/card-purchase-information': await helpers,
+    '@/lib/anchor-fee-collection': feeHelpers,
+    '@/components/anchor-fees/Common': { useFeeText: () => ({ text: key => key === 'invalidPrice' ? 'Use nonnegative amounts with at most two decimals.' : key }) },
     '@/components/cards/CardPurchaseInformationFields': { __esModule: true, default: 'purchase-information-fields' },
+    '@/components/anchor-fees/ProductPurchasePrices': { __esModule: true, default: 'product-purchase-prices', ProductMonthlyPrices: 'product-monthly-prices' },
     '@/components/fees/CardOperationFeeNotice': { __esModule: true, default: 'fee-notice' },
     '@/components/DataTable': { DataTable: 'data-table' }, '@/components/TableActions': { __esModule: true, default: 'table-actions' },
     '@/components/ResponsiveTable': { __esModule: true, default: 'responsive-table' },
@@ -108,6 +112,16 @@ test('the real purchase editor submits its fields alongside existing pricing, op
   await change('issuerBankName', 'Confirmed bank');
   await change('prosEn-0', 'New English, verified\nSecond line');
   await change('feesNoticeEn', '');
+  const purchasePrices = view.nodes().find(node => node.type === 'product-purchase-prices');
+  purchasePrices.props.onChange('interchangeFeePercentage', '1.000001');
+  purchasePrices.props.onChange('minInterchangeFeeAmount', '999999999999.99');
+  purchasePrices.props.onChange('providerTransactionFeePercentage', '1');
+  purchasePrices.props.onChange('minProviderTransactionFeeAmount', '1.00');
+  const monthlyPrices = view.nodes().find(node => node.type === 'product-monthly-prices');
+  assert.equal(monthlyPrices.props.draft.monthlyMaintenanceFeeAmount, '');
+  monthlyPrices.props.onChange('monthlyMaintenanceCost', '1.00');
+  monthlyPrices.props.onChange('monthlyMaintenanceFeeAmount', '1.25');
+  await view.flush();
   await view.click('Save');
   assert.ok(view.nodes().some(node => node.props.role === 'alert' && /could not be saved/.test(node.props.children)));
   assert.equal(editor().props.value.issuerBankName, 'Confirmed bank');
@@ -115,6 +129,9 @@ test('the real purchase editor submits its fields alongside existing pricing, op
   await view.click('Save');
   assert.equal(writes[0].body.issuerBankName, 'Confirmed bank');
   assert.equal(writes[0].body.cardCountryCode, 'US');
+  assert.equal(writes[0].body.interchangeFeePercentage, '1.000001');assert.equal(writes[0].body.minInterchangeFeeAmount, '999999999999.99');
+  assert.equal(writes[0].body.providerTransactionFeePercentage, '1');assert.equal(writes[0].body.minProviderTransactionFeeAmount, '1.00');
+  assert.equal(writes[0].body.monthlyMaintenanceCost, '1.00');assert.equal(writes[0].body.monthlyMaintenanceFeeAmount, '1.25');
   assert.equal(writes.length, 2); assert.equal(writes[0].id, 3);
   assert.deepEqual(writes[1], writes[0]);
   assert.deepEqual(writes[0].body.prosEn, ['New English, verified\nSecond line']); assert.deepEqual(writes[0].body.prosFr, ['Français']);

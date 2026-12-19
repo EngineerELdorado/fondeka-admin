@@ -14,6 +14,7 @@ import { DataTable } from '@/components/DataTable';
 import { useAuth } from '@/contexts/AuthContext';
 import { paymentMethodAdminLabel } from '@/lib/payment-method-labels';
 import ActiveCardCsvExport from '@/components/cards/ActiveCardCsvExport';
+import { ManualFeeLink } from '@/components/anchor-fees/ManualCharge';
 
 const statusOptions = ['IN_PREPARATION', 'ACTIVE', 'FAILED', 'BLOCKED_BY_USER', 'BLOCKED_BY_ADMIN', 'BLOCKED_BY_PROVIDER'];
 
@@ -1423,6 +1424,7 @@ export default function CardsPage() {
                 <span style={{ color: 'var(--muted)', fontSize: '12px' }}>•••• {selected?.last4 || '—'}</span>
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <ManualFeeLink cardId={selected?.id} />
                 <button
                   type="button"
                   className="btn-success btn-sm"

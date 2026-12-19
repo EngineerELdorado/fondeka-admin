@@ -45,4 +45,19 @@
 .detailGrid { display: flex; flex-wrap: wrap; gap: 1.1rem; margin: 0; }.detailGrid > div { flex: 0 0 calc(50% - .55rem); min-width: 0; }.detailGrid dt { color: var(--muted); font-size: .74rem; margin-bottom: .3rem; }.detailGrid dd { margin: 0; font-size: .83rem; line-height: 1.6; overflow-wrap: anywhere; }
 .inquiry { display: grid; gap: .8rem; padding: 1rem; background: color-mix(in srgb, var(--text) 3%, var(--surface)); border: 1px solid var(--border); border-radius: .75rem; }.inquiry button { justify-self: start; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.pricePreview { display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--border); border-radius: .65rem; background: var(--surface); }
+.priceTotals { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: 0; }
+.priceTotals dt { color: var(--muted); font-size: .75rem; }.priceTotals dd { margin: .25rem 0 0; font-size: 1rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.priceTotals > :first-child dd { color: var(--primary); font-size: 1.15rem; }
+.batchSection { border-top: 1px solid var(--border); padding-top: 1.3rem; }
+.batchMeta { display: grid; gap: .35rem; }.batchMeta > span { color: var(--muted); font-size: .73rem; overflow-wrap: anywhere; }
+.batchProgress { display: grid; gap: .8rem; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); }
+.batchSteps { display: flex; gap: 1rem; list-style: none; margin: 0 0 .4rem; padding: 0; flex-wrap: wrap; }.batchSteps li { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .76rem; }.batchSteps b { display: grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: color-mix(in srgb, var(--text) 6%, var(--surface)); }.batchSteps [data-current='true'] { color: var(--primary); font-weight: 650; }.batchSteps [data-current='true'] b { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); }
+.batchTrack { width: 100%; height: .45rem; accent-color: var(--primary); }
+.batchSpinner { width: .9rem; height: .9rem; border: 2px solid color-mix(in srgb, var(--primary) 20%, var(--surface)); border-top-color: var(--primary); border-radius: 50%; animation: batchRotate 1s linear infinite; }
+.batchCounts { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin: .4rem 0; }.batchCounts dt { font-size: .75rem; color: var(--muted); }.batchCounts dd { margin: .3rem 0 0; font-size: 1.1rem; font-weight: 700; }
+.batchBlockers { border-left: 3px solid #c78644; padding: .3rem 1rem; font-size: .82rem; line-height: 1.6; }.batchBlockers ul { margin: .5rem 0 0; padding-left: 1.2rem; }
+.exclusionList { display: grid; gap: .55rem; margin: 0; padding: 0; list-style: none; }.exclusionList li { display: flex; justify-content: space-between; align-items: baseline; gap: 1.5rem; font-size: .8rem; }.exclusionList strong { font-variant-numeric: tabular-nums; }
+@keyframes batchRotate { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .batchSpinner { animation: none; } }
 @media (max-width: 680px) { .formGrid > *, .settingsGrid > *, .detailGrid > div { flex-basis: 100%; }.sectionHead { align-items: flex-start; }.header > a { font-size: .8rem; }.table { min-width: 780px; }.sections { gap: .2rem; }.sections a { padding: .5rem .6rem; font-size: .75rem; } }

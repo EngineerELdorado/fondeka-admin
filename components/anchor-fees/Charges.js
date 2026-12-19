@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { canReconcileFee, checkedFeeCharges, feeErrorKey, feePrimaryTransaction, feeStatuses, formatFeeAmount } from '@/lib/anchor-fee-collection';
+import { canReconcileFee, checkedFeeCharges, feeChargeSplit, feeErrorKey, feePrimaryTransaction, feeStatuses, formatFeeAmount } from '@/lib/anchor-fee-collection';
 import { ContentModal } from '@/components/ContentModal';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { Field, Notice, FeeStatus, TransactionLink, feeDate, feeFailure, useFeeText } from './Common';
@@ -20,12 +20,15 @@ export function ChargeDetails({ charge, rules, settings, onRefresh, onClose }) {
     catch (failure) { if (alive.current) { setError(failure); setSubmitted(true); if (!failure.status || failure.status >= 500 || failure.status === 408) setMessage('checkUnknown'); } }
     finally { if (alive.current) { await onRefresh(); if (alive.current) setBusy(false); } lock.current = false; }
   };
-  const rule = rules.find(row => row.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules);
+  const rule = rules.find(row => row.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules), split = feeChargeSplit(charge);
   const rows = [
-    [text('code'), rule?.code || charge.ruleId], [text('trigger'), rule ? text(rule.trigger) : '—'], [text('description'), charge.description],
+    [text('code'), charge.manualRequest ? text('manual') : rule?.code || charge.ruleId], [text('trigger'), rule ? text(rule.trigger) : '—'], [text('description'), charge.description],
+    [text('providerCost'), formatFeeAmount(split.provider, locale, true)], [text('fondekaRevenue'), formatFeeAmount(split.revenue, locale, true)],
+    ...(charge.manualRequest ? [[text('requestId'), charge.manualRequest.requestId], [text('manual'), `#${charge.manualRequest.adminId}`]] : []),
     [text('created'), feeDate(charge.createdAt, locale)], [text('card'), charge.cardId ? <Link className={styles.link} href={`/dashboard/cards/cards?cardId=${encodeURIComponent(charge.cardId)}`}>#{charge.cardId} ↗</Link> : null],
     [text('sourceCard'), charge.sourceId], [text('origin'), charge.originReference], [text('chargeId'), charge.chargeId],
     [text('destination'), charge.revenueAccountId], [text('currentDestination'), settings?.revenueAccountId || text('notSet')],
+    ...(charge.maintenanceBatchId ? [[text('batchApproval'), <Link key="batch" className={styles.link} href={`/dashboard/cards/anchor-fees?maintenanceBatchId=${encodeURIComponent(charge.maintenanceBatchId)}#maintenance-batches`}>{charge.maintenanceBatchId} ↗</Link>]] : []),
     [text('originalTransaction'), <TransactionLink key="origin" id={charge.originTransactionId} label={charge.originTransactionId ? `#${charge.originTransactionId}` : ''} />],
     [text('feeEntry'), <TransactionLink key="fee" id={charge.transactionId} label={charge.transactionId ? `#${charge.transactionId}` : ''} />]
   ];
@@ -48,7 +51,7 @@ export function ChargeDetails({ charge, rules, settings, onRefresh, onClose }) {
   </ContentModal>;
 }
 
-export default function Charges({ rules, settings, refreshVersion = 0 }) {
+export default function Charges({ rules, settings, refreshVersion = 0, children }) {
   const { text, locale } = useFeeText(), [rows, setRows] = useState(null), [status, setStatus] = useState(''), [limit, setLimit] = useState(50), [offset, setOffset] = useState(0), [loading, setLoading] = useState(true), [error, setError] = useState(null), [selected, setSelected] = useState(null), [copied, setCopied] = useState(null);
   const alive = useRef(true), sequence = useRef(0);
   const load = useCallback(async () => {
@@ -71,14 +74,15 @@ export default function Charges({ rules, settings, refreshVersion = 0 }) {
     {loading && !rows ? <p role="status">{text('loading')}</p> : rows ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['reference', 'rules', 'amount', 'status', 'created', 'transaction'].map(key => <th key={key}>{text(key)}</th>)}<th><span className={styles.srOnly}>{text('details')}</span></th></tr></thead><tbody>
       {rows.map(charge => { const rule = rules.find(item => item.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules); return <tr key={charge.reference}>
         <td><button className={styles.referenceButton} onClick={() => setSelected(charge)}>{charge.reference}</button><button className={styles.copy} aria-label={`${text('copy')} ${charge.reference}`} title={text('copy')} onClick={() => copy(charge.reference)}>⧉</button><small className={styles.sub}>{charge.description}</small></td>
-        <td><strong className={styles.code}>{rule?.code || charge.ruleId}</strong>{rule ? <small className={styles.sub}>{text(rule.trigger)}</small> : null}</td>
-        <td className={styles.money}>{formatFeeAmount(charge.amountMinor, locale, true)}</td><td><FeeStatus status={charge.status} /></td><td>{feeDate(charge.createdAt, locale)}</td>
+        <td><strong className={styles.code}>{charge.manualRequest ? text('manual') : rule?.code || charge.ruleId}</strong>{rule ? <small className={styles.sub}>{text(rule.trigger)}</small> : null}</td>
+        <td className={styles.money}>{formatFeeAmount(charge.amountMinor, locale, true)}<small className={styles.sub}>{text('providerCost')}: {formatFeeAmount(feeChargeSplit(charge).provider, locale, true)}<br />{text('fondekaRevenue')}: {formatFeeAmount(feeChargeSplit(charge).revenue, locale, true)}</small></td><td><FeeStatus status={charge.status} /></td><td>{feeDate(charge.createdAt, locale)}</td>
         <td>{primary ? <TransactionLink id={primary.id} label={text(primary.kind)} /> : <small className={styles.hint}>{text('missingOrigin')}</small>}</td>
         <td><button className="btn-neutral btn-sm" onClick={() => setSelected(charge)}>{text('details')}</button></td>
       </tr>; })}
       {!rows.length ? <tr><td colSpan={7}>{text('noCharges')}</td></tr> : null}
     </tbody></table></div> : <button className="btn-neutral" onClick={load}>{text('retry')}</button>}
     <div className={styles.sectionHead}><small className={styles.hint}>{text('pageNote')}</small><div className={styles.actions}><button className="btn-neutral btn-sm" disabled={loading || offset === 0} onClick={() => { setOffset(Math.max(0, offset - limit)); setRows(null); }}>{text('previous')}</button><span>{text('page', { page: offset / limit + 1 })}</span><button className="btn-neutral btn-sm" disabled={loading || !rows || rows.length < limit} onClick={() => { setOffset(offset + limit); setRows(null); }}>{text('next')}</button></div></div>
+    {children}
     {selected ? <ChargeDetails key={selected.reference} charge={selected} rules={rules} settings={settings} onRefresh={load} onClose={() => setSelected(null)} /> : null}
   </section>;
 }

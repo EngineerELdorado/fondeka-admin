@@ -2,17 +2,18 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { checkedFeeSettings, uncertainFeeSave } from '@/lib/anchor-fee-collection';
+import { checkedFeeSettings, maintenanceModes, uncertainFeeSave } from '@/lib/anchor-fee-collection';
 import { Field, Notice, feeDate, feeFailure, useFeeText } from './Common';
 import styles from './anchor-fees.module.css';
 
+const settingsDraft = saved => ({ enabled: saved.enabled, revenueAccountId: saved.revenueAccountId ?? '', maintenanceMode: saved.maintenanceMode ?? '' });
 export default function Settings({ rules, onSettings }) {
   const { text, locale } = useFeeText();
   const [saved, setSaved] = useState(null), [draft, setDraft] = useState(null), [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [error, setError] = useState(null), [message, setMessage] = useState(null), [blocked, setBlocked] = useState(false);
   const alive = useRef(true), lock = useRef(false);
   const load = useCallback(async () => {
     setLoading(true);
-    try { const result = checkedFeeSettings(await api.anchorCharges.settings()); if (!alive.current) return; setSaved(result); setDraft({ enabled: result.enabled, revenueAccountId: result.revenueAccountId ?? '' }); setBlocked(false); setError(null); onSettings(result); return result; }
+    try { const result = checkedFeeSettings(await api.anchorCharges.settings()); if (!alive.current) return; setSaved(result); setDraft(settingsDraft(result)); setBlocked(false); setError(null); onSettings(result); return result; }
     catch (failure) { if (alive.current) { setError(failure); setBlocked(true); } throw failure; }
     finally { if (alive.current) setLoading(false); }
   }, [onSettings]);
@@ -22,10 +23,11 @@ export default function Settings({ rules, onSettings }) {
     if (lock.current || loading || blocked || !saved || !draft || draft.enabled && !draft.revenueAccountId.trim()) return;
     lock.current = true; setSaving(true); setError(null); setMessage(null);
     try {
-      const body = { enabled: draft.enabled, revenueAccountId: draft.revenueAccountId.trim() || null, version: saved.version };
+      const body = { enabled: draft.enabled, revenueAccountId: draft.revenueAccountId.trim() || null, version: saved.version, ...(maintenanceModes.includes(draft.maintenanceMode) ? { maintenanceMode: draft.maintenanceMode } : {}) };
       const result = checkedFeeSettings(await api.anchorCharges.saveSettings(body));
+      if (body.maintenanceMode && result.maintenanceMode !== body.maintenanceMode) throw Object.assign(new Error(), { code: 'invalidResponse' });
       if (!alive.current) return;
-      setSaved(result); setDraft({ enabled: result.enabled, revenueAccountId: result.revenueAccountId ?? '' }); onSettings(result); setMessage('settingsSaved');
+      setSaved(result); setDraft(settingsDraft(result)); onSettings(result); setMessage('settingsSaved');
     } catch (failure) {
       if (!alive.current) return;
       if (failure.status === 409 || uncertainFeeSave(failure)) {
@@ -36,7 +38,7 @@ export default function Settings({ rules, onSettings }) {
     } finally { lock.current = false; if (alive.current) setSaving(false); }
   };
   const state = !saved ? null : !saved.enabled ? saved.revenueAccountId ? 'off' : 'waiting' : rules && !rules.some(rule => rule.enabled) ? 'noRules' : 'on';
-  const dirty = saved && draft && (draft.enabled !== saved.enabled || (draft.revenueAccountId.trim() || null) !== saved.revenueAccountId);
+  const dirty = saved && draft && (draft.enabled !== saved.enabled || (draft.revenueAccountId.trim() || null) !== saved.revenueAccountId || draft.maintenanceMode !== (saved.maintenanceMode ?? ''));
   return <section id="collection-settings" className={`card ${styles.section}`} aria-busy={loading || saving}>
     <div className={styles.sectionHead}><h2>{text('settings')}</h2>{state ? <span className={styles.badge} data-tone={saved.enabled ? 'success' : 'neutral'}>{text(state)}</span> : null}</div>
     <Notice error>{error ? feeFailure(error, text) : null}</Notice><Notice>{message ? text(message) : null}</Notice>
@@ -47,7 +49,10 @@ export default function Settings({ rules, onSettings }) {
           <Field label={text('account')} hint={text('accountHelp')}><input name="revenueAccountId" value={draft.revenueAccountId} maxLength={384} autoComplete="off" onChange={event => setDraft(value => ({ ...value, revenueAccountId: event.target.value }))} /></Field>
           <div className={styles.evidence}><span>{text('activated')}</span><strong>{saved.enabledAt ? feeDate(saved.enabledAt, locale) : text('never')}</strong></div>
         </div>
-        <div className={styles.actions}><button type="submit" className="btn-primary" disabled={!dirty || draft.enabled && !draft.revenueAccountId.trim()}>{saving ? text('saving') : text('save')}</button>{dirty ? <button type="button" className="btn-neutral" onClick={() => setDraft({ enabled: saved.enabled, revenueAccountId: saved.revenueAccountId ?? '' })}>{text('cancel')}</button> : null}</div>
+        {saved.maintenanceMode != null ? <Field label={text('maintenanceMode')} hint={text('maintenanceModeHelp')}><select name="maintenanceMode" value={draft.maintenanceMode} onChange={event => setDraft(value => ({ ...value, maintenanceMode: event.target.value }))}>{maintenanceModes.map(mode => <option key={mode} value={mode}>{text(`mode${mode}`)}</option>)}</select></Field> : <p className={styles.hint}>{text('maintenanceModeUnavailable')}</p>}
+        {draft.maintenanceMode ? <p className={styles.hint}>{text(draft.maintenanceMode === 'MANUAL' ? 'manualModeHelp' : 'automaticModeHelp')}</p> : null}
+        {saved.maintenanceMode === 'MANUAL' ? <a className={styles.link} href="#maintenance-batches">{text('batchTitle')} ↓</a> : null}
+        <div className={styles.actions}><button type="submit" className="btn-primary" disabled={!dirty || draft.enabled && !draft.revenueAccountId.trim()}>{saving ? text('saving') : text('save')}</button>{dirty ? <button type="button" className="btn-neutral" onClick={() => setDraft(settingsDraft(saved))}>{text('cancel')}</button> : null}</div>
       </fieldset>
       {blocked ? <button type="button" className="btn-neutral" disabled={loading || saving} onClick={() => load().then(() => setMessage('uncertain')).catch(() => {})}>{text('reload')}</button> : null}
     </form>}

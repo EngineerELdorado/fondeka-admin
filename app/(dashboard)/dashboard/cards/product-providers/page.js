@@ -16,6 +16,9 @@ import CardOperationFeeNotice from '@/components/fees/CardOperationFeeNotice';
 import CardPurchaseInformationFields from '@/components/cards/CardPurchaseInformationFields';
 import { purchaseInformationDraft, purchaseInformationPayload, purchaseInformationDetails } from '@/lib/card-purchase-information';
 import { DataTable } from '@/components/DataTable';
+import ProductPurchasePrices, { ProductMonthlyPrices } from '@/components/anchor-fees/ProductPurchasePrices';
+import { feeMoney } from '@/lib/anchor-fee-collection';
+import { useFeeText } from '@/components/anchor-fees/Common';
 
 const emptyState = {
   ...purchaseInformationDraft(),
@@ -39,6 +42,7 @@ const emptyState = {
   purchaseCost: '',
   price: '',
   monthlyMaintenanceCost: '',
+  monthlyMaintenanceFeeAmount: '',
   verificationCost: '',
   unloadFee: '',
   transactionFeePercentage: '',
@@ -150,16 +154,17 @@ const toPayload = (state) => {
     providerCurrency: String(state.providerCurrency || 'USD').trim().toUpperCase(),
     purchaseCost: state.purchaseCost === '' ? null : Number(state.purchaseCost),
     price: state.price === '' ? null : Number(state.price),
-    monthlyMaintenanceCost: state.monthlyMaintenanceCost === '' ? null : Number(state.monthlyMaintenanceCost),
+    monthlyMaintenanceCost: String(state.monthlyMaintenanceCost ?? '').trim() === '' ? null : feeMoney(state.monthlyMaintenanceCost),
+    monthlyMaintenanceFeeAmount: String(state.monthlyMaintenanceFeeAmount ?? '').trim() === '' ? null : feeMoney(state.monthlyMaintenanceFeeAmount),
     verificationCost: state.verificationCost === '' ? 0 : Number(state.verificationCost),
     unloadFee: state.unloadFee === '' ? null : Number(state.unloadFee),
     transactionFeePercentage: state.transactionFeePercentage === '' ? null : Number(state.transactionFeePercentage),
-    interchangeFeePercentage: state.interchangeFeePercentage === '' ? null : Number(state.interchangeFeePercentage),
-    minInterchangeFeeAmount: state.minInterchangeFeeAmount === '' ? null : Number(state.minInterchangeFeeAmount),
-    maxInterchangeFeeAmount: state.maxInterchangeFeeAmount === '' ? null : Number(state.maxInterchangeFeeAmount),
-    providerTransactionFeePercentage: state.providerTransactionFeePercentage === '' ? null : Number(state.providerTransactionFeePercentage),
-    minProviderTransactionFeeAmount: state.minProviderTransactionFeeAmount === '' ? null : Number(state.minProviderTransactionFeeAmount),
-    maxProviderTransactionFeeAmount: state.maxProviderTransactionFeeAmount === '' ? null : Number(state.maxProviderTransactionFeeAmount),
+    interchangeFeePercentage: String(state.interchangeFeePercentage ?? '').trim() || null,
+    minInterchangeFeeAmount: String(state.minInterchangeFeeAmount ?? '').trim() || null,
+    maxInterchangeFeeAmount: String(state.maxInterchangeFeeAmount ?? '').trim() || null,
+    providerTransactionFeePercentage: String(state.providerTransactionFeePercentage ?? '').trim() || null,
+    minProviderTransactionFeeAmount: String(state.minProviderTransactionFeeAmount ?? '').trim() || null,
+    maxProviderTransactionFeeAmount: String(state.maxProviderTransactionFeeAmount ?? '').trim() || null,
     fundCardFeePercentage: state.fundCardFeePercentage === '' ? null : Number(state.fundCardFeePercentage),
     minFundCardFeeAmount: state.minFundCardFeeAmount === '' ? null : Number(state.minFundCardFeeAmount),
     withdrawFromCardFeePercentage: state.withdrawFromCardFeePercentage === '' ? null : Number(state.withdrawFromCardFeePercentage),
@@ -302,6 +307,7 @@ const DetailGrid = ({ rows }) => { const { enableRegulatorMode } = useAuth(); re
   </div>); };
 
 export default function CardProductProvidersPage() {
+  const { text: feeText } = useFeeText();
   const [rows, setRows] = useState([]);
   const [cardCountries, setCardCountries] = useState([]);
   const [countryLookupError, setCountryLookupError] = useState('');
@@ -488,6 +494,7 @@ export default function CardProductProvidersPage() {
       purchaseCost: row.purchaseCost ?? '',
       price: row.price ?? '',
       monthlyMaintenanceCost: row.monthlyMaintenanceCost ?? '',
+      monthlyMaintenanceFeeAmount: row.monthlyMaintenanceFeeAmount ?? '',
       verificationCost: row.verificationCost ?? 0,
       unloadFee: row.unloadFee ?? '',
       transactionFeePercentage: row.transactionFeePercentage ?? '',
@@ -777,7 +784,7 @@ export default function CardProductProvidersPage() {
       setShowCreate(false);
       fetchRows();
     } catch (err) {
-      setError(err.message);
+      setError(err.code === 'invalidPrice' ? feeText('invalidPrice') : err.message);
     }
   };
 
@@ -791,7 +798,7 @@ export default function CardProductProvidersPage() {
       setShowEdit(false);
       fetchRows();
     } catch (err) {
-      setError(err.message);
+      setError(err.code === 'invalidPrice' ? feeText('invalidPrice') : err.message);
     }
   };
 
@@ -805,7 +812,7 @@ export default function CardProductProvidersPage() {
       setShowMetadata(false);
       fetchRows();
     } catch (err) {
-      setError(err.message);
+      setError(err.code === 'invalidPrice' ? feeText('invalidPrice') : err.message);
     }
   };
 
@@ -1198,17 +1205,7 @@ export default function CardProductProvidersPage() {
         <label htmlFor="purchaseCost">Purchase cost</label>
         <input id="purchaseCost" type="number" value={draft.purchaseCost} onChange={(e) => setDraft((p) => ({ ...p, purchaseCost: e.target.value }))} />
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-        <label htmlFor="monthlyMaintenanceCost">Monthly maintenance cost</label>
-        <input
-          id="monthlyMaintenanceCost"
-          type="number"
-          min={0}
-          step="0.01"
-          value={draft.monthlyMaintenanceCost}
-          onChange={(e) => setDraft((p) => ({ ...p, monthlyMaintenanceCost: e.target.value }))}
-        />
-      </div>
+      <ProductMonthlyPrices draft={draft} onChange={(key, value) => setDraft(previous => ({ ...previous, [key]: value }))} />
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
         <label htmlFor="transactionFeePercentage">Transaction fee %</label>
         <input
@@ -1267,6 +1264,7 @@ export default function CardProductProvidersPage() {
         </div>
       </div>
       <CardOperationFeeNotice mappingId={showEdit ? selected?.id : null} />
+      <ProductPurchasePrices draft={draft} onChange={(key, value) => setDraft(previous => ({ ...previous, [key]: value }))} />
       <div style={{ gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '0.65rem' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <label htmlFor="fundCardFeePercentage">Fund card fee %</label>
@@ -1639,7 +1637,8 @@ export default function CardProductProvidersPage() {
               { label: 'Provider currency', value: selected?.providerCurrency || 'USD' },
               { label: 'Price', value: selected?.price ?? '—' },
               { label: 'Purchase cost', value: selected?.purchaseCost ?? '—' },
-              { label: 'Monthly maintenance cost', value: selected?.monthlyMaintenanceCost ?? '—' },
+              { label: 'Monthly provider cost (USD)', value: selected?.monthlyMaintenanceCost ?? '—' },
+              { label: 'Fondeka monthly fee (USD)', value: selected?.monthlyMaintenanceFeeAmount ?? '—' },
               { label: 'Transaction fee %', value: selected?.transactionFeePercentage ?? '—' },
               { label: 'Initial card funding amount', value: formatAmount(selected, 'minFirstTopup') },
               { label: 'Verification cost (USD)', value: selected?.verificationCost ?? '—' },
