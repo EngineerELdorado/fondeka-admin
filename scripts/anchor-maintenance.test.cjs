@@ -241,3 +241,17 @@ test('deep links cannot replace an unresolved saved approval, including version 
   const f = await workspace(t, { storage, initial: fixture(), search: `?maintenanceBatchId=${otherId}` });
   assert.equal(f.gets[0], batchId);assert.equal(f.posts.length, 0);assert.equal(f.approvals.length, 0);assert.match(f.view.text(), /Saved version 0/);
 });
+
+test('switching away from monthly fees pauses polling without losing the saved batch or creating another preview', async t => {
+  const originalSetTimeout = global.setTimeout, originalClearTimeout = global.clearTimeout, timers = new Map();let sequence = 0;
+  global.setTimeout = (fn, delay) => { const id = ++sequence;timers.set(id, { fn, delay });return id; };global.clearTimeout = id => timers.delete(id);
+  t.after(() => { global.setTimeout = originalSetTimeout;global.clearTimeout = originalClearTimeout; });
+  const f = await workspace(t);await f.submitForm();assert.ok([...timers.values()].some(timer => timer.delay === 5000));
+  f.props.visible = false;await f.view.flush();assert.ok(![...timers.values()].some(timer => timer.delay === 5000));assert.equal(f.posts.length, 1);
+  f.props.visible = true;await f.view.flush();assert.ok([...timers.values()].some(timer => timer.delay === 5000));assert.equal(f.posts.length, 1);
+  assert.equal(JSON.parse([...f.storage.values()][0]).batchId, batchId);
+});
+
+test('billing months are readable calendar months in English and French without local-date shifts', async () => {
+  const h = await helpers;assert.equal(h.maintenanceMonthLabel('2026-12', 'en'), 'December 2026');assert.equal(h.maintenanceMonthLabel('2026-12', 'fr'), 'décembre 2026');
+});

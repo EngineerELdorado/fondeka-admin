@@ -7,7 +7,7 @@ import { batchMaySubmit, batchNeedsPolling, checkedMaintenanceBatch, checkedMain
 const failure = code => Object.assign(new Error(code), { code });
 const approved = view => ['SUBMITTED', 'QUEUED'].includes(view?.batch.status);
 
-export default function useMaintenanceBatch({ actor, settings, onChargesChanged }) {
+export default function useMaintenanceBatch({ actor, settings, onChargesChanged, visible = true }) {
   const [locator, setLocator] = useState(null), [view, setView] = useState(null), [rows, setRows] = useState(null);
   const [draft, setDraft] = useState(() => ({ month: currentMaintenanceMonth(), feeCode: 'MONTHLY_MAINTENANCE' }));
   const [offset, setOffset] = useState(0), [limit, setLimit] = useState(50), [loading, setLoading] = useState(false), [operation, setOperation] = useState(null);
@@ -59,7 +59,7 @@ export default function useMaintenanceBatch({ actor, settings, onChargesChanged 
     } catch (problem) { setError(problem.code ? problem : failure('batchStorageError')); }
     return () => { alive.current = false; };
   }, [actor, persist, storageKey]);
-  useEffect(() => { if (ready && locator?.batchId && !denied) load(); }, [ready, locator?.batchId, load, settings?.version, denied]);
+  useEffect(() => { if (ready && locator?.batchId && !denied && visible) load(); }, [ready, locator?.batchId, load, settings?.version, denied, visible]);
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const change = () => { setForeground(!document.hidden);setNow(Date.now()); };
@@ -67,16 +67,16 @@ export default function useMaintenanceBatch({ actor, settings, onChargesChanged 
     return () => document.removeEventListener('visibilitychange', change);
   }, []);
   useEffect(() => {
-    if (!view || !foreground) return;
+    if (!view || !foreground || !visible) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [view?.batch.id, foreground]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view?.batch.id, foreground, visible]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (!ready || denied || operation || loading || error || cardsError || !foreground || polls >= 12 || !batchNeedsPolling(view)) { setNextCheckAt(null);return; }
+    if (!ready || denied || operation || loading || error || cardsError || !foreground || !visible || polls >= 12 || !batchNeedsPolling(view)) { setNextCheckAt(null);return; }
     const delay = maintenancePollDelay(view);setNextCheckAt(Date.now() + delay);
     const timer = setTimeout(() => { setPolls(value => value + 1);load(); }, delay);
     return () => clearTimeout(timer);
-  }, [ready, denied, operation, loading, error, cardsError, foreground, polls, view, load]);
+  }, [ready, denied, operation, loading, error, cardsError, foreground, polls, view, load, visible]);
 
   const preview = async () => {
     if (!ready || denied || locked.current || reading.current || !current.current?.request && settings?.maintenanceMode !== 'MANUAL') return;

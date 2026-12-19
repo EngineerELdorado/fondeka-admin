@@ -2,7 +2,11 @@
 
 Open **Cards & Products → Card Providers → Anchor fee collection**, or `/dashboard/cards/anchor-fees`. Full ADMIN and SUPER_ADMIN profiles can use this page. Restricted partner profiles retain their report-only access.
 
-The page has three main sections: collection settings, fee rules and charges. It uses `/admin-api/anchor/charges`. The overall switch is an explicit edit. Entering an account or saving a rule does not activate collection, and an entered account is not presented as provider-verified.
+The page separates four tasks: **Monthly fees**, **Charge one card**, **Charge history** and **Setup**. Monthly fees opens by default; card and batch deep links select their corresponding task. The saved collection state, monthly mode and receiving-account configuration stay visible above the tabs. Missing or unread settings are not presented as a saved off value. Tabs retain draft/recovery state, and reminders expose unresolved saved requests outside their current task. Monthly polling pauses while its tab is hidden.
+
+**Setup** contains the receiving account, monthly collection mode, overall switch and fee types. The fee list uses readable names first, with codes as secondary details. Custom-rule creation, immutable identity fields, provider-contract settings and inactive price formulas are kept out of the main workflow. Anchor and BridgeCard-compatible USD product mappings are both included. Existing hash links continue to open the corresponding task.
+
+The page uses `/admin-api/anchor/charges`. The overall switch is an explicit edit. Entering an account or saving a rule does not activate collection, and an entered account is not presented as provider-verified.
 
 Settings saves use the returned version. A conflict reloads the current settings for review. Lost settings/rule save responses trigger a configuration read before another write; unsuccessful recovery blocks the unresolved form. Rule code, trigger and product scope are immutable. Amounts and percentage conversions use exact decimal strings; a displayed 1% is sent as `0.01000000`. Product-specific rules replace same-code global rules, including disabled exclusions.
 
@@ -24,7 +28,7 @@ Maintenance is one full fee per card/code/month with no proration or automatic p
 
 ## Maintenance batches
 
-Within **Charges → Monthly maintenance batches**, choose the current or a past UTC month and fee code (default `MONTHLY_MAINTENANCE`). Existing monthly rule codes are offered as input suggestions. Save Manual mode before creating a preview. Collection may remain off while preparing it; final settings should be saved before the preview intended for submission.
+In **Monthly fees**, choose the current or a past UTC month. The fee code defaults to `MONTHLY_MAINTENANCE` and remains editable under Advanced options, with existing monthly rule codes offered as suggestions. Save the review-and-approve monthly mode in Setup before creating a preview. Collection may remain off while preparing it; final settings should be saved before the preview intended for submission. Saved plans use readable month names, with technical identifiers and timestamps available under Batch details.
 
 **Create preview** sends POST `/admin-api/anchor/maintenance-batches` with a stable request UUID, month and code. That intent is saved in actor-scoped browser session storage before sending. A lost response freezes the inputs and offers recovery with the same body and UUID, including after reload. Opening the page never creates or approves a batch. Preparing a preview creates no fee assessments, fee transactions or provider charges.
 
@@ -42,7 +46,7 @@ Charges use a plain-array offset list with no inferred global totals. Their save
 
 ## One-off fees
 
-Use **One-off card fee** within Charges on the Anchor page, or the same action in card details to prefill the internal card ID. Both ADMIN and SUPER_ADMIN full profiles can prepare a fee on the Anchor page. Existing card-detail access rules still apply. Enter the total card debit, an explicit provider cost (including 0.00 when appropriate), a customer-visible reason and an optional original purchase transaction ID. Review the existing fees and allocation, then explicitly queue the request. New requests require collection to be enabled with a revenue account; automatic rules may remain off.
+Use **Charge one card** on the Anchor page, or **One-off card fee** in card details to prefill the internal card ID. Both ADMIN and SUPER_ADMIN full profiles can prepare a fee on the Anchor page. Existing card-detail access rules still apply. Enter the total card debit, an explicit provider cost (including 0.00 when appropriate) and a customer-visible reason. An optional original purchase transaction ID is available under its own disclosure. Review the existing fees and allocation, then explicitly queue the request. New requests require collection to be enabled with a revenue account; automatic rules may remain off.
 
 The form saves its exact card, request UUID and payload in actor-scoped browser session storage before POST `/admin-api/cards/{cardId}/charges`. An uncertain response freezes the form. **Retry saved request** reuses that same UUID and body, including after reload or a collection pause. Storage failure prevents submission. Validation rejections may be edited; conflicts remain saved for investigation. No retry creates a replacement UUID automatically.
 

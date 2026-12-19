@@ -19,7 +19,7 @@ export default function ManualCharge(props) {
   return <ManualChargeEditor key={adminProfile.id} {...props} actor={String(adminProfile.id)} />;
 }
 
-export function ManualChargeEditor({ actor, settings, onChargesChanged, embedded = false }) {
+export function ManualChargeEditor({ actor, settings, onChargesChanged, embedded = false, onAttention }) {
   const { text, locale } = useFeeText();
   const [draft, setDraft] = useState(empty), [ready, setReady] = useState(false), [intent, setIntent] = useState(null), [review, setReview] = useState(null), [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState(null), [result, setResult] = useState(null), [rejected, setRejected] = useState(false), [denied, setDenied] = useState(false);
@@ -35,6 +35,7 @@ export function ManualChargeEditor({ actor, settings, onChargesChanged, embedded
     } catch (failure) { setError(failure.code ? failure : Object.assign(new Error(), { code: 'manualStorageError' })); }
     return () => { alive.current = false; };
   }, [actor, storageKey]);
+  useEffect(() => { onAttention?.(Boolean(intent) || ['manualRecoveryError', 'manualStorageError'].includes(error?.code)); }, [intent, error?.code, onAttention]);
   const available = Boolean(settings?.enabled && settings?.revenueAccountId);
   const frozen = !ready || busy || Boolean(intent) || Boolean(result) || denied;
   const change = key => event => { if (!frozen) { setDraft(value => ({ ...value, [key]: event.target.value })); setReview(null); setConfirmed(false); } };
@@ -74,7 +75,7 @@ export function ManualChargeEditor({ actor, settings, onChargesChanged, embedded
   };
   const split = result ? feeChargeSplit(result) : null;
   return <section id="manual-card-fee" className={`${embedded ? styles.inquiry : 'card'} ${styles.section}`} aria-busy={busy}>
-    <div className={styles.sectionHead}><div><h2>{text('manualTitle')}</h2><p>{text('manualHelp')}</p></div></div>
+    <div className={styles.sectionHead}><div><h2>{text('taskSingle')}</h2><p>{text('manualHelp')}</p></div></div>
     <Notice error>{error ? feeFailure(error, text) : null}</Notice>
     {!available && !result ? <Notice>{text('manualPaused')}</Notice> : null}
     {intent ? <div className={styles.inquiry}><strong>{text('manualRecovery')}</strong><p className={styles.hint}>{text('manualRetryHelp')}</p><dl className={styles.detailGrid}>
@@ -82,10 +83,11 @@ export function ManualChargeEditor({ actor, settings, onChargesChanged, embedded
     </dl><button type="button" className="btn-primary" disabled={busy || denied || rejected} onClick={submit}>{text(busy ? 'saving' : 'manualRetry')}</button>{rejected ? <button className="btn-neutral" type="button" onClick={editRejected}>{text('manualEditRejected')}</button> : null}</div> : null}
     {result ? <div className={styles.editor}><div className={styles.sectionHead}><strong>{result.reference}</strong><FeeStatus status={result.status} /></div><p className={styles.hint}>{text('manualAccepted')}</p><dl className={styles.detailGrid}>{[[text('totalDebit'), formatFeeAmount(result.amountMinor, locale, true)], [text('providerCost'), formatFeeAmount(split.provider, locale, true)], [text('fondekaRevenue'), formatFeeAmount(split.revenue, locale, true)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl><TransactionLink id={result.originTransactionId || result.transactionId} label={text(result.originTransactionId ? 'originalTransaction' : 'feeEntry')} /><button className="btn-neutral" type="button" disabled={busy} onClick={refresh}>{text('refresh')}</button><button type="button" className="btn-neutral" disabled={busy} onClick={() => { setResult(null); receipt.current = null; setDraft(empty()); setConfirmed(false); setError(null); }}>{text('manualNew')}</button></div> : <form onSubmit={prepare} className={styles.editor}>
       <fieldset className={styles.fieldset} disabled={frozen}>
-        <div className={styles.formGrid}><Field label={text('card')} hint={text('manualCardHelp')}><input name="manualCardId" inputMode="numeric" value={draft.cardId} onChange={change('cardId')} required /></Field><Field label={text('originalTransaction')} hint={text('manualOriginHelp')}><input name="manualOriginTransactionId" inputMode="numeric" value={draft.originTransactionId} onChange={change('originTransactionId')} /></Field></div>
+        <div className={styles.monthPicker}><Field label={text('card')} hint={text('manualCardHelp')}><input name="manualCardId" inputMode="numeric" value={draft.cardId} onChange={change('cardId')} required /></Field></div>
         <div className={styles.formGrid}><Field label={text('totalDebit')}><input name="manualAmount" inputMode="decimal" value={draft.amount} onChange={change('amount')} required /></Field><Field label={text('providerCost')} hint={text('manualCostHelp')}><input name="manualProviderCostAmount" inputMode="decimal" value={draft.providerCostAmount} onChange={change('providerCostAmount')} required /></Field></div>
         <p className={styles.hint}>{text('fondekaRevenue')}: {formatFeeAmount(manualFeeRevenue(draft), locale)}</p>
         <Field label={text('manualReason')}><textarea name="manualReason" maxLength={200} rows={2} value={draft.reason} onChange={change('reason')} required /></Field>
+        <details className={styles.advanced} open={Boolean(draft.originTransactionId) || undefined}><summary>{text('linkOriginalPurchase')}</summary><Field label={text('originalTransaction')} hint={text('manualOriginHelp')}><input name="manualOriginTransactionId" inputMode="numeric" value={draft.originTransactionId} onChange={change('originTransactionId')} /></Field></details>
         <button type="submit" className="btn-neutral" disabled={!available}>{text('manualReview')}</button>
       </fieldset>
       {review && !intent ? <div className={styles.inquiry}><strong>{text('manualReview')}</strong><p>{text('card')} #{review.cardId} · {formatFeeAmount(review.request.amount, locale)}</p><p className={styles.hint}>{text('providerCost')}: {formatFeeAmount(review.request.providerCostAmount, locale)} · {text('fondekaRevenue')}: {formatFeeAmount(manualFeeRevenue(draft), locale)}</p><p className={styles.hint}>{review.request.reason}</p><TransactionLink id={review.request.originTransactionId} label={text('originalTransaction')} /><label className={styles.switchRow}><input name="manualConfirmed" type="checkbox" checked={confirmed} disabled={busy} onChange={event => setConfirmed(event.target.checked)} /><span>{text('manualConfirm')}</span></label><button type="button" className="btn-primary" disabled={!confirmed || busy || !available} onClick={submit}>{text(busy ? 'saving' : 'manualQueue')}</button></div> : null}

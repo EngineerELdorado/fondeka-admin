@@ -65,23 +65,23 @@ export default function Charges({ rules, settings, refreshVersion = 0, children 
   useEffect(() => { alive.current = true; load(); return () => { alive.current = false; }; }, [load]);
   const copy = async reference => { try { await navigator.clipboard.writeText(reference); if (alive.current) setCopied('copied'); } catch { if (alive.current) setCopied('copyFailed'); } };
   return <section id="fee-charges" className={`card ${styles.section}`} aria-busy={loading}>
-    <div className={styles.sectionHead}><div><h2>{text('charges')}</h2><p>{text('separateStatus')}</p></div><button className="btn-neutral" disabled={loading} onClick={load}>{text('refresh')}</button></div>
+    <div className={styles.sectionHead}><div><h2>{text('taskHistory')}</h2><p>{text('historyHelp')}</p></div><button className="btn-neutral" disabled={loading} onClick={load}>{text('refresh')}</button></div>
     <details className={styles.advanced}><summary>{text('filters')}{status ? ` · ${text(status)}` : ''}</summary><div className={styles.formGrid}>
       <Field label={text('status')}><select name="status" value={status} disabled={loading} onChange={event => { setStatus(event.target.value); setOffset(0); setRows(null); }}><option value="">{text('allStatuses')}</option>{feeStatuses.map(value => <option key={value} value={value}>{text(value)}</option>)}</select></Field>
       <Field label={text('pageSize')}><select name="limit" value={limit} disabled={loading} onChange={event => { setLimit(Number(event.target.value)); setOffset(0); setRows(null); }}>{[25, 50, 100, 200].map(value => <option key={value} value={value}>{value}</option>)}</select></Field>
     </div></details>
     <Notice error>{error ? feeFailure(error, text) : null}</Notice><Notice>{copied ? text(copied) : null}</Notice>
-    {loading && !rows ? <p role="status">{text('loading')}</p> : rows ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['reference', 'rules', 'amount', 'status', 'created', 'transaction'].map(key => <th key={key}>{text(key)}</th>)}<th><span className={styles.srOnly}>{text('details')}</span></th></tr></thead><tbody>
+    {loading && !rows ? <p role="status">{text('loading')}</p> : rows?.length ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['reference', 'rules', 'amount', 'status', 'created', 'transaction'].map(key => <th key={key}>{text(key)}</th>)}<th><span className={styles.srOnly}>{text('details')}</span></th></tr></thead><tbody>
       {rows.map(charge => { const rule = rules.find(item => item.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules); return <tr key={charge.reference}>
         <td><button className={styles.referenceButton} onClick={() => setSelected(charge)}>{charge.reference}</button><button className={styles.copy} aria-label={`${text('copy')} ${charge.reference}`} title={text('copy')} onClick={() => copy(charge.reference)}>⧉</button><small className={styles.sub}>{charge.description}</small></td>
-        <td><strong className={styles.code}>{charge.manualRequest ? text('manual') : rule?.code || charge.ruleId}</strong>{rule ? <small className={styles.sub}>{text(rule.trigger)}</small> : null}</td>
-        <td className={styles.money}>{formatFeeAmount(charge.amountMinor, locale, true)}<small className={styles.sub}>{text('providerCost')}: {formatFeeAmount(feeChargeSplit(charge).provider, locale, true)}<br />{text('fondekaRevenue')}: {formatFeeAmount(feeChargeSplit(charge).revenue, locale, true)}</small></td><td><FeeStatus status={charge.status} /></td><td>{feeDate(charge.createdAt, locale)}</td>
+        <td><strong>{charge.manualRequest ? text('manual') : rule ? text(rule.trigger) : charge.ruleId}</strong>{rule ? <small className={`${styles.sub} ${styles.code}`}>{rule.code}</small> : null}</td>
+        <td className={styles.money}>{formatFeeAmount(charge.amountMinor, locale, true)}</td><td><FeeStatus status={charge.status} /></td><td>{feeDate(charge.createdAt, locale)}</td>
         <td>{primary ? <TransactionLink id={primary.id} label={text(primary.kind)} /> : <small className={styles.hint}>{text('missingOrigin')}</small>}</td>
         <td><button className="btn-neutral btn-sm" onClick={() => setSelected(charge)}>{text('details')}</button></td>
       </tr>; })}
-      {!rows.length ? <tr><td colSpan={7}>{text('noCharges')}</td></tr> : null}
-    </tbody></table></div> : <button className="btn-neutral" onClick={load}>{text('retry')}</button>}
-    <div className={styles.sectionHead}><small className={styles.hint}>{text('pageNote')}</small><div className={styles.actions}><button className="btn-neutral btn-sm" disabled={loading || offset === 0} onClick={() => { setOffset(Math.max(0, offset - limit)); setRows(null); }}>{text('previous')}</button><span>{text('page', { page: offset / limit + 1 })}</span><button className="btn-neutral btn-sm" disabled={loading || !rows || rows.length < limit} onClick={() => { setOffset(offset + limit); setRows(null); }}>{text('next')}</button></div></div>
+    </tbody></table></div> : rows ? <div className={styles.emptyState}><strong>{text('noCharges')}</strong><p>{text('chargeEmptyHelp')}</p></div> : <button className="btn-neutral" onClick={load}>{text('retry')}</button>}
+    <div className={styles.actions}><button className="btn-neutral btn-sm" disabled={loading || offset === 0} onClick={() => { setOffset(Math.max(0, offset - limit)); setRows(null); }}>{text('previous')}</button><span>{text('page', { page: offset / limit + 1 })}</span><button className="btn-neutral btn-sm" disabled={loading || !rows || rows.length < limit} onClick={() => { setOffset(offset + limit); setRows(null); }}>{text('next')}</button></div>
+    <details className={styles.advanced}><summary>{text('aboutCharges')}</summary><p className={styles.hint}>{text('separateStatus')}</p><p className={styles.hint}>{text('pageNote')}</p></details>
     {children}
     {selected ? <ChargeDetails key={selected.reference} charge={selected} rules={rules} settings={settings} onRefresh={load} onClose={() => setSelected(null)} /> : null}
   </section>;

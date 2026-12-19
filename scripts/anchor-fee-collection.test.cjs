@@ -64,10 +64,11 @@ test('Anchor API preserves decimal JSON lexemes and uses no-store authenticated 
 
 async function panel(t, file, options = {}) {
   const h = await helpers, dictionaries = (await copy).anchorFeeCopy;
+  const navigation = await load('lib/anchor-fee-navigation.js');
   const common = await compileComponent(path.join(root, 'components/anchor-fees/Common.js'));
   const view = await mountComponent(path.join(root, file), { props: options.props || {}, exportName: options.exportName || 'default', modules: hooks => {
     const modules = { '@/lib/api': { api: options.api || {} }, '@/lib/anchor-fee-collection': h, '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, initialized: true }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: (key, vars) => { let value = dictionaries[options.locale || 'en'][key.replace('anchorFees.', '')] || key; return value.replace(/\{\{(\w+)\}\}/g, (_, key) => vars?.[key]); } }) }, '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' }, './anchor-fees.module.css': css, './Settings': { __esModule: true, default: 'settings' }, './Rules': { __esModule: true, default: 'rules' }, './Charges': { __esModule: true, default: 'charges' }, './ManualCharge': { __esModule: true, default: 'manual-charge' } };
-    return { ...modules, './MaintenanceBatches': { __esModule: true, default: 'maintenance-batches' }, './ProductPurchasePrices': { FeePricePreview: 'fee-price-preview' }, './Common': common(hooks, modules) };
+    return { ...modules, '@/lib/anchor-fee-navigation': navigation, './MaintenanceBatches': { __esModule: true, default: 'maintenance-batches' }, './ProductPurchasePrices': { FeePricePreview: 'fee-price-preview' }, './Common': common(hooks, modules) };
   } }); t.after(() => view.unmount()); await view.flush();
   const field = name => view.nodes().find(node => node.props.name === name).props;
   const change = async (name, value) => { const input = field(name); input.onChange({ target: { value, checked: value, type: input.type } }); await view.flush(); };
@@ -182,7 +183,7 @@ test('product pricing preserves the selected source and dormant prices, rejects 
 test('switching a new purchase rule to product pricing disables the rule formula and changing its trigger restores rule pricing', async t => {
   const f = await panel(t, 'components/anchor-fees/Rules.js', { exportName: 'FeeRuleEditor', props: { rule: null, mappings: [], onSaved: noop, onRecover: noop, onClose: noop } });
   await f.change('trigger', 'PAYMENT_SETTLED');await f.change('pricingSource', 'CARD_PRODUCT_ONLINE');
-  assert.ok(f.view.nodes().some(node => node.type === 'fieldset' && node.props.disabled === true));assert.match(f.view.text(), /Each component has its own percentage/);
+  assert.ok(f.view.nodes().some(node => node.type === 'fieldset' && node.props.disabled === true && node.props.hidden === true));assert.match(f.view.text(), /customer pays the provider cost plus Fondeka/);
   await f.change('trigger', 'PAYMENT_DECLINED');assert.equal(f.field('pricingSource').value, 'RULE');
 });
 
@@ -336,9 +337,9 @@ test('purchase previews apply each product component minimum, cap and half-up ro
   assert.throws(() => h.feePurchasePrice({ ...prices, maxInterchangeFeeAmount: '0.01' }, '50'), error => error.code === 'invalidCap');
 });
 
-test('monthly rule editor shows month-end scheduling and blocks activation until pricing is configured', async t => {
+test('monthly rule editor identifies the product price and blocks activation until pricing is configured', async t => {
   const writes = [], f = await panel(t, 'components/anchor-fees/Rules.js', { exportName: 'FeeRuleEditor', props: { rule, mappings: [mapping], onSaved: noop, onRecover: noop, onClose: noop }, api: { anchorCharges: { updateRule: async (id, body) => { writes.push(body);return body; } } } });
-  await f.change('pricingSource', 'CARD_PRODUCT_MONTHLY');assert.match(f.view.text(), /last UTC calendar day/);
+  await f.change('pricingSource', 'CARD_PRODUCT_MONTHLY');assert.match(f.view.text(), /configured monthly provider cost plus Fondeka fee/);
   assert.ok(f.view.nodes().some(node => node.type === 'fieldset' && node.props.disabled));
   await f.change('enabled', true);await f.submit();assert.equal(writes.length, 0);assert.match(f.view.text(), /Configure both the monthly/);
   await f.change('enabled', false);await f.submit();assert.equal(writes[0].pricingSource, 'CARD_PRODUCT_MONTHLY');assert.equal(writes[0].enabled, false);
@@ -374,8 +375,32 @@ test('admin product reads and selectors preserve separate monthly costs and fees
   const options = await api.cardProductCardProviders.options();assert.equal(options[0].monthlyMaintenanceCost, '99999999999999.99');assert.equal(options[0].monthlyMaintenanceFeeAmount, '1.00');assert.ok(calls.every(call => call.url.includes('/admin-api/card-product-card-providers') && call.init.cache === 'no-store'));
 });
 
-test('the collection workspace keeps three primary sections with one-off charges within Charges', async t => {
+test('the fee workspace separates four tasks without unmounting drafts or recovery forms', async t => {
+  const previous = global.window;global.window = { location: { search: '', hash: '' } };t.after(() => { global.window = previous; });
   const f = await panel(t, 'components/anchor-fees/CollectionPage.js', { exportName: 'CollectionWorkspace' });
-  const nav = f.view.nodes().find(node => node.type === 'nav');assert.equal(walk(nav).filter(node => node.type === 'a').length, 3);
-  const charges = f.view.nodes().find(node => node.type === 'charges');assert.deepEqual(charges.props.children.map(node => node.type), ['maintenance-batches', 'manual-charge']);
+  const tabs = () => f.view.nodes().filter(node => node.props.role === 'tab');assert.equal(tabs().length, 4);assert.equal(tabs()[0].props['aria-selected'], true);
+  assert.equal(f.view.nodes().filter(node => node.props.role === 'tabpanel' && !node.props.hidden).length, 1);
+  await f.view.click('Charge one card');assert.equal(tabs()[1].props['aria-selected'], true);assert.ok(f.view.nodes().some(node => node.type === 'maintenance-batches' && node.props.visible === false));
+  await f.view.click('Setup');assert.equal(tabs()[3].props['aria-selected'], true);assert.ok(f.view.nodes().some(node => node.type === 'manual-charge'));
+  tabs()[3].props.onKeyDown({ key: 'Home', preventDefault() {} });await f.view.flush();assert.equal(tabs()[0].props['aria-selected'], true);
+});
+
+test('legacy deep links open the intended task and an explicit hash wins over old query prefill', async () => {
+  const h = await load('lib/anchor-fee-navigation.js');
+  assert.equal(h.feeTaskFromLocation('?cardId=7'), 'single');assert.equal(h.feeTaskFromLocation('?maintenanceBatchId=example'), 'monthly');
+  for (const hash of ['#collection-settings', '#fee-rules']) assert.equal(h.feeTaskFromLocation('', hash), 'setup');
+  assert.equal(h.feeTaskFromLocation('?cardId=7', '#fee-charges'), 'history');assert.equal(h.feeTaskFromLocation('', '#manual-card-fee'), 'single');
+});
+
+test('saved request attention remains visible outside its task and settings errors never claim a saved off value', async t => {
+  const previous = global.window;global.window = { location: { search: '', hash: '' } };t.after(() => { global.window = previous; });
+  const f = await panel(t, 'components/anchor-fees/CollectionPage.js', { exportName: 'CollectionWorkspace' });
+  f.view.nodes().find(node => node.type === 'manual-charge').props.onAttention(true);await f.view.flush();assert.match(f.view.text(), /saved card fee needs confirmation/);
+  const settings = f.view.nodes().find(node => node.type === 'settings');settings.props.onStatus('error');await f.view.flush();assert.match(f.view.text(), /Unavailable/);assert.doesNotMatch(f.view.text(), /Collection off/);
+});
+
+test('Anchor compatibility products participate in selectors and monthly price validation', async () => {
+  const h = await helpers, bridge = { ...mapping, cardProviderName: 'BRIDGECARD', monthlyMaintenanceCost: '1.00', monthlyMaintenanceFeeAmount: '1.00' };
+  assert.equal(h.anchorUsdProduct(bridge), true);assert.equal(h.anchorUsdProduct({ ...bridge, providerCurrency: 'EUR' }), false);
+  const request = h.feeRuleRequest({ ...h.feeRuleDraft(rule), pricingSource: 'CARD_PRODUCT_MONTHLY', enabled: true, cardProductProviderId: '8' }, null, [bridge]);assert.equal(request.cardProductProviderId, 8);
 });

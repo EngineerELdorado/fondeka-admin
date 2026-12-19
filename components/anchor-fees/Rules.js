@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { checkedFeeRules, feeTriggers, feePricingSources, feePricingSource, feePricingAllowed, feeMonthlyPrice, feeRuleDraft, feeRuleRequest, feeFractionToPercent, formatFeeAmount, uncertainFeeSave } from '@/lib/anchor-fee-collection';
+import { anchorUsdProduct, checkedFeeRules, feeTriggers, feePricingSources, feePricingSource, feePricingAllowed, feeMonthlyPrice, feeRuleDraft, feeRuleRequest, feeFractionToPercent, formatFeeAmount, uncertainFeeSave } from '@/lib/anchor-fee-collection';
 import { FeePricePreview } from './ProductPurchasePrices';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { ContentModal } from '@/components/ContentModal';
@@ -33,11 +33,12 @@ export function FeeRuleEditor({ rule, mappings, rules = [], onSaved, onRecover, 
   const hasSavedScope = rule?.cardProductProviderId != null && !mappings.some(row => row.id === rule.cardProductProviderId);
   const productPricing = draft.pricingSource !== 'RULE', monthlyPricing = draft.pricingSource === 'CARD_PRODUCT_MONTHLY';
   const previewProduct = mappings.find(row => String(row.id) === (draft.cardProductProviderId || previewMapping));
-  return <ContentModal title={text(rule ? 'editRule' : 'newRule')} closeLabel={text('close')} closeActionLabel={text('close')} onClose={() => { if (!busy) onClose(); }}>
+  return <ContentModal title={rule ? `${text('edit')}: ${text(rule.trigger)}` : text('newRule')} closeLabel={text('close')} closeActionLabel={text('close')} onClose={() => { if (!busy) onClose(); }}>
     <form onSubmit={save} className={styles.editor}>
       <Notice error>{error ? feeFailure(error, text) : null}</Notice>
       {blocked ? <Notice>{text('recoveryFailed')}</Notice> : null}
       <fieldset disabled={busy || blocked} className={styles.fieldset}>
+        <details className={styles.advanced} open={!rule || undefined}><summary>{text('ruleIdentity')}</summary><div className={styles.fieldset}>
         <div className={styles.formGrid}>
           <Field label={text('code')}><input name="code" value={draft.code} onChange={change('code')} disabled={Boolean(rule)} maxLength={64} required /></Field>
           <Field label={text('trigger')}><select name="trigger" value={draft.trigger} onChange={change('trigger')} disabled={Boolean(rule)}>{feeTriggers.map(value => <option key={value} value={value}>{text(value)}</option>)}</select></Field>
@@ -47,17 +48,20 @@ export function FeeRuleEditor({ rule, mappings, rules = [], onSaved, onRecover, 
           {mappings.map(row => <option key={row.id} value={row.id}>{row.label || row.cardBrandName || text('mapping')} · #{row.id} · USD</option>)}
         </select></Field>
         {rule ? <p className={styles.hint}>{text('immutableRule')}</p> : null}
+        </div></details>
         <Field label={text('pricingSource')}><select name="pricingSource" value={draft.pricingSource} onChange={change('pricingSource')}>{feePricingSources.map(value => <option key={value} value={value} disabled={!feePricingAllowed(value, draft.trigger)}>{text(value)}</option>)}</select></Field>
-        {productPricing ? <div className={styles.evidence}><strong>{text(monthlyPricing ? 'monthlyPriceHelp' : 'productPriceHelp')}</strong><span>{text(monthlyPricing ? 'monthlySchedule' : 'productSplitHelp')}</span><Link className={styles.link} href="/dashboard/cards/product-providers">{text('editProductPrices')} ↗</Link>
+        {productPricing ? <div className={styles.evidence}><strong>{text(monthlyPricing ? 'monthlyPriceHelp' : 'productPriceHelp')}</strong><span>{text('productPriceSummary')}</span><Link className={styles.link} href="/dashboard/cards/product-providers">{text('editProductPrices')} ↗</Link>
+          <details className={styles.advanced}><summary>{text('previewCustomerFee')}</summary><div className={styles.fieldset}>
           {!draft.cardProductProviderId ? <Field label={text('previewProduct')} hint={text('previewProductHelp')}><select name="previewProduct" value={previewMapping} onChange={event => setPreviewMapping(event.target.value)}><option value="">{text('choosePreviewProduct')}</option>{mappings.map(row => <option key={row.id} value={row.id}>{row.label || text('mapping')} · #{row.id}</option>)}</select></Field> : null}
           {previewProduct ? <FeePricePreview key={`${draft.pricingSource}:${previewProduct.id}`} product={previewProduct} source={draft.pricingSource} showComponents /> : <p className={styles.hint}>{text(draft.cardProductProviderId ? 'mappingsError' : 'choosePreviewProduct')}</p>}
+          </div></details>
         </div> : null}
-        <fieldset disabled={productPricing} className={styles.fieldset}>
+        <fieldset hidden={productPricing} disabled={productPricing} className={styles.fieldset}>
         <div className={styles.formGrid}>
           {[['fixedAmount', 'fixed'], ['percentage', 'percentage'], ['minimumAmount', 'minimum'], ['maximumAmount', 'maximum']].map(([key, label]) => <Field key={key} label={text(label)}><input name={key} inputMode="decimal" value={draft[key]} onChange={change(key)} placeholder={key === 'maximumAmount' ? text('optionalCap') : undefined} /></Field>)}
         </div>
         </fieldset>
-        <p className={styles.hint}>{productPricing ? text('inactiveRulePrices') : <>{text('formulaHelp')} {text('zeroPrice')}</>}</p>
+        {!productPricing ? <p className={styles.hint}>{text('formulaHelp')} {text('zeroPrice')}</p> : null}
         {draft.trigger === 'MONTHLY' && !monthlyPricing ? <p className={styles.hint}>{text('monthlySchedule')}</p> : null}
         <Field label={text('description')}><textarea name="description" value={draft.description} maxLength={200} required rows={2} onChange={change('description')} /></Field>
         <details className={styles.advanced}><summary>{text('advanced')}{draft.trigger !== 'MONTHLY' && !draft.alreadyCollectedField ? ' *' : ''}</summary><div className={styles.fieldset}>
@@ -82,21 +86,21 @@ export default function Rules({ settings, onRules, onChargesChanged }) {
     catch (failure) { if (alive.current && id === requestId.current) { setError(failure); setRules(null); onRules(null); } throw failure; }
     finally { if (alive.current && id === requestId.current) setLoading(false); }
   }, [onRules]);
-  const loadMappings = useCallback(async () => { try { const rows = await api.cardProductCardProviders.options(); if (alive.current) { setMappings(rows.filter(row => row.cardProviderName === 'ANCHOR' && row.currency === 'USD')); setMappingError(false); } } catch { if (alive.current) setMappingError(true); } }, []);
+  const loadMappings = useCallback(async () => { try { const rows = await api.cardProductCardProviders.options(); if (alive.current) { setMappings(rows.filter(anchorUsdProduct)); setMappingError(false); } } catch { if (alive.current) setMappingError(true); } }, []);
   useEffect(() => { alive.current = true; load().catch(() => {}); loadMappings(); return () => { alive.current = false; }; }, [load, loadMappings]);
   const saved = result => { const next = [...rules.filter(row => row.id !== result.id), result].sort((a, b) => a.code.localeCompare(b.code)); setRules(next); onRules(next); onChargesChanged(); setEditor(null); setMessage('ruleSaved'); load().catch(() => {}); };
   const recover = async () => { await load(); if (alive.current) { onChargesChanged(); setEditor(null); setMessage('uncertain'); } };
   return <section id="fee-rules" className={`card ${styles.section}`} aria-busy={loading}>
-    <div className={styles.sectionHead}><div><h2>{text('rules')}</h2><p>{text('ruleHelp')}</p></div><div className={styles.actions}><button className="btn-neutral" disabled={loading} onClick={() => load().catch(() => {})}>{text('refresh')}</button><button className="btn-primary" disabled={!rules || loading} onClick={() => { setEditor({ rule: null }); setMessage(null); }}>{text('addRule')}</button></div></div>
+    <div className={styles.sectionHead}><div><h2>{text('feeTypesTitle')}</h2><p>{text('feeTypesHelp')}</p></div><button className="btn-neutral btn-sm" disabled={loading} onClick={() => load().catch(() => {})}>{text('refresh')}</button></div>
     <Notice error>{error ? feeFailure(error, text) : null}</Notice><Notice>{message ? text(message) : null}</Notice>
     {mappingError ? <div className={styles.hint}>{text('mappingsError')} <button className="btn-neutral btn-sm" onClick={loadMappings}>{text('retry')}</button></div> : null}
-    {loading && !rules ? <p role="status">{text('loading')}</p> : rules ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['code', 'trigger', 'scope', 'price', 'status'].map(key => <th key={key}>{text(key)}</th>)}<th><span className={styles.srOnly}>{text('edit')}</span></th></tr></thead><tbody>
-      {rules.map(rule => { const source = feePricingSource(rule); let monthlyMissing = false;
+    {loading && !rules ? <p role="status">{text('loading')}</p> : rules ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['feeType', 'scope', 'price', 'collectionState'].map(key => <th key={key}>{text(key)}</th>)}<th><span className={styles.srOnly}>{text('edit')}</span></th></tr></thead><tbody>
+      {[...rules].sort((a, b) => feeTriggers.indexOf(a.trigger) - feeTriggers.indexOf(b.trigger) || a.code.localeCompare(b.code)).map(rule => { const source = feePricingSource(rule); let monthlyMissing = false;
         if (source === 'CARD_PRODUCT_MONTHLY') { const products = mappings.filter(row => rule.cardProductProviderId == null ? !rules.some(override => override.code === rule.code && override.cardProductProviderId === row.id) : rule.cardProductProviderId === row.id); try { if (!products.length) monthlyMissing = true; products.forEach(feeMonthlyPrice); } catch { monthlyMissing = true; } }
-        return <tr key={rule.id}><td><strong className={styles.code}>{rule.code}</strong></td><td>{text(rule.trigger)}</td><td>{rule.cardProductProviderId == null ? text('allProducts') : <>{mappings.find(row => row.id === rule.cardProductProviderId)?.label || `${text('mapping')} #${rule.cardProductProviderId}`}<small className={styles.sub}>{text('override')}</small></>}</td><td>{source !== 'RULE' ? <><Link className={styles.link} href="/dashboard/cards/product-providers">{text(source)} ↗</Link><small className={styles.sub}>{text(source === 'CARD_PRODUCT_MONTHLY' ? monthlyMissing ? 'monthlyUnconfigured' : 'monthlyPriceHelp' : 'productSplitHelp')}</small></> : <><strong>{formatFeeAmount(rule.fixedAmount, locale)}</strong>{rule.trigger !== 'MONTHLY' ? ` + ${feeFractionToPercent(rule.percentage)}%` : ''}<small className={styles.sub}>{text('minimum')}: {formatFeeAmount(rule.minimumAmount, locale)}{rule.maximumAmount == null ? '' : ` · ${text('maximum')}: ${formatFeeAmount(rule.maximumAmount, locale)}`}</small></>}</td><td><span className={styles.badge} data-tone={rule.enabled && settings?.enabled ? 'success' : 'neutral'}>{text(!rule.enabled ? 'disabled' : settings == null ? 'unknownCollection' : settings.enabled ? 'enabled' : 'paused')}</span></td><td><button className="btn-neutral btn-sm" disabled={loading} onClick={() => { setEditor({ rule }); setMessage(null); }}>{text('edit')}</button></td></tr>; })}
-      {!rules.length ? <tr><td colSpan={6}>{text('noRulesYet')}</td></tr> : null}
+        return <tr key={rule.id}><td><strong>{text(rule.trigger)}</strong><small className={`${styles.sub} ${styles.code}`}>{rule.code}</small></td><td>{rule.cardProductProviderId == null ? text('allProducts') : <>{mappings.find(row => row.id === rule.cardProductProviderId)?.label || `${text('mapping')} #${rule.cardProductProviderId}`}<small className={styles.sub}>{text('override')}</small></>}</td><td>{source !== 'RULE' ? <><Link className={styles.link} href="/dashboard/cards/product-providers">{text(source)} ↗</Link><small className={styles.sub}>{text(source === 'CARD_PRODUCT_MONTHLY' && monthlyMissing ? 'monthlyUnconfigured' : 'productPricesVary')}</small></> : <><strong>{formatFeeAmount(rule.fixedAmount, locale)}</strong>{rule.trigger !== 'MONTHLY' ? ` + ${feeFractionToPercent(rule.percentage)}%` : ''}<small className={styles.sub}>{text('minimum')}: {formatFeeAmount(rule.minimumAmount, locale)}{rule.maximumAmount == null ? '' : ` · ${text('maximum')}: ${formatFeeAmount(rule.maximumAmount, locale)}`}</small></>}</td><td><span className={styles.badge} data-tone={rule.enabled && settings?.enabled ? 'success' : 'neutral'}>{text(!rule.enabled ? 'disabled' : settings == null ? 'unknownCollection' : settings.enabled ? 'enabled' : 'paused')}</span></td><td><button className="btn-neutral btn-sm" disabled={loading} onClick={() => { setEditor({ rule }); setMessage(null); }}>{text('edit')}</button></td></tr>; })}
+      {!rules.length ? <tr><td colSpan={5}>{text('noRulesYet')}</td></tr> : null}
     </tbody></table></div> : <button className="btn-neutral" onClick={() => load().catch(() => {})}>{text('retry')}</button>}
-    <p className={styles.hint}>{text('overrideHelp')}</p>
+    <details className={styles.advanced}><summary>{text('advancedRules')}</summary><p className={styles.hint}>{text('overrideHelp')}</p><button className="btn-neutral btn-sm" disabled={!rules || loading} onClick={() => { setEditor({ rule: null });setMessage(null); }}>{text('addRule')}</button></details>
     {editor ? <FeeRuleEditor key={editor.rule?.id || 'new'} rule={editor.rule} mappings={mappings} rules={rules} onSaved={saved} onRecover={recover} onClose={() => setEditor(null)} /> : null}
   </section>;
 }

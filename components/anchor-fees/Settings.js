@@ -7,16 +7,16 @@ import { Field, Notice, feeDate, feeFailure, useFeeText } from './Common';
 import styles from './anchor-fees.module.css';
 
 const settingsDraft = saved => ({ enabled: saved.enabled, revenueAccountId: saved.revenueAccountId ?? '', maintenanceMode: saved.maintenanceMode ?? '' });
-export default function Settings({ rules, onSettings }) {
+export default function Settings({ rules, onSettings, onMonthlyFees, onStatus }) {
   const { text, locale } = useFeeText();
   const [saved, setSaved] = useState(null), [draft, setDraft] = useState(null), [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [error, setError] = useState(null), [message, setMessage] = useState(null), [blocked, setBlocked] = useState(false);
   const alive = useRef(true), lock = useRef(false);
   const load = useCallback(async () => {
-    setLoading(true);
-    try { const result = checkedFeeSettings(await api.anchorCharges.settings()); if (!alive.current) return; setSaved(result); setDraft(settingsDraft(result)); setBlocked(false); setError(null); onSettings(result); return result; }
-    catch (failure) { if (alive.current) { setError(failure); setBlocked(true); } throw failure; }
+    setLoading(true);onStatus?.('loading');
+    try { const result = checkedFeeSettings(await api.anchorCharges.settings()); if (!alive.current) return; setSaved(result); setDraft(settingsDraft(result)); setBlocked(false); setError(null); onSettings(result);onStatus?.('ready');return result; }
+    catch (failure) { if (alive.current) { setError(failure); setBlocked(true);onSettings(null);onStatus?.('error'); } throw failure; }
     finally { if (alive.current) setLoading(false); }
-  }, [onSettings]);
+  }, [onSettings, onStatus]);
   useEffect(() => { alive.current = true; load().catch(() => {}); return () => { alive.current = false; }; }, [load]);
   const save = async event => {
     event?.preventDefault();
@@ -40,18 +40,22 @@ export default function Settings({ rules, onSettings }) {
   const state = !saved ? null : !saved.enabled ? saved.revenueAccountId ? 'off' : 'waiting' : rules && !rules.some(rule => rule.enabled) ? 'noRules' : 'on';
   const dirty = saved && draft && (draft.enabled !== saved.enabled || (draft.revenueAccountId.trim() || null) !== saved.revenueAccountId || draft.maintenanceMode !== (saved.maintenanceMode ?? ''));
   return <section id="collection-settings" className={`card ${styles.section}`} aria-busy={loading || saving}>
-    <div className={styles.sectionHead}><h2>{text('settings')}</h2>{state ? <span className={styles.badge} data-tone={saved.enabled ? 'success' : 'neutral'}>{text(state)}</span> : null}</div>
+    <div className={styles.sectionHead}><div><h2>{text('settings')}</h2><p>{text('setupHelp')}</p></div>{state ? <span className={styles.badge} data-tone={saved.enabled ? 'success' : 'neutral'}>{text(state)}</span> : null}</div>
     <Notice error>{error ? feeFailure(error, text) : null}</Notice><Notice>{message ? text(message) : null}</Notice>
     {!draft ? <div className={styles.actions}>{loading ? text('loading') : <button className="btn-neutral" onClick={() => load().catch(() => {})}>{text('retry')}</button>}</div> : <form onSubmit={save}>
       <fieldset disabled={loading || saving || blocked} className={styles.fieldset}>
-        <label className={styles.switchRow}><input type="checkbox" checked={draft.enabled} disabled={!draft.enabled && !draft.revenueAccountId.trim()} onChange={event => setDraft(value => ({ ...value, enabled: event.target.checked }))} /><span><strong>{text('collect')}</strong><small>{text('switchHelp')}</small></span></label>
-        <div className={styles.settingsGrid}>
+        <div className={styles.setupStep}><span className={styles.stepNumber}>1</span><div className={styles.fieldset}>
           <Field label={text('account')} hint={text('accountHelp')}><input name="revenueAccountId" value={draft.revenueAccountId} maxLength={384} autoComplete="off" onChange={event => setDraft(value => ({ ...value, revenueAccountId: event.target.value }))} /></Field>
-          <div className={styles.evidence}><span>{text('activated')}</span><strong>{saved.enabledAt ? feeDate(saved.enabledAt, locale) : text('never')}</strong></div>
-        </div>
+        </div></div>
+        <div className={styles.setupStep}><span className={styles.stepNumber}>2</span><div className={styles.fieldset}>
         {saved.maintenanceMode != null ? <Field label={text('maintenanceMode')} hint={text('maintenanceModeHelp')}><select name="maintenanceMode" value={draft.maintenanceMode} onChange={event => setDraft(value => ({ ...value, maintenanceMode: event.target.value }))}>{maintenanceModes.map(mode => <option key={mode} value={mode}>{text(`mode${mode}`)}</option>)}</select></Field> : <p className={styles.hint}>{text('maintenanceModeUnavailable')}</p>}
-        {draft.maintenanceMode ? <p className={styles.hint}>{text(draft.maintenanceMode === 'MANUAL' ? 'manualModeHelp' : 'automaticModeHelp')}</p> : null}
-        {saved.maintenanceMode === 'MANUAL' ? <a className={styles.link} href="#maintenance-batches">{text('batchTitle')} ↓</a> : null}
+        </div></div>
+        <div className={styles.setupStep}><span className={styles.stepNumber}>3</span><div className={styles.fieldset}>
+        <label className={styles.switchRow}><input type="checkbox" checked={draft.enabled} disabled={!draft.enabled && !draft.revenueAccountId.trim()} onChange={event => setDraft(value => ({ ...value, enabled: event.target.checked }))} /><span><strong>{text('collect')}</strong><small>{text('switchHelp')}</small></span></label>
+        {!draft.revenueAccountId.trim() ? <p className={styles.hint}>{text('activationNeedsAccount')}</p> : null}
+        </div></div>
+        <details className={styles.advanced}><summary>{text('settingsDetails')}</summary><p className={styles.hint}>{text(draft.maintenanceMode === 'MANUAL' ? 'manualModeHelp' : 'automaticModeHelp')}</p><p className={styles.hint}>{text('activated')}: {saved.enabledAt ? feeDate(saved.enabledAt, locale) : text('never')}</p></details>
+        {saved.maintenanceMode === 'MANUAL' ? <a className={styles.link} href="#maintenance-batches" onClick={event => { if (onMonthlyFees) { event.preventDefault();onMonthlyFees(); } }}>{text('openMonthlyFees')} →</a> : null}
         <div className={styles.actions}><button type="submit" className="btn-primary" disabled={!dirty || draft.enabled && !draft.revenueAccountId.trim()}>{saving ? text('saving') : text('save')}</button>{dirty ? <button type="button" className="btn-neutral" onClick={() => setDraft(settingsDraft(saved))}>{text('cancel')}</button> : null}</div>
       </fieldset>
       {blocked ? <button type="button" className="btn-neutral" disabled={loading || saving} onClick={() => load().then(() => setMessage('uncertain')).catch(() => {})}>{text('reload')}</button> : null}

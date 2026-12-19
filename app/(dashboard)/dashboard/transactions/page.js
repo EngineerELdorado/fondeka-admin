@@ -22,6 +22,7 @@ import TableText, { TableCellLines } from '@/components/TableCell';
 import ResellerTransactionPanel from '@/components/resellers/TransactionInspector';
 import OsmoseTransactionPanel from '@/components/osmose/TransactionPanel';
 import RegidesoPaymentCheck from '@/components/regideso/PaymentCheck';
+import CardFundingCheck from '@/components/cards/CardFundingCheck';
 import { isRegidesoPayment } from '@/lib/regideso';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -788,6 +789,8 @@ export default function TransactionsPage() {
   const [investigation, setInvestigation] = useState(null);
   const [investigationLoading, setInvestigationLoading] = useState(false);
   const [investigationError, setInvestigationError] = useState(null);
+  const fundingSelection = useRef(null);
+  fundingSelection.current = { id: selected?.transactionId || selected?.id, open: showDetail, timeline: showInvestigation, review: enableRegulatorMode };
   const [accountSummary, setAccountSummary] = useState(null);
   const [accountLoading, setAccountLoading] = useState(false);
 
@@ -1634,6 +1637,27 @@ export default function TransactionsPage() {
     } finally {
       setDetailLoading(false);
     }
+  };
+
+  const refreshFundingTransaction = async resource => {
+    const id = resource.transactionId || resource.id;
+    const current = () => fundingSelection.current?.open && fundingSelection.current.review === false && String(fundingSelection.current.id) === String(id);
+    if (!current()) return;
+    setSelected(previous => String(previous?.transactionId || previous?.id) === String(id) ? { ...previous, ...resource } : previous);
+    setReceiptLoading(true);setReceiptError(null);
+    const [receiptResult] = await Promise.allSettled([api.transactions.getReceipt(id), fetchRows()]);
+    if (!current()) return;
+    if (receiptResult.status === 'fulfilled') setReceipt(receiptResult.value || null);
+    else { setReceipt(null);if (receiptResult.reason?.status !== 404) setReceiptError(receiptResult.reason?.message || 'Failed to load receipt'); }
+    setReceiptLoading(false);
+  };
+  const refreshFundingInvestigation = async transactionId => {
+    const current = () => fundingSelection.current?.open && fundingSelection.current.review === false && fundingSelection.current.timeline && String(fundingSelection.current.id) === String(transactionId);
+    if (!current()) return;
+    setInvestigationLoading(true);setInvestigationError(null);
+    try { const result = await api.transactions.timeline(transactionId);if (current()) setInvestigation(result || null); }
+    catch (problem) { if (current()) setInvestigationError(problem.message || 'Failed to load transaction investigation timeline.'); }
+    finally { if (current()) setInvestigationLoading(false); }
   };
 
   useEffect(() => {
@@ -2771,6 +2795,7 @@ export default function TransactionsPage() {
               if (resource.status !== selected?.status) { void fetchRows(); void loadReceipt(resource.transactionId || resource.id); }
               if (showInvestigation) void loadInvestigationTimeline(resource);
             }} />
+            <CardFundingCheck transaction={selected} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
             <DetailGrid
               rows={[
                 { label: 'Transaction ID', value: selected?.transactionId || selected?.id },

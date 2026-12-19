@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { anchorFeeAccess, checkedFeeCharges, formatFeeAmount } from '@/lib/anchor-fee-collection';
-import { batchMaySubmit, batchNeedsPolling, currentMaintenanceMonth, maintenanceReviewKey } from '@/lib/anchor-maintenance';
+import { batchMaySubmit, batchNeedsPolling, currentMaintenanceMonth, maintenanceMonthLabel, maintenanceReviewKey } from '@/lib/anchor-maintenance';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { ChargeDetails } from './Charges';
 import { BatchApproval, BatchCardDetails, BatchMoney, BatchProgress, maintenanceReason } from './MaintenanceBatchReview';
@@ -17,8 +17,8 @@ export default function MaintenanceBatches(props) {
   if (!anchorFeeAccess(adminProfile) || !Number.isSafeInteger(adminProfile.id) || adminProfile.id <= 0) return null;
   return <MaintenanceWorkspace key={adminProfile.id} {...props} actor={String(adminProfile.id)} />;
 }
-export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged }) {
-  const { text, locale } = useFeeText(), work = useMaintenanceBatch({ actor, settings, onChargesChanged });
+export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged, visible = true, onAttention }) {
+  const { text, locale } = useFeeText(), work = useMaintenanceBatch({ actor, settings, onChargesChanged, visible });
   const [approval, setApproval] = useState(false), [confirmed, setConfirmed] = useState(''), [openId, setOpenId] = useState(''), [selected, setSelected] = useState(null);
   const [charge, setCharge] = useState(null), [chargeBusy, setChargeBusy] = useState(false), [chargeError, setChargeError] = useState(null);
   const alive = useRef(true), chargeSequence = useRef(0), chargeLock = useRef(false);
@@ -27,12 +27,13 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged 
   useEffect(() => { setSelected(null);setCharge(null);setChargeError(null);setApproval(false);setConfirmed('');chargeSequence.current++; }, [work.view?.batch.id]);
   const busy = work.loading || Boolean(work.operation), pendingPreview = Boolean(work.locator?.request && !work.locator.batchId), pendingSubmission = work.locator?.submissionVersion != null;
   const savedBatch = Boolean(work.locator?.batchId);
+  useEffect(() => { onAttention?.(pendingSubmission || pendingPreview || ['batchRecoveryError', 'batchStorageError'].includes(work.error?.code)); }, [pendingSubmission, pendingPreview, work.error?.code, onAttention]);
   const key = maintenanceReviewKey(work.view);
   const allowed = batchMaySubmit(work.view, settings, work.now) && !busy && !work.error && !work.cardsError && Boolean(work.rows) && !work.denied && !pendingSubmission;
   const blockers = work.view ? [...work.view.blockingReasons] : [];
   if (work.view?.batch.status === 'READY' && Date.parse(work.view.batch.expiresAt) <= work.now && !blockers.includes('PREVIEW_EXPIRED')) blockers.push('PREVIEW_EXPIRED');
   if (work.view?.batch.status === 'READY' && settings && settings.version !== work.view.batch.settingsVersion && !blockers.includes('SETTINGS_CHANGED')) blockers.push('SETTINGS_CHANGED');
-  const paused = batchNeedsPolling(work.view) && (!work.foreground || work.polls >= 12 || work.error || work.cardsError || work.denied);
+  const paused = batchNeedsPolling(work.view) && (!visible || !work.foreground || work.polls >= 12 || work.error || work.cardsError || work.denied);
   const openCharge = async reference => {
     if (chargeLock.current) return;
     chargeLock.current = true;const id = ++chargeSequence.current;setChargeBusy(true);setChargeError(null);
@@ -43,7 +44,7 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged 
   const refreshCharge = async () => { if (charge) await openCharge(charge.reference);await work.refresh();onChargesChanged?.(); };
   const reset = () => { work.reset();setApproval(false);setConfirmed('');setSelected(null);setCharge(null); };
   const totals = work.view?.totals, batch = work.view?.batch;
-  return <section id="maintenance-batches" className={`${styles.section} ${styles.batchSection}`} aria-busy={busy}>
+  return <section id="maintenance-batches" className={`card ${styles.section}`} aria-busy={busy}>
     <div className={styles.sectionHead}><div><h3>{text('batchTitle')}</h3><p>{text('batchHelp')}</p></div><div className={styles.actions}>
       {savedBatch ? <><button type="button" className="btn-neutral" disabled={busy || work.denied} onClick={work.refresh}>{text('batchCheckProgress')}</button><button type="button" className="btn-neutral" disabled={busy || pendingSubmission} onClick={reset}>{text('batchNewPreview')}</button></> : null}
     </div></div>
@@ -52,21 +53,23 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged 
     {pendingSubmission ? <div className={styles.inquiry}><strong>{text('batchSubmissionRecovery')}</strong><p className={styles.hint}>{text('batchSubmissionRetryHelp')}</p><span className={styles.code}>{work.locator.batchId} · {text('batchSavedVersion', { version: work.locator.submissionVersion })}</span><div className={styles.actions}><button type="button" className="btn-neutral" disabled={busy || work.denied} onClick={work.refresh}>{text('batchCheckProgress')}</button><button type="button" className="btn-neutral" disabled={busy || work.denied || !work.ready} onClick={() => work.submit()}>{text('batchRetrySubmission')}</button></div></div> : null}
     {!batch && savedBatch ? <p className={styles.hint} role="status">{work.locator.batchId} · {text(work.loading ? 'loading' : 'batchRefreshHelp')}</p> : null}
     {!batch && !savedBatch ? <form className={styles.editor} onSubmit={event => { event.preventDefault();work.preview(); }}>
+      {!pendingPreview ? <ol className={styles.workflowGuide}>{['monthlyStepChoose', 'monthlyStepPreview', 'monthlyStepCollect'].map((step, index) => <li key={step}><span className={styles.stepNumber}>{index + 1}</span><span>{text(step)}</span></li>)}</ol> : null}
       <fieldset className={styles.fieldset} disabled={!work.ready || busy || work.denied || pendingPreview}>
-        <div className={styles.formGrid}><Field label={text('batchMonth')} hint={text('batchMonthHelp')}><input name="maintenanceMonth" type="month" max={currentMaintenanceMonth()} required value={work.draft.month} onChange={event => work.setDraft(value => ({ ...value, month: event.target.value }))} /></Field><Field label={text('batchFeeCode')}><input name="maintenanceFeeCode" list={feeCodesId} maxLength={64} required value={work.draft.feeCode} onChange={event => work.setDraft(value => ({ ...value, feeCode: event.target.value }))} /></Field></div>
-        <datalist id={feeCodesId}>{[...new Set(rules.filter(rule => rule.trigger === 'MONTHLY').map(rule => rule.code))].map(code => <option key={code} value={code} />)}</datalist>
+        <div className={styles.monthPicker}><Field label={text('batchMonth')}><input name="maintenanceMonth" type="month" max={currentMaintenanceMonth()} required value={work.draft.month} onChange={event => work.setDraft(value => ({ ...value, month: event.target.value }))} /></Field></div>
+        {work.draft.month < currentMaintenanceMonth() ? <p className={styles.hint}>{text('batchMonthHelp')}</p> : null}
       </fieldset>
       {settings?.maintenanceMode !== 'MANUAL' && !pendingPreview ? <p className={styles.hint}>{text(settings?.maintenanceMode == null ? 'maintenanceModeUnavailable' : 'batchManualRequired')}</p> : null}
       {pendingPreview ? <><p className={styles.hint}>{text('batchPreviewRecovery')}</p><span className={styles.code}>{work.locator.request.requestId}</span></> : null}
       <div className={styles.actions}><button className="btn-primary" type="submit" disabled={!work.ready || busy || work.denied || !pendingPreview && settings?.maintenanceMode !== 'MANUAL'}>{text(work.operation === 'preview' ? 'batchPreparing' : pendingPreview ? 'batchRetryPreview' : 'batchCreatePreview')}</button>{pendingPreview && [400, 422].includes(work.error?.status) ? <button type="button" className="btn-neutral" onClick={work.discardRejectedPreview}>{text('batchEditRejected')}</button> : null}</div>
       <p className={styles.hint}>{text('batchPreviewOnly')}</p>
+      <details className={styles.advanced} open={work.error?.code === 'invalidBatchCode' || undefined}><summary>{text('monthlyAdvanced')}</summary><fieldset className={styles.fieldset} disabled={!work.ready || busy || work.denied || pendingPreview}><Field label={text('batchFeeCode')}><input name="maintenanceFeeCode" list={feeCodesId} maxLength={64} value={work.draft.feeCode} onChange={event => work.setDraft(value => ({ ...value, feeCode: event.target.value }))} /></Field><datalist id={feeCodesId}>{[...new Set(rules.filter(rule => rule.trigger === 'MONTHLY').map(rule => rule.code))].map(code => <option key={code} value={code} />)}</datalist></fieldset></details>
     </form> : batch ? <>
-      <div className={styles.batchMeta}><strong>{batch.month} · {batch.feeCode}</strong><span>{batch.id}</span></div>
+      <div className={styles.batchMeta}><strong>{maintenanceMonthLabel(batch.month, locale)}</strong></div>
       <BatchProgress view={work.view} now={work.now} nextCheckAt={work.nextCheckAt} checking={work.loading} paused={paused} />
       <div className={styles.evidence}>
         <div className={styles.sectionHead}><h3>{text('batchPlan')}</h3><span className={styles.badge}>{text('batchEligibleCount', { count: totals.eligibleCards.toLocaleString(locale) })}</span></div>
         <BatchMoney totals={totals} /><p className={styles.hint}>{text('batchPlanHelp')}</p>
-        <dl className={styles.detailGrid}>{[['destination', batch.revenueAccountId || text('notSet')], ['created', feeDate(batch.createdAt, locale)], ['batchExpires', feeDate(batch.expiresAt, locale)]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value}</dd></div>)}</dl>
+        {batch.status === 'READY' ? <p className={styles.hint}>{text('batchExpires')}: {feeDate(batch.expiresAt, locale)}</p> : null}
       </div>
       {['SUBMITTED', 'QUEUED'].includes(batch.status) ? <div className={styles.evidence}>
         <h3>{text('batchOutcomes')}</h3><BatchMoney totals={totals} outcomes />
@@ -85,6 +88,7 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged 
       <div className={styles.sectionHead}><p className={styles.hint}>{text('batchPageNote', { from: totals.cardsConsidered ? work.offset + 1 : 0, to: Math.min(work.offset + work.limit, totals.cardsConsidered), count: totals.cardsConsidered.toLocaleString(locale) })}</p><div className={styles.actions}><button type="button" className="btn-neutral btn-sm" disabled={busy || !work.offset} onClick={() => work.setOffset(value => Math.max(0, value - work.limit))}>{text('previous')}</button><button type="button" className="btn-neutral btn-sm" disabled={busy || work.offset + work.limit >= totals.cardsConsidered} onClick={() => work.setOffset(value => value + work.limit)}>{text('next')}</button></div></div>
       {batch.status === 'READY' ? <div className={styles.actions}><button type="button" className="btn-primary" disabled={!allowed} onClick={() => { setApproval(true);setConfirmed(''); }}>{text('batchReviewTitle')}</button><span className={styles.hint}>{text('batchFinalSettings')}</span></div> : null}
     </> : null}
+    {batch ? <details className={styles.advanced}><summary>{text('batchDetails')}</summary><dl className={styles.detailGrid}>{[['batchId', batch.id], ['code', batch.feeCode], ['destination', batch.revenueAccountId || text('notSet')], ['created', feeDate(batch.createdAt, locale)], ['batchExpires', feeDate(batch.expiresAt, locale)]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value}</dd></div>)}</dl></details> : null}
     <details className={styles.advanced}><summary>{text('batchOpenSaved')}</summary><form className={styles.actions} onSubmit={event => { event.preventDefault();work.open(openId.trim()); }}><Field label={text('batchId')}><input name="maintenanceBatchId" value={openId} onChange={event => setOpenId(event.target.value)} autoComplete="off" /></Field><button type="submit" className="btn-neutral" disabled={!work.ready || busy || pendingPreview || pendingSubmission || work.denied}>{text('batchOpen')}</button></form></details>
     {approval && work.view ? <BatchApproval view={work.view} confirmed={confirmed === key && allowed} onConfirm={value => setConfirmed(value ? key : '')} allowed={allowed} busy={Boolean(work.operation)} onSubmit={() => { if (allowed && confirmed === key) { setApproval(false);setConfirmed('');work.submit(work.view.batch.version); } }} onClose={() => { if (!work.operation) setApproval(false); }} /> : null}
     {selected ? <BatchCardDetails row={work.rows?.find(row => row.cardId === selected.cardId) || selected} onClose={() => setSelected(null)} onCharge={openCharge} /> : null}

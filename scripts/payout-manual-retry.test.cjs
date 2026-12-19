@@ -257,6 +257,7 @@ async function transactions({ supported = true, role = 'ADMIN', transaction = nu
   const load = file => import('data:text/javascript;base64,' + Buffer.from(readFileSync(path.join(__dirname, '..', file), 'utf8')).toString('base64'));
   const row = transaction || { transactionId: 91, reference: 'TX91', action: 'WITHDRAW_FROM_WALLET', service: 'WALLET', status: 'FAILED', amount: 100, grossAmount: 105, currency: 'GHS' };
   const completions = [];
+  const fundingReads = { receipts: [], timelines: [] };
   const session = { tokens: { accessToken: { payload: { sub: 'admin-1', 'cognito:groups': [role] } } } }, params = new URLSearchParams();
   const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/transactions/page.js'), { modules: {
     'next/navigation': { useRouter: () => ({ push() {}, replace() {} }), useSearchParams: () => params },
@@ -265,13 +266,14 @@ async function transactions({ supported = true, role = 'ADMIN', transaction = nu
     '@/lib/manual-tv': await load('lib/manual-tv.js'),
     '@/components/transactions/ProviderEndpoint': { __esModule: true, default: 'provider-endpoint' },
     '@/lib/api': { api: { payoutFailover: { capabilities: async () => ({ providers: [{ provider: 'PAWAPAY', sourceSupported: true, targetSupported: true }], errorCodes: [], actions: ['WITHDRAW_FROM_WALLET'], maximumProviders: 3, requiresConfirmedNonPayment: true, allowsManualResubmit: supported }) },
-      transactions: { list: async () => ({ content: [row], totalPages: 1, totalElements: 1 }), get: async () => row, getReceipt: async () => null,
+      transactions: { list: async () => ({ content: [row], totalPages: 1, totalElements: 1 }), get: async () => row, getReceipt: async id => { fundingReads.receipts.push(id);return null; }, timeline: async id => { fundingReads.timelines.push(id);return { timeline: [] }; },
         manualReconciliationEligibility: async () => ({ transactionId: row.transactionId, action: row.action, status: row.status, completable: true, nextExpirationDateSupported: dateSupported }),
         completeManualReconciliation: async (id, payload) => { completions.push({ id, payload }); } },
       accounts: { list: async () => [] }, auditLogs: { list: async () => [] }, paymentMethods: { options: async () => [] }, paymentProviders: { list: async () => [] }, paymentMethodPaymentProviders: { options: async () => [] }, billProducts: { options: async () => [] }, billProviders: { list: async () => [] } } },
     '@/components/ResponsiveTable': { __esModule: true, default: 'responsive' }, '@/components/TransactionStatusBadge': { __esModule: true, default: 'badge' },
     '@/components/osmose/TransactionPanel': { __esModule: true, default: 'osmose' },
     '@/components/regideso/PaymentCheck': { __esModule: true, default: 'regideso-check' }, '@/lib/regideso': await load('lib/regideso.js'),
+    '@/components/cards/CardFundingCheck': { __esModule: true, default: 'card-funding-check' },
     '@/components/CatalogSelect': { CatalogSelect: 'select' }, '@/components/RegulatorPresentation': { RegulatorRecord: 'record', PresentationSelect: 'select', NonRegulatorContent: 'normal', PresentationLink: 'a', RegulatorField: 'field' },
     '@/lib/regulator-presentation': { isRegulatorRestrictedRecord: () => false, regulatorVisibleFields: rows => rows },
     '@/components/DataTable': { DataTable: 'table' }, '@/components/TableCell': { __esModule: true, default: 'text-cell', TableCellLines: 'lines' },
@@ -281,7 +283,7 @@ async function transactions({ supported = true, role = 'ADMIN', transaction = nu
   const table = view.nodes().find(node => node.type === 'table').props;
   const actions = table.columns.find(column => column.key === 'actions').render(row);
   require('react').Children.toArray(actions.props.children).find(node => node.type === 'button' && node.props.children === 'View').props.onClick();
-  await view.flush(); view.completions = completions; return view;
+  await view.flush(); view.completions = completions;view.fundingReads = fundingReads;return view;
 }
 
 test('transaction details offer the same provider-selection entry point and explain unavailable backend support', async () => {
@@ -318,4 +320,16 @@ test('REGIDESO details expose the dedicated GET-only inquiry flow without generi
   t.after(() => view.unmount());
   assert.ok(view.nodes().some(node => node.type === 'regideso-check' && node.props.transaction.transactionId === 124121));
   assert.ok(!view.nodes().some(node => node.type === 'button' && ['Retry', 'Refetch bill status'].includes(node.props.children)));
+});
+
+test('card top-up recovery refreshes the selected record, receipt and open timeline while ignoring another transaction', async t => {
+  const row = { transactionId: 135095, reference: 'TX-SYNTHETIC', service: 'CARD', action: 'FUND_CARD', cardId: 1505, cardProviderName: 'BRIDGECARD', status: 'PROCESSING', amount: 8, currency: 'USD' };
+  const view = await transactions({ transaction: row });t.after(() => view.unmount());
+  let panel = view.nodes().find(node => node.type === 'card-funding-check');assert.equal(panel.props.transaction.transactionId, row.transactionId);
+  const initialReads = view.fundingReads.receipts.length;
+  await panel.props.onTransaction({ ...row, transactionId: 999, status: 'COMPLETED' });await view.flush();assert.equal(view.fundingReads.receipts.length, initialReads);
+  await panel.props.onTransaction({ ...row, status: 'COMPLETED' });await view.flush();assert.equal(view.fundingReads.receipts.length, initialReads + 1);
+  panel = view.nodes().find(node => node.type === 'card-funding-check');assert.equal(panel.props.transaction.status, 'COMPLETED');
+  await panel.props.onInvestigated();assert.equal(view.fundingReads.timelines.length, 0);
+  await view.click('Investigation');panel = view.nodes().find(node => node.type === 'card-funding-check');await panel.props.onInvestigated();assert.deepEqual(view.fundingReads.timelines, [row.transactionId, row.transactionId]);
 });
