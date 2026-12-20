@@ -23,14 +23,14 @@ export function RecoveryProgress({ work }) {
     <button className="btn-neutral btn-sm" disabled={loading || Boolean(work.operation)} onClick={work.refresh}>{text('batchCheckProgress')}</button>
   </div>;
 }
-export function RecoveryApproval({ view, allowed, confirmed, onConfirm, onSubmit, onClose, busy }) {
+export function RecoveryApproval({ view, allowed, blockingReasons = [], confirmed, onConfirm, onSubmit, onClose, busy }) {
   const { text, locale } = useFeeText();
   return <ContentModal title={text('recoveryReview')} closeLabel={text('close')} closeActionLabel={text('close')} onClose={onClose}>
     <form className={styles.editor} onSubmit={event => { event.preventDefault(); if (allowed && confirmed && !busy) onSubmit(); }}>
       <dl className={styles.detailGrid}>{[['recoveryFrom', view.batch.from], ['recoveryTo', view.batch.to], ['code', view.batch.feeCode], ['destination', view.batch.revenueAccountId], ['recoveryEligible', view.totals.eligible], ['batchExpires', feeDate(view.batch.expiresAt, locale)]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
       <RecoveryMoney totals={view.totals} /><Notice>{text('recoveryApproveAll')}</Notice><p className={styles.hint}>{text('recoveryFundsHelp')}</p><p className={styles.hint}>{text('recoveryExistingHelp')}</p>
       <label className={styles.switchRow}><input name="confirmPurchaseRecovery" type="checkbox" checked={confirmed} disabled={!allowed || busy} onChange={event => onConfirm(event.target.checked)} /><span>{text('recoveryApprovalConsent')}</span></label>
-      {!allowed ? <Notice error>{text('recoveryReviewChanged')}</Notice> : null}
+      {!allowed ? <Notice error>{blockingReasons.length ? <><strong>{text('recoveryBlockers')}</strong><ul>{blockingReasons.map(code => <li key={code}>{recoveryReason(code, text)}</li>)}</ul><p>{text('recoveryReviewOnly')}</p></> : text('recoveryReviewChanged')}</Notice> : null}
       <button type="submit" className="btn-primary" disabled={!allowed || !confirmed || busy}>{text(busy ? 'saving' : 'recoverySubmit')}</button>
     </form>
   </ContentModal>;

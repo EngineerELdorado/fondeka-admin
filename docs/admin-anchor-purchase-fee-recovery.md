@@ -54,9 +54,12 @@ visible. Credentials must never be entered. Confirmation can resume unsubmitted
 work but never resets an attempted charge. Every access action refetches the
 saved batch afterward; neither runs merely because the page opens.
 
-**Review recovery plan** requires a readable current preview/page, server
-`canSubmit: true`, unexpired preview and access evidence no older than 15 minutes,
-including separate revenue verification. The review freezes the scope,
+**Review recovery plan** opens a readable, freshly loaded preview/page even when
+approval is blocked. The page and review dialog explain server blockers and
+expired access/destination evidence, so a ready preview does not leave an
+unexplained inactive review button. Opening review performs no POST. Approval
+still requires server `canSubmit: true`, an unexpired preview and access evidence
+no older than 15 minutes, including separate revenue verification. The review freezes the scope,
 destination, version and full-plan amounts and starts with an unchecked consent.
 POST `/{id}/submit` sends the saved version only. The client also rechecks its
 latest evidence so an old review handler cannot approve a newly changed plan.

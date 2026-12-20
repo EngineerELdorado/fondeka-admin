@@ -5,7 +5,7 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { anchorFeeAccess, checkedFeeCharges, formatFeeAmount } from '@/lib/anchor-fee-collection';
-import { checkedRecoveryList, recoveryApproved, recoveryMaySubmit, recoveryReviewKey } from '@/lib/anchor-purchase-recovery';
+import { checkedRecoveryList, recoveryApproved, recoveryMaySubmit, recoveryReviewBlockers, recoveryReviewKey } from '@/lib/anchor-purchase-recovery';
 import usePurchaseRecovery from './usePurchaseRecovery';
 import { ChargeDetails } from './Charges';
 import { Field, FeeStatus, Notice, TransactionLink, feeDate, feeFailure, useFeeText } from './Common';
@@ -45,7 +45,8 @@ export function PurchaseRecoveryWorkspace({ actor, visible = true, onChargesChan
   useEffect(() => { setProviderConfirmed(false); }, [work.view?.batch.id, work.view?.batch.version]);
   useEffect(() => { setReference(''); }, [work.view?.batch.id]);
   const locked = !work.ready || work.denied || work.loading || Boolean(work.operation), pending = Boolean(work.locator?.request || work.locator?.submissionVersion != null);
-  const canReview = !locked && work.fresh && work.rows != null && !work.rowsError && !pending && recoveryMaySubmit(work.view, work.now);
+  const canOpenReview = !locked && work.fresh && work.rows != null && !work.rowsError && !pending;
+  const canReview = canOpenReview && recoveryMaySubmit(work.view, work.now);
   const reviewAllowed = canReview && recoveryReviewKey(work.view) === recoveryReviewKey(review);
   const loadCharge = async chargeReference => {
     const requestId = ++chargeSequence.current; setChargeLoading(true); setChargeError(null);
@@ -57,6 +58,7 @@ export function PurchaseRecoveryWorkspace({ actor, visible = true, onChargesChan
     finally { if (alive.current && requestId === chargeSequence.current) setChargeLoading(false); }
   };
   const view = work.view, totals = view?.totals;
+  const reviewBlockers = view && !recoveryApproved(view) ? recoveryReviewBlockers(view, work.now) : view?.blockingReasons || [];
   const selectedRow = work.rows?.find(row => row.item.paymentId === selected?.item.paymentId) || selected;
   return <section id="purchase-fee-recovery" className={`card ${styles.section}`} aria-busy={work.loading || Boolean(work.operation)}>
     <div className={styles.sectionHead}><div><h2>{text('recoveryTitle')}</h2><p>{text('recoveryHelp')}</p></div>{work.locator && !pending ? <button className="btn-neutral" disabled={locked} onClick={() => { work.reset(); setReview(null); setSelected(null); }}>{text('recoveryNew')}</button> : null}</div>
@@ -78,9 +80,9 @@ export function PurchaseRecoveryWorkspace({ actor, visible = true, onChargesChan
       <RecoveryProgress work={work} />
       <div className={styles.section}><h3>{text('recoveryNewFees')}</h3><dl className={styles.batchCounts}>{[['recoveryConsidered', totals.considered], ['recoveryEligible', totals.eligible], ['recoveryExisting', totals.existing], ['recoveryExcluded', totals.excluded], ['recoveryReviewCount', totals.review]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value.toLocaleString(locale)}</dd></div>)}</dl><RecoveryMoney totals={totals} /><p className={styles.hint}>{text('recoveryExistingHelp')}</p></div>
       <div className={styles.evidence}><strong>{text('recoveryFundingEstimate', { count: totals.fundedAtPreview, amount: formatFeeAmount(totals.fundedAtPreviewTotalMinor, locale, true) })}</strong><p className={styles.hint}>{text('recoveryFundsHelp')}</p></div>
-      {view.blockingReasons.length ? <div className={styles.batchBlockers}><strong>{text('recoveryBlockers')}</strong><ul>{view.blockingReasons.map(code => <li key={code}>{recoveryReason(code, text)}</li>)}</ul></div> : null}
+      {reviewBlockers.length ? <div className={styles.batchBlockers}><strong>{text('recoveryBlockers')}</strong><ul>{reviewBlockers.map(code => <li key={code}>{recoveryReason(code, text)}</li>)}</ul></div> : null}
       <details className={styles.advanced}><summary>{text('recoveryBatchDetails')}</summary><dl className={styles.detailGrid}>{[['recoveryBatchId', view.batch.id], ['recoveryCheckpoint', text(`recoveryCheckpoint_${view.batch.status}`)], ['recoveryVersion', view.batch.version], ['destination', view.batch.revenueAccountId], ['created', feeDate(view.batch.createdAt, locale)], ['batchExpires', feeDate(view.batch.expiresAt, locale)], ['recoveryCreatedBy', view.batch.createdByAdminId], ['recoveryApprovedBy', view.batch.submittedByAdminId]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value ?? '—'}</dd></div>)}</dl></details>
-      <details className={styles.advanced} open={view.blockingReasons.some(code => /ACCESS|REVENUE_ACCOUNT_UNVERIFIED/.test(code)) || undefined}><summary>{text('recoveryAccess')}</summary><RecoveryAccess work={work} reference={reference} setReference={setReference} confirmed={providerConfirmed} setConfirmed={setProviderConfirmed} /></details>
+      <details className={styles.advanced} open={reviewBlockers.some(code => /ACCESS|REVENUE_ACCOUNT_UNVERIFIED/.test(code)) || undefined}><summary>{text('recoveryAccess')}</summary><RecoveryAccess work={work} reference={reference} setReference={setReference} confirmed={providerConfirmed} setConfirmed={setProviderConfirmed} /></details>
       {work.locator?.submissionVersion != null ? <div className={styles.inquiry}><strong>{text('recoverySubmissionPending')}</strong><p className={styles.hint}>{text('recoverySubmissionHelp')}</p><button className="btn-neutral" disabled={locked || !work.fresh || !work.rows || Boolean(work.rowsError)} onClick={() => work.submit('')}>{text('recoveryRetryApproval')}</button></div> : null}
       {recoveryApproved(view) ? <div className={styles.section}><h3>{text('recoveryOutcomes')}</h3><RecoveryMoney totals={totals} collected /><p className={styles.hint}>{text('recoveryCollectedHelp')}</p><dl className={styles.batchCounts}>{[['recoveryToQueue', totals.toQueue], ['recoveryWaitingFunds', totals.waitingForFunds], ['recoveryWaitingAccess', totals.waitingForProviderAccess], ['recoveryAccountingPending', totals.accountingPending]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value}</dd></div>)}</dl>
       </div> : null}
@@ -97,10 +99,10 @@ export function PurchaseRecoveryWorkspace({ actor, visible = true, onChargesChan
       </tr>)}</tbody></table></div> : work.rows ? <p className={styles.hint}>{text('recoveryNoItems')}</p> : null}
       <div className={styles.actions}><button className="btn-neutral btn-sm" disabled={locked || work.offset === 0} onClick={() => work.setOffset(Math.max(0, work.offset - work.limit))}>{text('previous')}</button><span>{text('page', { page: work.offset / work.limit + 1 })}</span><button className="btn-neutral btn-sm" disabled={locked || !work.rows || work.offset + work.limit >= totals.considered} onClick={() => work.setOffset(work.offset + work.limit)}>{text('next')}</button></div>
       <p className={styles.hint}>{text('recoveryPageHelp', { count: totals.considered })}</p>
-      {work.locator?.submissionVersion == null && !recoveryApproved(view) ? <button className="btn-primary" disabled={!canReview} onClick={() => { if (canReview) { setReview(view); setConfirmed(false); } }}>{text('recoveryReview')}</button> : null}
+      {work.locator?.submissionVersion == null && !recoveryApproved(view) ? <><button type="button" className="btn-primary" disabled={!canOpenReview} onClick={() => { if (canOpenReview) { setReview(view); setConfirmed(false); } }}>{text('recoveryReview')}</button>{canOpenReview && !canReview ? <p className={styles.hint}>{text('recoveryReviewOnly')}</p> : null}</> : null}
     </> : null}
     <RecoveryBatches visible={visible} disabled={locked || pending} onOpen={work.open} refreshVersion={view?.batch.version} />
-    {visible && review ? <RecoveryApproval view={review} allowed={reviewAllowed} confirmed={confirmed} onConfirm={setConfirmed} busy={Boolean(work.operation)} onClose={() => { if (!work.operation) setReview(null); }} onSubmit={() => { if (reviewAllowed && confirmed) { work.submit(recoveryReviewKey(review)); setReview(null); } }} /> : null}
+    {visible && review ? <RecoveryApproval view={review} allowed={reviewAllowed} blockingReasons={reviewBlockers} confirmed={confirmed} onConfirm={setConfirmed} busy={Boolean(work.operation)} onClose={() => { if (!work.operation) setReview(null); }} onSubmit={() => { if (reviewAllowed && confirmed) { work.submit(recoveryReviewKey(review)); setReview(null); } }} /> : null}
     {visible && selectedRow ? <RecoveryItemDetails row={selectedRow} onClose={() => setSelected(null)} onCharge={loadCharge} chargeError={chargeError ? feeFailure(chargeError, text) : null} /> : null}
     {visible && charge ? <ChargeDetails charge={charge} rules={[]} settings={null} onClose={() => setCharge(null)} onRefresh={async () => { await loadCharge(charge.reference); await work.refresh(); onChargesChanged?.(); }} /> : null}
   </section>;

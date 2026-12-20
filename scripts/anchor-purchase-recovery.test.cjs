@@ -142,11 +142,29 @@ test('approval is explicit, sends the reviewed returned version only, and covers
   const h = await helpers, funds = fixture(); funds.totals.fundedAtPreview = 0; funds.totals.fundedAtPreviewTotalMinor = '0'; assert.equal(h.recoveryMaySubmit(funds), true);
 });
 
-test('stale, expired, unverified or unreadable plans cannot be approved and are not replaced automatically', async t => {
+test('expired plans remain reviewable without approval; unreadable plans cannot be reviewed and are not replaced automatically', async t => {
   const expired = fixture(); expired.batch.expiresAt = new Date(Date.now() - 1).toISOString();
-  const f = await workspace(t, { saved: { actor: '1', batchId }, initial: expired }); assert.equal(f.view.button('Review recovery plan').disabled, true); assert.equal(f.calls.preview.length, 0);
+  const f = await workspace(t, { saved: { actor: '1', batchId }, initial: expired }); assert.equal(f.view.button('Review recovery plan').disabled, false); assert.equal(f.calls.preview.length, 0);
+  await f.view.click('Review recovery plan'); const expiredApproval = f.view.nodes().find(node => node.type === 'approval'); assert.equal(expiredApproval.props.allowed, false); assert.ok(expiredApproval.props.blockingReasons.includes('PREVIEW_EXPIRED')); expiredApproval.props.onSubmit(); await f.view.flush(); assert.equal(f.calls.submit.length, 0);
   const missing = await workspace(t, { saved: { actor: '1', batchId }, initial: fixture(), pages: () => { throw failure(503); } }); assert.equal(missing.view.button('Review recovery plan').disabled, true);
   const changed = await workspace(t, { saved: { actor: '1', batchId }, initial: fixture() }); const approval = await changed.review(); const newer = fixture(); newer.batch.version = 8; newer.totals.plannedTotalMinor = '300'; newer.totals.plannedRevenueMinor = '200'; changed.setState(newer); await changed.work().refresh(); await changed.view.flush(); approval.props.onSubmit(); await changed.view.flush(); assert.equal(changed.calls.submit.length, 0);
+});
+
+test('review opens and explains stale access evidence even when the saved server preview still reports ready', async t => {
+  const stale = fixture(); stale.batch.accessCheckedAt = new Date(Date.now() - 901000).toISOString();
+  const f = await workspace(t, { saved: { actor: '1', batchId }, initial: stale });
+  assert.equal(f.work().view.canSubmit, true); assert.equal(f.view.button('Review recovery plan').disabled, false);
+  await f.view.click('Review recovery plan'); const approval = f.view.nodes().find(node => node.type === 'approval');
+  assert.equal(approval.props.allowed, false); assert.ok(approval.props.blockingReasons.includes('ACCESS_CHECK_REQUIRED')); assert.ok(approval.props.blockingReasons.includes('REVENUE_ACCOUNT_UNVERIFIED'));
+  approval.props.onConfirm(true); await f.view.flush(); f.view.nodes().find(node => node.type === 'approval').props.onSubmit(); await f.view.flush();
+  assert.equal(f.calls.submit.length, 0); assert.equal(f.calls.preview.length, 0); assert.equal(f.calls.probe.length, 0); assert.equal(f.calls.confirm.length, 0);
+});
+
+test('server-blocked saved plans can be read but never approved by opening review', async t => {
+  const view = fixture('READY', { canSubmit: false, blockingReasons: ['COLLECTION_DISABLED'] });
+  const f = await workspace(t, { saved: { actor: '1', batchId }, initial: view });
+  await f.view.click('Review recovery plan'); const approval = f.view.nodes().find(node => node.type === 'approval'); assert.equal(approval.props.allowed, false); assert.deepEqual(approval.props.blockingReasons, ['COLLECTION_DISABLED']);
+  approval.props.onSubmit(); await f.view.flush(); assert.equal(f.calls.submit.length, 0);
 });
 
 test('lost approval keeps one saved version across reload and an explicit retry never changes amounts or batch', async t => {
@@ -167,7 +185,8 @@ test('a stale approval refreshes the new version without auto-approval or a new 
 test('access diagnostics and operator confirmation are explicit, preserve the original diagnostic and refetch after writing', async t => {
   const state = fixture(); state.batch.accessHttpStatus = 403; state.batch.revenueVerified = false; state.canSubmit = false; state.blockingReasons = ['PROVIDER_ACCESS_FORBIDDEN', 'REVENUE_ACCOUNT_UNVERIFIED'];
   const f = await workspace(t, { saved: { actor: '1', batchId }, initial: state }); assert.equal(f.calls.probe.length, 0); await f.work().checkAccess(); await f.view.flush(); assert.deepEqual(f.calls.probe, [batchId]);
-  await f.work().confirmAccess(' case-123 '); await f.view.flush(); assert.deepEqual(f.calls.confirm, [{ id: batchId, body: { version: 7, confirmationReference: 'case-123' } }]); assert.equal(f.work().view.batch.accessHttpStatus, 403); assert.equal(f.view.button('Review recovery plan').disabled, true); assert.ok(f.calls.get.length >= 3);
+  await f.work().confirmAccess(' case-123 '); await f.view.flush(); assert.deepEqual(f.calls.confirm, [{ id: batchId, body: { version: 7, confirmationReference: 'case-123' } }]); assert.equal(f.work().view.batch.accessHttpStatus, 403); assert.equal(f.view.button('Review recovery plan').disabled, false); assert.ok(f.calls.get.length >= 3);
+  await f.view.click('Review recovery plan'); assert.equal(f.view.nodes().find(node => node.type === 'approval').props.allowed, false); assert.equal(f.calls.submit.length, 0);
 });
 
 test('queued funds and accounting-pending fees remain visible while old obligations have separate status counts', async t => {
@@ -223,6 +242,15 @@ test('purchase recovery deep links select the existing payment tab and keep moni
 test('approval UI explains waiting funds and requires a deliberate unchecked confirmation', async t => {
   let writes = 0; const f = await mount(t, 'components/anchor-fees/PurchaseRecoveryPanels.js', { exportName: 'RecoveryApproval', props: { view: fixture(), allowed: true, confirmed: false, onConfirm: noop, onSubmit: () => { writes++; }, onClose: noop, busy: false } });
   assert.equal(f.field('confirmPurchaseRecovery').checked, false); await f.submitForm(); assert.equal(writes, 0); assert.match(f.view.text(), /including those waiting for available card funds/);
+});
+
+test('blocked approval dialogs explain the cause in English/French and retain disabled consent and submission', async t => {
+  for (const locale of ['en', 'fr']) {
+    let writes = 0;
+    const f = await mount(t, 'components/anchor-fees/PurchaseRecoveryPanels.js', { exportName: 'RecoveryApproval', locale, props: { view: fixture(), allowed: false, blockingReasons: ['ACCESS_CHECK_REQUIRED'], confirmed: false, onConfirm: noop, onSubmit: () => { writes++; }, onClose: noop, busy: false } });
+    assert.equal(f.field('confirmPurchaseRecovery').disabled, true); assert.equal(f.view.nodes().find(node => node.type === 'button' && node.props.type === 'submit').props.disabled, true);
+    assert.match(f.view.text(), /15 minutes/); await f.submitForm(); assert.equal(writes, 0);
+  }
 });
 
 test('operator assertion UI does not claim provider verification and cannot submit with an unchecked consent', async t => {
