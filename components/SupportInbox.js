@@ -275,8 +275,9 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
       {messages.map((message, index) => <Fragment key={message.id}>
         {(index === 0 || new Date(message.createdAt).toDateString() !== new Date(messages[index - 1].createdAt).toDateString()) && <div className={styles.dateDivider}><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</time></div>}
         <div className={`${styles.message} ${message.id === arrivalId ? styles.messageArrived : ''} ${message.visibility === 'INTERNAL' ? styles.internal : message.authorType === 'CUSTOMER' ? styles.customer : styles.outgoing}`}>
-          <div className={styles.messageMeta}><strong>{message.visibility === 'INTERNAL' && <SupportIcon name="lock" size={12} />}{message.authorName || (message.authorType === 'CUSTOMER' ? text.customer : text.team)}{message.visibility === 'INTERNAL' && <span>{text.note}</span>}</strong><time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString(locale)}>{new Date(message.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time></div>
+          <div className={styles.messageMeta}><strong>{message.visibility === 'INTERNAL' && <SupportIcon name="lock" size={12} />}{message.authorName || (message.authorType === 'CUSTOMER' ? text.customer : text.team)}{message.visibility === 'INTERNAL' && <span>{text.note}</span>}</strong></div>
           {message.body && <p>{message.body}</p>}{message.attachments?.length > 0 && <div className={styles.attachments}>{message.attachments.map(file => <SupportAttachment key={file.id} file={file} />)}</div>}
+          <div className={styles.messageFooter}><time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString(locale)}>{new Date(message.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time></div>
         </div>
       </Fragment>)}
     </div>
