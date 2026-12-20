@@ -1126,7 +1126,7 @@ export default function DashboardPage() {
               {dateBounds.range}
             </div>}
           </div>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="dashboard-overview-actions">
             {filterToggle}
             <SupportInboxShortcut />
             <button type="button" onClick={() => fetchDashboard()} className="btn-neutral" disabled={loading}>

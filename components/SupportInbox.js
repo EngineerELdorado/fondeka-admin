@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,6 +19,8 @@ const copy = {
 };
 copy.en = { ...copy.en, replyShort: 'Reply', noteShort: 'Note', private: 'Private · admins only', dashboardMenu: 'Dashboard menu' };
 copy.fr = { ...copy.fr, replyShort: 'Répondre', noteShort: 'Note', private: 'Privée · admins seuls', dashboardMenu: 'Menu du tableau de bord' };
+copy.en = { ...copy.en, desk: 'Support desk', resolve: 'Resolve conversation', reopen: 'Reopen conversation', resolvedSession: 'resolved this session', resolvedFeedback: 'Conversation resolved. Nice work.', replySent: 'Reply sent', noteAdded: 'Private note added', newMessages: 'New messages', latestMessages: 'Jump to latest messages', nextReply: 'Open needs reply', readyTitle: 'A little help goes a long way.', readyHint: 'Choose a customer on the left, or open the conversations that need a reply.', caughtUp: 'No conversations need a reply right now.', inboxReady: 'Your support space', sendShortcut: 'Ctrl / ⌘ + Enter to send', resolvedHint: 'This conversation is resolved. You can reopen it if the customer needs more help.', nextConversation: 'Next conversation', searchEmpty: 'Nothing here yet', synced: 'Updated', syncFailed: 'Refresh needed', justNow: 'just now' };
+copy.fr = { ...copy.fr, desk: 'Espace assistance', resolve: 'Résoudre la conversation', reopen: 'Rouvrir la conversation', resolvedSession: 'résolues cette session', resolvedFeedback: 'Conversation résolue. Beau travail.', replySent: 'Réponse envoyée', noteAdded: 'Note privée ajoutée', newMessages: 'Nouveaux messages', latestMessages: 'Voir les derniers messages', nextReply: 'Ouvrir les conversations à répondre', readyTitle: 'Un peu d’aide fait toute la différence.', readyHint: 'Choisissez un client à gauche ou ouvrez les conversations qui attendent une réponse.', caughtUp: 'Aucune conversation n’attend de réponse pour le moment.', inboxReady: 'Votre espace assistance', sendShortcut: 'Ctrl / ⌘ + Entrée pour envoyer', resolvedHint: 'Cette conversation est résolue. Vous pouvez la rouvrir si le client a besoin d’aide.', nextConversation: 'Conversation suivante', searchEmpty: 'Rien ici pour le moment', synced: 'Actualisé', syncFailed: 'Actualisation nécessaire', justNow: 'à l’instant' };
 export const supportCopy = copy;
 
 function SupportIcon({ name, size = 18, ...props }) {
@@ -85,9 +88,17 @@ export function SupportInboxView({ session }) {
   const [query, setQuery] = useState({ status: '', assignment: 'ALL', search: '', country: '', page: 0, size: 25, sort: 'LATEST' });
   const [search, setSearch] = useState(''); const [data, setData] = useState(null); const [counts, setCounts] = useState({});
   const [selected, setSelected] = useState(null); const [error, setError] = useState(''); const [refreshing, setRefreshing] = useState(false);
+  const [portalTarget, setPortalTarget] = useState(null), [resolvedIds, setResolvedIds] = useState(() => new Set()), [syncedAt, setSyncedAt] = useState(null);
   const drafts = useRef(new Map());
   const viewport = useRef(null), rowRefs = useRef(new Map()), lastSelected = useRef(null);
-  useSupportViewport(viewport, permissions.canRead);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined' || !document.body) return;
+    const media = window.matchMedia?.('(max-width: 860px)');
+    const sync = () => setPortalTarget(media?.matches ? document.body : null);
+    sync(); media?.addEventListener?.('change', sync);
+    return () => media?.removeEventListener?.('change', sync);
+  }, []);
+  useSupportViewport(viewport, permissions.canRead, portalTarget);
   useEffect(() => { if (!selected && lastSelected.current) rowRefs.current.get(lastSelected.current)?.focus({ preventScroll: true }); }, [selected]);
   const queues = useRef(null), filterDetails = useRef(null), inboxControls = useRef(null);
   useEffect(() => {
@@ -106,7 +117,7 @@ export function SupportInboxView({ session }) {
   const load = useCallback(async (alive = () => true) => {
     if (!permissions.canRead) return;
     const { status, ...listQuery } = query;
-    try { const [page, totals] = await Promise.all([api.support.list({ ...listQuery, ...(status ? { status } : {}), country: query.country.length === 2 ? query.country : '' }), api.support.counts()]); if (alive()) { setData(page); setCounts(totals); setError(''); } }
+    try { const [page, totals] = await Promise.all([api.support.list({ ...listQuery, ...(status ? { status } : {}), country: query.country.length === 2 ? query.country : '' }), api.support.counts()]); if (alive()) { setData(page); setCounts(totals); setSyncedAt(new Date().toISOString()); setError(''); } }
     catch (err) { if (alive()) setError(err.message); }
   }, [query, permissions.canRead]);
   useVisiblePoll(load);
@@ -118,16 +129,17 @@ export function SupportInboxView({ session }) {
   const queueOptions = ['', 'OPEN', 'PENDING', 'RESOLVED'].map(status => ({ status, label: status ? text[status] : text.all, count: status ? counts[status.toLowerCase()] ?? '—' : allCount }));
   const currentQueue = queueOptions.find(option => option.status === query.status);
   const refresh = async () => { if (refreshing) return; setRefreshing(true); try { await load(); } finally { setRefreshing(false); } };
-  return <section ref={viewport} className={styles.inbox} data-view={selected ? 'conversation' : 'inbox'}>
+  const content = <section ref={viewport} className={styles.inbox} data-view={selected ? 'conversation' : 'inbox'}>
     <h1 className="sr-only">{text.title}</h1>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.workspace} data-view={selected ? 'conversation' : 'inbox'}>
       <aside className={styles.sidebar} aria-label={text.inbox}>
         <div className={styles.sidebarToolbar}>
           <DashboardMenuButton className={styles.menuButton} />
-          <span className={styles.unreadTotal} aria-label={`${text.unread}: ${counts.unread ?? '—'}`}><i />{counts.unread ?? '—'} <span>{text.unread}</span></span>
+          <div className={styles.deskIdentity}><span className={styles.deskIcon}><SupportIcon name="chat" size={20} /></span><div><strong>{text.desk}</strong><span className={styles.unreadTotal} aria-label={`${text.unread}: ${counts.unread ?? '—'}`}>{counts.unread ?? '—'} <span>{text.unread}</span></span></div></div>
           <button type="button" className={styles.iconButton} aria-label={text.refresh} title={text.refresh} disabled={refreshing} onClick={refresh}><SupportIcon name="refresh" className={refreshing ? styles.spinning : ''} size={16} /></button>
         </div>
+        {resolvedIds.size > 0 && <div className={styles.sessionProgress} role="status"><SupportIcon name="check" size={14} /><strong>{resolvedIds.size}</strong> {text.resolvedSession}</div>}
         <div className={styles.sidebarTools}>
           <div className={styles.searchField}><SupportIcon name="search" /><input aria-label={text.search} placeholder={text.searchShort} value={search} onChange={event => setSearch(event.target.value)} /></div>
           <div className={styles.inboxControls} ref={inboxControls}>
@@ -145,25 +157,30 @@ export function SupportInboxView({ session }) {
           </div>
         </div>
         <div className={styles.conversations}>{!data ? <SupportEmpty title={text.loading} loading /> : !data.content.length ? <SupportEmpty title={text.empty}>{text.emptyHint}</SupportEmpty> : data.content.map(item => <button type="button" key={item.id} ref={element => { if (element) rowRefs.current.set(item.id, element); else rowRefs.current.delete(item.id); }} className={`${styles.conversationRow} ${selected === item.id ? styles.selected : ''} ${item.unreadCount > 0 ? styles.unreadRow : ''}`} aria-current={selected === item.id ? 'true' : undefined} onClick={() => { lastSelected.current = item.id; setSelected(item.id); }}>
-          <span className={styles.avatar}>{initials(item.customerName || text.customer)}</span>
+          <span className={styles.avatar} data-tone={String(item.id).charCodeAt(0) % 3}>{initials(item.customerName || text.customer)}</span>
           <span className={styles.conversationContent}>
             <span className={styles.conversationTop}><span className={styles.conversationName}><strong title={item.customerName || text.customer}>{item.customerName || text.customer}</strong>{item.countryCode && <span className={styles.country} aria-label={`${text.countryLabel}: ${item.countryCode}`}>{item.countryCode}</span>}</span><time dateTime={item.updatedAt} title={new Date(item.updatedAt).toLocaleString(locale)}>{shortTime(item.updatedAt, locale)}</time></span>
             <span className={styles.conversationBottom}><span className={styles.preview}>{item.preview}</span>{item.assignedAdminName && <span className={styles.assignee} title={`${text.assign}: ${item.assignedAdminName}`}>{item.assignedAdminName}</span>}{item.unreadCount > 0 && <b className={styles.badge} aria-label={`${item.unreadCount} ${text.unread}`}>{item.unreadCount}</b>}</span>
           </span>
         </button>)}</div>
+        <div className={styles.syncState} data-error={Boolean(error)}><i /><span>{error ? text.syncFailed : refreshing || !syncedAt ? text.loading : text.synced}</span>{syncedAt && !error && <time dateTime={syncedAt}>{new Date(syncedAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time>}</div>
         {(query.page > 0 || data?.totalElements > query.size) && <div className={styles.pagination}><button type="button" aria-label={text.previous} title={text.previous} disabled={query.page === 0} onClick={() => { setData(null); setQuery(q => ({ ...q, page: q.page - 1 })); }}><SupportIcon name="back" size={16} /></button><span>{text.page} <strong>{query.page + 1}</strong>{data && ` / ${Math.max(1, Math.ceil(data.totalElements / query.size))}`}</span><button type="button" aria-label={text.next} title={text.next} disabled={!data || (query.page + 1) * query.size >= data.totalElements} onClick={() => { setData(null); setQuery(q => ({ ...q, page: q.page + 1 })); }}><SupportIcon name="chevron" size={16} /></button></div>}
       </aside>
-      {selected ? <SupportThread key={selected} id={selected} drafts={drafts.current} canWrite={permissions.canWrite} text={text} locale={locale} onChange={() => load()} onBack={() => setSelected(null)} /> : <div className={styles.placeholder}><SupportEmpty title={text.selectTitle}>{text.selectHint}</SupportEmpty></div>}
+      {selected ? <SupportThread key={selected} id={selected} drafts={drafts.current} canWrite={permissions.canWrite} text={text} locale={locale} onChange={() => load()} onResolved={() => setResolvedIds(previous => new Set([...previous, selected]))} onNext={() => { const next = data?.content.find(row => row.id !== selected && row.status === 'OPEN'); if (next) { lastSelected.current = next.id; setSelected(next.id); } else { setSelected(null); filter('status', 'OPEN'); } }} onBack={() => setSelected(null)} /> : <div className={styles.placeholder}><div className={styles.welcome}><span className={styles.welcomeArt} aria-hidden="true"><SupportIcon name="chat" size={44} /><span><SupportIcon name="check" size={17} /></span></span><span className={styles.welcomeEyebrow}>{error ? text.syncFailed : syncedAt ? text.inboxReady : text.loading}</span><h2>{text.readyTitle}</h2><p>{text.readyHint}</p><button type="button" className={styles.nextButton} onClick={() => filter('status', 'OPEN')}><SupportIcon name="inbox" size={18} />{text.nextReply}{Number.isFinite(counts.open) && <b>{counts.open}</b>}<SupportIcon name="chevron" size={15} /></button>{counts.open === 0 && <small>{text.caughtUp}</small>}{resolvedIds.size > 0 && <span className={styles.welcomeProgress}><SupportIcon name="check" size={17} />{resolvedIds.size} {text.resolvedSession}</span>}</div></div>}
     </div>
   </section>;
+  return portalTarget ? createPortal(content, portalTarget) : content;
 }
 
-export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, onChange, onBack }) {
+export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, onChange, onBack, onResolved, onNext }) {
   const [thread, setThread] = useState(null), [messages, setMessages] = useState([]), [config, setConfig] = useState(null), [agents, setAgents] = useState([]);
   const [hasMore, setHasMore] = useState(false), [error, setError] = useState(''), [busy, setBusy] = useState(false), [uploading, setUploading] = useState(false);
   const saved = drafts.get(id);
   const [body, setBody] = useState(saved?.body || ''), [files, setFiles] = useState(saved?.files || []), [internalNote, setInternalNote] = useState(saved?.internalNote || false), [retry, setRetry] = useState(saved?.retry || null);
   const [events, setEvents] = useState(null); const mounted = useRef(true), writeLock = useRef(false), scroll = useRef(null), nearBottom = useRef(true), lastRead = useRef(0);
+  const [feedback, setFeedback] = useState(null), [newMessages, setNewMessages] = useState(0), [arrivalId, setArrivalId] = useState(null);
+  const newestSeen = useRef(null), lastRendered = useRef(null), olderAnchor = useRef(null);
+  useEffect(() => { if (!feedback) return; const timer = setTimeout(() => setFeedback(null), 4200); return () => clearTimeout(timer); }, [feedback]);
   const [mobilePanel, setMobilePanel] = useState(null), [historyLoading, setHistoryLoading] = useState(false);
   const composerInput = useRef(null), heading = useRef(null);
   useSupportComposer(composerInput, body, Boolean(thread), scroll, nearBottom);
@@ -183,6 +200,12 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
     try {
       const [current, page] = await Promise.all([api.support.get(id), api.support.messages(id)]);
       if (!alive() || !mounted.current) return;
+      const last = page.content.reduce((value, message) => Math.max(value, Number(message.id) || 0), 0) || null;
+      if (newestSeen.current != null) {
+        const incoming = page.content.filter(message => message.id > newestSeen.current);
+        if (incoming.length) { setArrivalId(last); if (!nearBottom.current) setNewMessages(value => value + incoming.length); }
+      }
+      if (last != null) newestSeen.current = Math.max(newestSeen.current || 0, last);
       setThread(current); setMessages(previous => mergeSupportMessages(previous, page.content));
       if (!initialized.current) { initialized.current = true; setHasMore(page.hasMore); }
       if (current.lastMessageId && current.lastMessageId > lastRead.current && nearBottom.current && !document.hidden) { await api.support.read(id, current.lastMessageId); lastRead.current = current.lastMessageId; }
@@ -191,14 +214,20 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   useVisiblePoll(load, Math.max(8, config?.pollIntervalSeconds || 10) * 1000);
-  useEffect(() => { if (nearBottom.current) scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
+  useEffect(() => {
+    const pane = scroll.current, last = messages.at(-1)?.id;
+    if (!pane) return;
+    if (olderAnchor.current) { pane.scrollTop = olderAnchor.current.top + pane.scrollHeight - olderAnchor.current.height; olderAnchor.current = null; }
+    else if (nearBottom.current && last !== lastRendered.current) pane.scrollTo({ top: pane.scrollHeight, behavior: lastRendered.current != null && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'smooth' : 'auto' });
+    lastRendered.current = last;
+  }, [messages]);
   const older = async () => {
     if (!messages.length || busy) return; setBusy(true);
-    try { const page = await api.support.messages(id, { before: messages[0].id }); if (mounted.current) { nearBottom.current = false; setMessages(previous => mergeSupportMessages(previous, page.content)); setHasMore(page.hasMore); } } catch (e) { if (mounted.current) setError(e.message); } finally { if (mounted.current) setBusy(false); }
+    try { const page = await api.support.messages(id, { before: messages[0].id }); if (mounted.current) { nearBottom.current = false; if (scroll.current) olderAnchor.current = { height: scroll.current.scrollHeight, top: scroll.current.scrollTop }; setMessages(previous => mergeSupportMessages(previous, page.content)); setHasMore(page.hasMore); } } catch (e) { if (mounted.current) setError(e.message); } finally { if (mounted.current) setBusy(false); }
   };
   const update = async (changes) => {
-    if (writeLock.current || !thread) return; writeLock.current = true; setBusy(true); setError('');
-    try { const next = await api.support.update(id, { version: thread.version, status: thread.status, assignedAdminId: thread.assignedAdminId, ...changes }); if (mounted.current) { setThread(next); onChange(); } }
+    if (writeLock.current || !thread || !canWrite || retry) return; writeLock.current = true; setBusy(true); setError(''); setFeedback(null);
+    try { const next = await api.support.update(id, { version: thread.version, status: thread.status, assignedAdminId: thread.assignedAdminId, ...changes }); if (mounted.current) { setThread(next); if (changes.status === 'RESOLVED' && next.status === 'RESOLVED' && thread.status !== 'RESOLVED') { setFeedback({ kind: 'resolved' }); onResolved?.(); } onChange(); } }
     catch (e) { if (mounted.current) { setError(e.message); await load(); } } finally { writeLock.current = false; if (mounted.current) setBusy(false); }
   };
   const showHistory = async (inSheet = false) => {
@@ -225,41 +254,46 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
     writeLock.current = true; setBusy(true); setError('');
     try {
       const message = await api.support.send(id, payload);
-      if (mounted.current) { nearBottom.current = true; setMessages(previous => mergeSupportMessages(previous, [message])); setBody(''); setFiles([]); setRetry(null); await load(); onChange(); }
+      if (mounted.current) { nearBottom.current = true; setNewMessages(0); setArrivalId(message.id); setMessages(previous => mergeSupportMessages(previous, [message])); setBody(''); setFiles([]); setRetry(null); setFeedback({ kind: payload.internalNote ? 'note' : 'reply' }); await load(); onChange(); composerInput.current?.focus({ preventScroll: true }); }
     } catch (e) { if (mounted.current) { setError(e.message); setRetry(!e.status || e.status >= 500 || [408, 429].includes(e.status) ? payload : null); } }
     finally { writeLock.current = false; if (mounted.current) setBusy(false); }
   };
   if (!thread) return <div className={styles.thread}><div className={styles.threadNavigation}><button type="button" className={styles.backButton} onClick={onBack}><SupportIcon name="back" />{text.back}</button><DashboardMenuButton className={`${styles.menuButton} ${styles.mobileMenu}`} /></div>{error ? <p className={styles.error} role="alert">{error}</p> : <SupportEmpty title={text.loading} loading />}</div>;
-  return <article className={styles.thread} aria-label={`${text.conversation}: ${thread.customerName || text.customer}`}>
+  return <article className={styles.thread} aria-label={`${text.conversation}: ${thread.customerName || text.customer}`} data-resolved={thread.status === 'RESOLVED'}>
     <header className={styles.threadHeader}>
-      <div className={styles.threadIdentity}><button type="button" className={styles.threadBack} aria-label={text.back} title={text.back} onClick={onBack}><SupportIcon name="back" size={22} /></button><span className={`${styles.avatar} ${styles.threadAvatar}`}>{initials(thread.customerName || text.customer)}</span><div><div className={styles.identityLine}><h2 ref={heading} tabIndex={-1}>{thread.customerName || text.customer}</h2><span className={styles.statusBadge} data-status={thread.status}>{text[thread.status]}</span></div><p className={styles.threadSubject}>{thread.subject}</p></div><button type="button" className={styles.detailsTrigger} aria-label={text.details} title={text.details} aria-haspopup="dialog" aria-expanded={Boolean(mobilePanel)} onClick={() => setMobilePanel('details')}><SupportIcon name="more" size={22} /></button><button type="button" className={`${styles.iconButton} ${styles.desktopHistory} ${events ? styles.activeButton : ''}`} aria-label={text.history} title={text.history} aria-expanded={Boolean(events)} disabled={historyLoading} onClick={() => showHistory()}><SupportIcon name={historyLoading ? 'refresh' : 'history'} className={historyLoading ? styles.spinning : ''} /></button></div>
+      <div className={styles.threadIdentity}><button type="button" className={styles.threadBack} aria-label={text.back} title={text.back} onClick={onBack}><SupportIcon name="back" size={22} /></button><span className={`${styles.avatar} ${styles.threadAvatar}`}>{initials(thread.customerName || text.customer)}</span><div><div className={styles.identityLine}><h2 ref={heading} tabIndex={-1}>{thread.customerName || text.customer}</h2><span className={styles.statusBadge} data-status={thread.status}>{text[thread.status]}</span></div><p className={styles.threadSubject}>{thread.subject}</p></div>{canWrite && <button type="button" className={`${styles.resolveButton} ${thread.status === 'RESOLVED' ? styles.isResolved : ''}`} aria-label={thread.status === 'RESOLVED' ? text.reopen : text.resolve} title={thread.status === 'RESOLVED' ? text.reopen : text.resolve} disabled={busy || Boolean(retry)} onClick={() => update({ status: thread.status === 'RESOLVED' ? 'OPEN' : 'RESOLVED' })}><SupportIcon name={busy ? 'refresh' : thread.status === 'RESOLVED' ? 'reply' : 'check'} size={18} className={busy ? styles.spinning : ''} /><span>{thread.status === 'RESOLVED' ? text.reopen : text.resolve}</span></button>}<button type="button" className={styles.detailsTrigger} aria-label={text.details} title={text.details} aria-haspopup="dialog" aria-expanded={Boolean(mobilePanel)} onClick={() => setMobilePanel('details')}><SupportIcon name="more" size={22} /></button><button type="button" className={`${styles.iconButton} ${styles.desktopHistory} ${events ? styles.activeButton : ''}`} aria-label={text.history} title={text.history} aria-expanded={Boolean(events)} disabled={historyLoading} onClick={() => showHistory()}><SupportIcon name={historyLoading ? 'refresh' : 'history'} className={historyLoading ? styles.spinning : ''} /></button></div>
       <details className={styles.threadDetails}>
         <summary>{text.details}<SupportIcon name="chevron" size={14} /></summary>
-        <SupportThreadDetails thread={thread} id={id} text={text} agents={agents} canWrite={canWrite} busy={busy} onUpdate={update} />
+        <SupportThreadDetails thread={thread} id={id} text={text} agents={agents} canWrite={canWrite} busy={busy || Boolean(retry)} onUpdate={update} />
       </details>
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     {events && <SupportAudit events={events} text={text} locale={locale} onClose={() => setEvents(null)} />}
-    <div className={styles.messages} aria-label={text.messages} ref={scroll} onScroll={e => { nearBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 100; }}>
+    <div className={styles.messageStage}><div className={styles.messages} aria-label={text.messages} ref={scroll} onScroll={e => { nearBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 100; if (nearBottom.current) setNewMessages(0); }}>
       {hasMore && <button type="button" className={styles.olderButton} disabled={busy} onClick={older}><SupportIcon name="history" size={14} />{text.older}</button>}
       {!messages.length && <SupportEmpty title={text.noMessages} />}
       {messages.map((message, index) => <Fragment key={message.id}>
         {(index === 0 || new Date(message.createdAt).toDateString() !== new Date(messages[index - 1].createdAt).toDateString()) && <div className={styles.dateDivider}><time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}</time></div>}
-        <div className={`${styles.message} ${message.visibility === 'INTERNAL' ? styles.internal : message.authorType === 'CUSTOMER' ? styles.customer : styles.outgoing}`}>
+        <div className={`${styles.message} ${message.id === arrivalId ? styles.messageArrived : ''} ${message.visibility === 'INTERNAL' ? styles.internal : message.authorType === 'CUSTOMER' ? styles.customer : styles.outgoing}`}>
           <div className={styles.messageMeta}><strong>{message.visibility === 'INTERNAL' && <SupportIcon name="lock" size={12} />}{message.authorName || (message.authorType === 'CUSTOMER' ? text.customer : text.team)}{message.visibility === 'INTERNAL' && <span>{text.note}</span>}</strong><time dateTime={message.createdAt} title={new Date(message.createdAt).toLocaleString(locale)}>{new Date(message.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time></div>
           {message.body && <p>{message.body}</p>}{message.attachments?.length > 0 && <div className={styles.attachments}>{message.attachments.map(file => <SupportAttachment key={file.id} file={file} />)}</div>}
         </div>
       </Fragment>)}
     </div>
-    {!canWrite ? <div className={styles.readOnly}><SupportIcon name="lock" size={16} />{text.readOnly}</div> : <div className={styles.composerWrap}><form onSubmit={send} className={`${styles.composer} ${internalNote ? styles.noteComposer : ''}`} data-retry={Boolean(retry)}>
+    {newMessages > 0 && <button type="button" className={styles.latestButton} aria-label={text.latestMessages} onClick={() => { nearBottom.current = true; setNewMessages(0); scroll.current?.scrollTo({ top: scroll.current.scrollHeight, behavior: 'auto' }); }}><SupportIcon name="chevron" size={15} />{text.newMessages}<b>{newMessages}</b></button>}
+    </div>
+    {!canWrite ? <div className={styles.readOnly}><SupportIcon name="lock" size={16} />{text.readOnly}</div> : <div className={styles.composerWrap}>
+      {feedback && <div key={feedback.kind} className={styles.actionFeedback} role="status" aria-live="polite"><span><SupportIcon name="check" size={14} /></span>{feedback.kind === 'resolved' ? text.resolvedFeedback : feedback.kind === 'note' ? text.noteAdded : text.replySent}</div>}
+      {thread.status === 'RESOLVED' && onNext && <div className={styles.resolvedStrip}><span>{text.resolvedHint}</span><button type="button" disabled={busy || Boolean(retry)} onClick={onNext}>{text.nextConversation}<SupportIcon name="chevron" size={14} /></button></div>}
+      <form onSubmit={send} className={`${styles.composer} ${internalNote ? styles.noteComposer : ''}`} data-retry={Boolean(retry)}>
       <div className={styles.composerHeader}><div className={styles.composerTabs}><button type="button" disabled={busy || Boolean(retry)} aria-label={text.reply} aria-pressed={!internalNote} onClick={() => setInternalNote(false)}><SupportIcon name="reply" size={15} /><span className={styles.desktopLabel}>{text.reply}</span><span className={styles.mobileLabel}>{text.replyShort}</span></button><button type="button" disabled={busy || Boolean(retry)} aria-label={text.note} aria-pressed={internalNote} onClick={() => setInternalNote(true)}><SupportIcon name="note" size={15} /><span className={styles.desktopLabel}>{text.note}</span><span className={styles.mobileLabel}>{text.noteShort}</span></button></div><span className={styles.visibilityHint} title={internalNote ? text.noteHint : text.replyHint}><SupportIcon name={internalNote ? 'lock' : 'chat'} size={12} /><span className={styles.desktopLabel}>{internalNote ? text.noteHint : text.replyHint}</span><span className={styles.mobileLabel}>{internalNote ? text.private : text.replyHint}</span></span></div>
       {retry && <p role="status" className={styles.retryHint}>{text.frozen}</p>}
-      <textarea ref={composerInput} aria-label={internalNote ? text.note : text.reply} placeholder={internalNote ? text.notePlaceholder : text.message} rows={1} maxLength={8000} value={body} disabled={busy || Boolean(retry)} onChange={e => setBody(e.target.value)} />
+      <textarea ref={composerInput} aria-label={internalNote ? text.note : text.reply} placeholder={internalNote ? text.notePlaceholder : text.message} rows={1} maxLength={8000} value={body} readOnly={busy || Boolean(retry)} aria-busy={busy} onChange={e => { if (!busy && !retry) setBody(e.target.value); }} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent?.isComposing && !busy) send(event); }} />
       {files.length > 0 && <div className={styles.fileList}>{files.map(file => <span key={file.id}><SupportIcon name="file" size={14} />{file.name}<button type="button" aria-label={`${text.remove} ${file.name}`} disabled={busy || Boolean(retry)} onClick={() => setFiles(current => current.filter(f => f.id !== file.id))}><SupportIcon name="close" size={14} /></button></span>)}</div>}
-      <div className={styles.composerActions}><label className={`${styles.filePicker} ${!config?.mediaEnabled || busy || uploading || retry ? styles.fileDisabled : ''}`} title={text.attach}><SupportIcon name={uploading ? 'refresh' : 'attach'} className={uploading ? styles.spinning : ''} size={18} /><span>{uploading ? text.uploading : text.attach}</span><input type="file" aria-label={text.attach} multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/x-m4v,audio/*,application/pdf" onChange={attach} disabled={!config?.mediaEnabled || busy || uploading || Boolean(retry)} /></label><small>{config?.mediaEnabled ? `${Math.floor(config.maxAttachmentBytes / 1048576)} ${locale.startsWith('fr') ? 'Mo · 5 fichiers' : 'MB · 5 files'}` : text.unavailable}</small><button type="submit" className={styles.sendButton} aria-label={busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply} title={busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply} disabled={busy || uploading || !retry && !body.trim() && !files.length}><span className={styles.sendLabel}>{busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply}</span><SupportIcon name={busy || retry ? 'refresh' : internalNote ? 'note' : 'send'} className={busy ? styles.spinning : ''} size={18} /></button></div>
+      <div className={styles.composerActions}><label className={`${styles.filePicker} ${!config?.mediaEnabled || busy || uploading || retry ? styles.fileDisabled : ''}`} title={text.attach}><SupportIcon name={uploading ? 'refresh' : 'attach'} className={uploading ? styles.spinning : ''} size={18} /><span>{uploading ? text.uploading : text.attach}</span><input type="file" aria-label={text.attach} multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/x-m4v,audio/*,application/pdf" onChange={attach} disabled={!config?.mediaEnabled || busy || uploading || Boolean(retry)} /></label><small title={text.sendShortcut}>{config?.mediaEnabled ? `${Math.floor(config.maxAttachmentBytes / 1048576)} ${locale.startsWith('fr') ? 'Mo · 5 fichiers' : 'MB · 5 files'}` : text.unavailable}</small><button type="submit" className={styles.sendButton} onPointerDown={event => { if (document.activeElement === composerInput.current) event.preventDefault(); }} aria-label={busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply} title={busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply} disabled={busy || uploading || !retry && !body.trim() && !files.length}><span className={styles.sendLabel}>{busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply}</span><SupportIcon name={busy || retry ? 'refresh' : internalNote ? 'note' : 'send'} className={busy ? styles.spinning : ''} size={18} /></button></div>
     </form></div>}
     {mobilePanel && <ContentModal title={mobilePanel === 'details' ? text.details : text.history} onClose={() => setMobilePanel(null)} closeLabel={text.close} closeActionLabel={text.close} className={styles.mobileSheet}>
-      {mobilePanel === 'details' ? <><SupportThreadDetails thread={thread} id={id} text={text} agents={agents} canWrite={canWrite} busy={busy} onUpdate={update} /><button type="button" className={styles.sheetAction} onClick={() => showHistory(true)}><SupportIcon name="history" />{text.history}<SupportIcon name="chevron" size={16} /></button><DashboardMenuButton className={styles.sheetAction} onNavigate={() => setMobilePanel(null)}>{text.dashboardMenu}</DashboardMenuButton></> : historyLoading ? <SupportEmpty title={text.loading} loading /> : <SupportAudit events={events || []} text={text} locale={locale} inSheet />}
+      {mobilePanel === 'details' ? <><SupportThreadDetails thread={thread} id={id} text={text} agents={agents} canWrite={canWrite} busy={busy || Boolean(retry)} onUpdate={update} /><button type="button" className={styles.sheetAction} onClick={() => showHistory(true)}><SupportIcon name="history" />{text.history}<SupportIcon name="chevron" size={16} /></button><DashboardMenuButton className={styles.sheetAction} onNavigate={() => setMobilePanel(null)}>{text.dashboardMenu}</DashboardMenuButton></> : historyLoading ? <SupportEmpty title={text.loading} loading /> : <SupportAudit events={events || []} text={text} locale={locale} inSheet />}
       {error && <p className={styles.error} role="alert">{error}</p>}
     </ContentModal>}
   </article>;

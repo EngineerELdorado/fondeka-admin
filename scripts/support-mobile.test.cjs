@@ -9,13 +9,14 @@ const viewportSource = path.join(root, 'components/useSupportViewport.js');
 const noop = () => {};
 
 function viewportEnvironment(t, { visual = true } = {}) {
-  const previous = global.window, listeners = new Map(), viewportListeners = new Map(), properties = new Map();
+  const previous = global.window, listeners = new Map(), viewportListeners = new Map(), mediaListeners = new Map(), properties = new Map();
   const events = map => ({ addEventListener: (key, fn) => map.set(key, fn), removeEventListener: (key, fn) => { if (map.get(key) === fn) map.delete(key); } });
   const viewport = { height: 760, offsetTop: 0, ...events(viewportListeners) };
-  global.window = { innerHeight: 700, ...events(listeners), ...(visual ? { visualViewport: viewport } : {}), matchMedia: () => ({ matches: true }) };
+  const media = { matches: true, ...events(mediaListeners) };
+  global.window = { innerHeight: 700, ...events(listeners), ...(visual ? { visualViewport: viewport } : {}), matchMedia: () => media };
   t.after(() => { global.window = previous; });
   const element = { current: { style: { setProperty: (key, value) => properties.set(key, value), removeProperty: key => properties.delete(key) } } };
-  return { listeners, viewportListeners, viewport, properties, element };
+  return { listeners, viewportListeners, mediaListeners, media, viewport, properties, element };
 }
 test('mobile support follows the visual viewport when the keyboard shrinks or pans it, and removes listeners on exit', async t => {
   const env = viewportEnvironment(t), cleanups = [];
@@ -29,6 +30,21 @@ test('viewport sizing falls back to innerHeight and does not subscribe for a den
   const env = viewportEnvironment(t, { visual: false }), cleanups = [], compiled = await compileComponent(viewportSource), hooks = compiled({ ...React, useEffect: effect => cleanups.push(effect()) });
   hooks.useSupportViewport(env.element, false); assert.equal(env.listeners.size, 0);
   hooks.useSupportViewport(env.element, true); assert.equal(env.properties.get('--support-viewport-height'), '700px'); cleanups[1]();
+});
+test('mobile workspace locks the background, follows keyboard panning and restores scroll and styles when leaving mobile', async t => {
+  const env = viewportEnvironment(t), previous = global.document, cleanups = [], positions = [];
+  const body = { position: 'relative', top: '', left: '', right: '', width: '', overflow: 'auto' }, html = { overflow: '', overscrollBehavior: '' };
+  global.document = { body: { style: body }, documentElement: { style: html } }; t.after(() => { global.document = previous; });
+  global.window.scrollY = 180; global.window.scrollTo = (...value) => positions.push(value);
+  const compiled = await compileComponent(viewportSource), hooks = compiled({ ...React, useEffect: effect => cleanups.push(effect()) });
+  hooks.useSupportViewport(env.element, true, global.document.body);
+  assert.equal(body.position, 'fixed'); assert.equal(body.top, '-180px'); assert.equal(html.overflow, 'hidden');
+  env.viewport.height = 320; env.viewport.offsetTop = 42; env.viewportListeners.get('resize')();
+  assert.equal(env.properties.get('--support-viewport-height'), '320px'); assert.equal(env.properties.get('--support-viewport-top'), '42px'); assert.equal(env.properties.get('--support-safe-bottom'), '0px');
+  env.media.matches = false; env.mediaListeners.get('change')();
+  assert.equal(body.position, 'relative'); assert.equal(body.overflow, 'auto'); assert.equal(html.overflow, ''); assert.deepEqual(positions, [[0, 180]]);
+  cleanups[0](); assert.equal(env.mediaListeners.size, 0);
+  assert.equal(env.properties.size, 0); assert.equal(env.listeners.size, 0);
 });
 test('mobile composer growth leaves room for messages and preserves the reading position for older history', async t => {
   const env = viewportEnvironment(t), cleanups = [], compiled = await compileComponent(viewportSource), hooks = compiled({ ...React, useEffect: effect => cleanups.push(effect()) });
@@ -44,26 +60,28 @@ async function thread(t, options = {}) {
   global.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
   global.window = { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), addEventListener() {}, removeEventListener() {}, innerHeight: 760 };
   Object.defineProperty(global, 'crypto', { configurable: true, value: { randomUUID: () => 'synthetic-message-intent' } });
-  t.after(() => { view?.unmount(); global.document = previous.document; global.window = previous.window; Object.defineProperty(global, 'crypto', { configurable: true, value: previous.crypto }); });
+  let disposed = false;
+  const dispose = () => { if (disposed) return; disposed = true; view?.unmount(); global.document = previous.document; global.window = previous.window; Object.defineProperty(global, 'crypto', { configurable: true, value: previous.crypto }); };
+  t.after(dispose);
   const support = await import('../lib/support.mjs');
-  const calls = { events: 0, sends: [], updates: [] }, drafts = new Map();
+  const calls = { events: 0, sends: [], updates: [], resolved: 0 }, drafts = new Map();
   const current = { id: 1, version: 3, customerName: 'Amina Kabasele', customerAccountId: 9, customerEmail: 'synthetic@example.test', countryCode: 'CD', subject: 'Finding my receipt', status: 'OPEN', assignedAdminId: null, lastMessageId: 0 };
   const api = { support: {
     configuration: async () => ({ mediaEnabled: true, maxAttachmentBytes: 2000000 }), agents: async () => [{ id: 5, name: 'Support agent' }], get: async () => current,
-    messages: async () => ({ content: [], hasMore: false }), read: async () => {},
-    events: async () => { calls.events++; return []; }, update: async (_id, body) => { calls.updates.push(body); return { ...current, ...body }; },
+    messages: async () => ({ content: options.messages ? options.messages() : [], hasMore: false }), read: async () => {},
+    events: async () => { calls.events++; return []; }, update: async (_id, body) => { calls.updates.push(body); if (options.update) return options.update(body); return { ...current, ...body }; },
     send: async (_id, body) => { calls.sends.push(body); if (options.send) return options.send(body, calls.sends.length); return { id: 1, body: body.body, visibility: body.internalNote ? 'INTERNAL' : 'CUSTOMER', authorType: 'ADMIN', authorName: 'Support agent', createdAt: new Date().toISOString(), attachments: [] }; }
   } };
   const viewportFactory = await compileComponent(viewportSource), factory = await compileComponent(source);
   const baseModules = { 'next/link': { __esModule: true, default: 'a' }, '@/lib/api': { api }, '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' }, '@/components/ContentModal': { ContentModal: 'modal' }, '@/lib/customer-service-visibility': {}, '@/lib/support.mjs': support, './SupportInbox.module.css': { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) } };
   const copy = factory(React, { ...baseModules, './useSupportViewport': {} }).supportCopy[options.locale || 'en'];
-  const props = { id: 1, drafts, canWrite: options.canWrite ?? true, text: copy, locale: options.locale || 'en', onChange: noop, onBack: noop };
+  const props = { id: 1, drafts, canWrite: options.canWrite ?? true, text: copy, locale: options.locale || 'en', onChange: noop, onBack: noop, onResolved: () => { calls.resolved++; } };
   view = await mountComponent(source, { exportName: 'SupportThread', props, modules: hooks => ({ ...baseModules, './useSupportViewport': viewportFactory(hooks, {}) }) });
   await view.flush();
   const button = name => view.nodes().find(node => node.type === 'button' && node.props['aria-label'] === name).props;
   const write = async body => { view.nodes().find(node => node.type === 'textarea').props.onChange({ target: { value: body } }); await view.flush(); };
   const send = async () => { view.nodes().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }); await view.flush(); };
-  return { view, props, calls, drafts, copy, button, write, send, current, baseModules };
+  return { view, props, calls, drafts, copy, button, write, send, current, baseModules, dispose };
 }
 test('mobile details and history open only on demand and returning to the room preserves the draft', async t => {
   const f = await thread(t); await f.write('Draft reply'); assert.equal(f.calls.events, 0); assert.equal(f.calls.sends.length, 0);
@@ -86,4 +104,37 @@ test('read-only support keeps the conversation and details available without a c
 });
 test('French mobile controls retain their full labels for assistive technology', async t => {
   const f = await thread(t, { locale: 'fr' }); assert.equal(f.button('Retour à la messagerie').type, 'button'); assert.equal(f.button('Répondre au client')['aria-pressed'], true); f.button('Détails de la conversation').onClick(); await f.view.flush(); assert.equal(f.view.nodes().find(node => node.type === 'modal').props.closeLabel, 'Fermer');
+});
+
+test('resolution feedback counts only an acknowledged transition and keeps the existing version contract', async t => {
+  const f = await thread(t); assert.equal(f.calls.resolved, 0); f.button('Resolve conversation').onClick(); await f.view.flush();
+  assert.deepEqual(f.calls.updates, [{ version: 3, status: 'RESOLVED', assignedAdminId: null }]); assert.equal(f.calls.resolved, 1); assert.match(f.view.text(), /Conversation resolved. Nice work/);
+  f.button('Reopen conversation').onClick(); await f.view.flush(); assert.equal(f.calls.resolved, 1); assert.equal(f.calls.updates[1].status, 'OPEN'); assert.doesNotMatch(f.view.text(), /Nice work/);
+  f.dispose(); const failed = await thread(t, { update: () => { throw Object.assign(new Error('Conflict'), { status: 409 }); } }); failed.button('Resolve conversation').onClick(); await failed.view.flush(); assert.equal(failed.calls.resolved, 0); assert.doesNotMatch(failed.view.text(), /Nice work/);
+});
+test('sending retains a focusable composer and an uncertain result freezes its exact draft', async t => {
+  let release; const f = await thread(t, { send: () => new Promise((_resolve, reject) => { release = reject; }) });
+  await f.write('Keep my reply'); const textarea = () => f.view.nodes().find(node => node.type === 'textarea');
+  const input = { focus() {} }; textarea().ref.current = input; global.document.activeElement = input;
+  let prevented = false; f.button('Send reply').onPointerDown({ preventDefault() { prevented = true; } }); assert.equal(prevented, true);
+  f.view.nodes().find(node => node.type === 'form').props.onSubmit({ preventDefault() {} }); await f.view.flush();
+  assert.equal(textarea().props.readOnly, true); assert.notEqual(textarea().props.disabled, true);
+  release(new Error('Uncertain delivery')); await f.view.flush(); assert.equal(textarea().props.readOnly, true); assert.equal(textarea().props.value, 'Keep my reply'); assert.equal(f.calls.sends.length, 1);
+});
+test('keyboard send respects composition and does not turn an ordinary Enter into a send', async t => {
+  const f = await thread(t); await f.write('A considered reply'); const key = () => f.view.nodes().find(node => node.type === 'textarea').props.onKeyDown;
+  key()({ key: 'Enter', preventDefault() {} }); await f.view.flush(); assert.equal(f.calls.sends.length, 0);
+  key()({ key: 'Enter', ctrlKey: true, nativeEvent: { isComposing: true }, preventDefault() {} }); await f.view.flush(); assert.equal(f.calls.sends.length, 0);
+  key()({ key: 'Enter', ctrlKey: true, preventDefault() {} }); await f.view.flush(); assert.equal(f.calls.sends.length, 1); assert.match(f.view.text(), /Reply sent/);
+});
+test('new incoming messages offer an explicit jump while older history stays in place', async t => {
+  const original = global.setInterval, clear = global.clearInterval; let tick; global.setInterval = fn => { tick = fn; return 1; }; global.clearInterval = noop;
+  t.after(() => { global.setInterval = original; global.clearInterval = clear; });
+  const incoming = [{ id: 1, authorType: 'CUSTOMER', visibility: 'CUSTOMER', body: 'First', createdAt: new Date().toISOString() }];
+  const f = await thread(t, { messages: () => [...incoming].reverse() });
+  const pane = f.view.nodes().find(node => node.props['aria-label'] === 'Messages'); const positions = [];
+  pane.ref.current = { scrollHeight: 1800, scrollTop: 200, clientHeight: 400, scrollTo: value => positions.push(value) };
+  pane.props.onScroll({ currentTarget: pane.ref.current }); await f.view.flush();
+  incoming.push({ ...incoming[0], id: 2, body: 'Another question' }); await tick(); await f.view.flush();
+  assert.equal(positions.length, 0); assert.equal(f.button('Jump to latest messages').type, 'button'); f.button('Jump to latest messages').onClick(); await f.view.flush(); assert.equal(positions.length, 1); assert.equal(positions[0].top, 1800);
 });
