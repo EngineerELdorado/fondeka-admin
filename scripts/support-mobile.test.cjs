@@ -138,3 +138,31 @@ test('new incoming messages offer an explicit jump while older history stays in 
   incoming.push({ ...incoming[0], id: 2, body: 'Another question' }); await tick(); await f.view.flush();
   assert.equal(positions.length, 0); assert.equal(f.button('Jump to latest messages').type, 'button'); f.button('Jump to latest messages').onClick(); await f.view.flush(); assert.equal(positions.length, 1); assert.equal(positions[0].top, 1800);
 });
+
+async function threadDetails(t, clipboard, locale = 'en') {
+  const f = await thread(t, { canWrite: false, locale });
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { clipboard } });
+  t.after(() => { if (navigatorDescriptor) Object.defineProperty(global, 'navigator', navigatorDescriptor); else delete global.navigator; });
+  const props = { thread: { ...f.current }, id: 1, text: f.copy, agents: [], canWrite: false, busy: false, onUpdate: () => { throw new Error('Copy must not update a conversation'); } };
+  const view = await mountComponent(source, { exportName: 'SupportThreadDetails', props, modules: { ...f.baseModules, './useSupportViewport': {} } });
+  t.after(() => view.unmount()); await view.flush();
+  return { view, props, copy: () => view.nodes().find(node => node.type === 'button' && node.props['aria-label'] === f.copy.copyEmail)?.props };
+}
+test('shared desktop/mobile details copy the exact email for read-only support and confirm only after clipboard success', async t => {
+  const writes = []; let complete;
+  const f = await threadDetails(t, { writeText: value => { writes.push(value); return new Promise(resolve => { complete = resolve; }); } });
+  assert.equal(f.copy().type, 'button'); assert.equal(f.copy().disabled, false);
+  const pending = f.copy().onClick(); await f.view.flush();
+  assert.deepEqual(writes, ['synthetic@example.test']); assert.equal(f.copy().disabled, true); assert.doesNotMatch(f.view.text(), /Email copied to clipboard/);
+  complete(); await pending; await f.view.flush(); assert.match(f.view.text(), /Email copied to clipboard/);
+  f.props.thread = { ...f.props.thread, customerEmail: 'another@example.test' }; await f.view.flush();
+  assert.doesNotMatch(f.view.text(), /Email copied to clipboard/); assert.equal(f.copy()['data-copied'], false);
+});
+test('French details keep a selectable email when clipboard is denied or unavailable, and omit copying when no email exists', async t => {
+  const f = await threadDetails(t, { writeText: async () => { throw new Error('Clipboard denied'); } }, 'fr');
+  await f.copy().onClick(); await f.view.flush(); assert.match(f.view.text(), /La copie automatique a échoué/); assert.doesNotMatch(f.view.text(), /E-mail copié dans/); assert.equal(f.copy().disabled, false);
+  global.navigator.clipboard = undefined;
+  await f.copy().onClick(); await f.view.flush(); assert.match(f.view.text(), /Sélectionnez l’e-mail et copiez-le/); assert.match(f.view.text(), /synthetic@example.test/);
+  f.props.thread = { ...f.props.thread, customerEmail: null }; await f.view.flush(); assert.equal(f.copy(), undefined);
+});

@@ -10,6 +10,8 @@ On mobile, the workspace is portalled outside the dashboard layout and locks the
 
 Conversation controls provide an explicit **Resolve** / **Reopen** action through the existing versioned update endpoint. Confirmed resolutions get a small acknowledgement and a count of unique conversations resolved in this session. This counter is local to the open workspace; it is not a daily performance metric, leaderboard or persisted score. Failed updates do not increment it. **Next conversation** opens another needs-reply conversation from the current page, or returns to that queue when no next row is loaded. It never sends a message automatically.
 
+Conversation details include **Copy email** beside the customer's address on desktop and in the mobile bottom sheet, including for read-only support users. The button confirms only a successful clipboard write. If browser clipboard access fails, the address remains selectable for manual copying. Missing email addresses have no copy action. Feedback is available in English/French and announced to assistive technology.
+
 Sending acknowledges a confirmed reply or private note. An uncertain outcome preserves the exact original message intent and visibility for retry. Ctrl/Command+Enter sends; plain Enter and input-method composition keep normal editing behavior. These shortcuts use the same send guard as the button.
 
 New messages animate once when they arrive. Polling unchanged history does not repeatedly scroll the conversation. While reading older messages, new arrivals offer an explicit jump to the latest messages. Loading earlier history preserves the visible scroll position. Reduced-motion preferences disable animations and smooth automatic scrolling.

@@ -115,7 +115,13 @@
 .threadMeta a { display: inline-flex; align-items: center; gap: .2rem; color: var(--accent); font-weight: 600; }
 .threadMeta a:hover { text-decoration: underline; }
 .metaDivider { width: 1px; height: 10px; background: var(--border); }
-.customerEmail { overflow-wrap: anywhere; min-width: 0; }
+.customerEmail { display: inline-grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .35rem .6rem; overflow-wrap: anywhere; min-width: 0; max-width: 100%; }
+.emailValue { min-width: 0; -webkit-user-select: all; user-select: all; }
+.emailCopyButton { display: inline-flex; align-items: center; justify-content: center; gap: .35rem; min-height: 36px; padding: .35rem .55rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--accent); font-size: .75rem !important; white-space: nowrap; cursor: pointer; }
+.emailCopyButton:hover, .emailCopyButton[data-copied='true'] { background: var(--support-soft, var(--accent-soft)); border-color: color-mix(in srgb, var(--accent) 30%, var(--border)); }
+.emailCopyButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.emailCopyAnnouncement { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+.emailCopyError { grid-column: 1 / -1; color: color-mix(in srgb, var(--warning) 35%, var(--text)); font-size: .75rem; line-height: 1.5; }
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: .8rem; padding-top: .5rem; margin-top: .5rem; border-top: 1px solid var(--border); }
 .controls label { display: flex; align-items: center; gap: .45rem; color: var(--muted); font-size: .67rem; font-weight: 500; margin: 0; min-width: 0; }
 .controls select { font-size: .7rem; min-width: 0; max-width: 170px; width: auto; padding: .35rem 1.5rem .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: var(--surface); }
@@ -251,6 +257,8 @@
   .mobileSheet .mobileSubject { display: grid; gap: .35rem; }
   .mobileSubject small { color: var(--muted); font-size: .75rem; }.mobileSubject p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
   .mobileSheet .threadMeta { gap: .5rem; font-size: .8rem; margin-top: .75rem; }
+  .mobileSheet .customerEmail { flex-basis: 100%; width: 100%; }
+  .mobileSheet .emailCopyButton { min-height: 44px; padding: .5rem .65rem; }
   .mobileSheet .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
   .mobileSheet .controls label { display: grid; gap: .35rem; font-size: .75rem; }
   .mobileSheet .controls select { min-height: 44px; width: 100%; max-width: none; font-size: 1rem; padding: .5rem; }
