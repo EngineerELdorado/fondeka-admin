@@ -16,7 +16,7 @@ async function inbox(t, locale = 'en') {
         list: async query => { calls.push(query); return { content: [], totalElements: 100 }; },
         counts: async () => ({ open: 30, pending: 50, resolved: 20, unread: 2 })
       } } },
-      '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' },
+      '@/components/ContentModal': { ContentModal: 'modal' }, './useSupportViewport': { useSupportViewport() {}, useSupportComposer() {} }, '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' },
       '@/lib/customer-service-visibility': { visibilityPermissions: () => ({ canRead: true, canWrite: true }) }, '@/lib/support.mjs': {},
       './SupportInbox.module.css': { __esModule: true, default: {} }
     }

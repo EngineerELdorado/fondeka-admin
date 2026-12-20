@@ -92,6 +92,7 @@
 .conversations .emptyState > strong { font-size: .8rem; }
 .conversations .emptyState > p { font-size: .75rem; }
 .thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.threadBack, .detailsTrigger, .mobileLabel, .mobileSubject, .mobileSheet { display: none; }
 .threadHeader { padding: .75rem 1.15rem .65rem; border-bottom: 1px solid var(--border); background: var(--surface); flex-shrink: 0; }
 .threadIdentity { display: flex; align-items: center; gap: .7rem; min-width: 0; }
 .threadAvatar { width: 40px; height: 40px; flex-basis: 40px; background: var(--accent-soft); color: var(--accent); border: 0; font-size: .75rem; border-radius: 12px; }
@@ -197,7 +198,8 @@
   .noteComposer .visibilityHint { display: inline-flex; flex-basis: 100%; padding-top: 0; }
 }
 @media (max-width: 860px) {
-  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .inbox { position: fixed; top: var(--support-viewport-top, 0px); left: 0; right: 0; bottom: auto; height: var(--support-viewport-height, 100dvh); min-height: 0; width: 100%; gap: 0; z-index: 20; background: var(--surface); overscroll-behavior: none; }
+  .workspace { grid-template-columns: minmax(0, 1fr); border: 0; border-radius: 0; box-shadow: none; }
   .queueBar > summary, .filters > summary, .tabs > button { min-height: 42px; font-size: .8rem; }
   .sidebar { border-right: 0; }
   .workspace[data-view='conversation'] .sidebar { display: none; }
@@ -207,18 +209,59 @@
   .backButton { display: inline-flex; }
   .inbox .mobileMenu { display: inline-flex; }
   .threadNavigation { display: flex; margin-bottom: .65rem; }
-  .threadHeader { padding: .55rem 1rem .75rem; }
+  .threadHeader { padding: calc(.25rem + env(safe-area-inset-top)) .35rem .25rem; min-height: calc(56px + env(safe-area-inset-top)); display: flex; align-items: center; }
+  .threadIdentity { width: 100%; gap: .3rem; flex-wrap: nowrap !important; }
+  .threadBack, .detailsTrigger { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: 0 0 44px; border: 0; border-radius: 10px; padding: 0; color: var(--text); background: transparent; }
+  .threadBack:hover, .detailsTrigger:hover { background: var(--bg); }
+  .threadAvatar { width: 32px; height: 32px; flex-basis: 32px; border-radius: 10px; font-size: .65rem; }
+  .threadHeader .identityLine { display: grid; gap: .1rem; }
+  .threadHeader .identityLine h2 { font-size: .9rem !important; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .threadHeader .statusBadge { justify-self: start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: .625rem; line-height: 1.4; padding: 0; background: transparent; }
+  .threadSubject, .threadDetails, .desktopHistory, .desktopAudit { display: none; }
   .controls label { flex: 0 1 auto; }
   .threadMeta { margin-top: .4rem; }
-  .messages { padding: 1rem; }
-  .composerWrap { padding: .7rem; }
-  .visibilityHint { display: inline-flex; }
-  .composerActions > small { display: block; }
+  .messages { padding: .75rem .65rem; gap: .85rem; }
+  .composerWrap { padding: .3rem .5rem max(.3rem, env(safe-area-inset-bottom)); }
+  .composer { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: end; padding: .2rem; }
+  .composerHeader { grid-column: 1 / -1; grid-row: 1; min-height: 28px; padding: 0 .25rem; border: 0; flex-wrap: nowrap !important; }
+  .composerTabs { flex-wrap: nowrap !important; gap: .4rem; }
+  .composerTabs button { min-height: 28px; padding: .2rem .3rem; font-size: .7rem; }
+  .composerTabs button[aria-pressed='true']::after { display: none; }
+  .composerTabs button[aria-pressed='true'] { background: var(--accent-soft); border-radius: 5px; }
+  .desktopLabel { display: none; }.mobileLabel { display: inline; }
+  .composerHeader .visibilityHint { display: none; }
+  .noteComposer .composerHeader .visibilityHint { display: inline-flex; flex-basis: auto; padding: 0; font-size: .6rem; color: color-mix(in srgb, var(--warning) 35%, var(--text)); }
+  .noteComposer .composerTabs button[aria-pressed='true'] { background: var(--support-note); }
+  .composer textarea { grid-column: 2; grid-row: 2; min-height: 44px; max-height: min(120px, 24dvh); padding: .65rem .45rem; resize: none; font-size: 1rem !important; line-height: 1.45; align-self: stretch; overflow-y: auto; }
+  .composerActions { display: contents; }
+  .composerActions > small { display: none; }
+  .filePicker { grid-column: 1; grid-row: 2; width: 44px; height: 44px; margin: 0; padding: 0; justify-content: center; align-self: end; }
+  .filePicker > span { display: none; }
+  .sendButton { grid-column: 3; grid-row: 2; width: 44px; height: 44px; min-height: 44px; padding: 0; margin: 0; border-radius: 10px; align-self: end; }
+  .sendLabel { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+  .fileList { grid-column: 1 / -1; grid-row: 3; max-height: 72px; overflow-y: auto; padding: .4rem; }
+  .fileList button { width: 32px; height: 32px; flex-shrink: 0; }
+  .retryHint { grid-column: 1 / -1; grid-row: 2; padding: .5rem; border-radius: 6px; }
+  .composer[data-retry='true'] :is(textarea, .filePicker, .sendButton) { grid-row: 3; }
+  .composer[data-retry='true'] .fileList { grid-row: 4; }
+  .thread > .error { margin: .35rem .5rem; max-height: 20dvh; overflow-y: auto; flex-shrink: 0; }
+  .mobileSheet { display: flex; align-items: flex-end; padding: 0; }
+  .mobileSheet :global(.modal-surface) { width: 100% !important; max-height: min(80dvh, 720px); border-radius: 18px 18px 0 0; padding: 1rem 1rem max(1rem, env(safe-area-inset-bottom)); }
+  .mobileSheet :global(.modal-surface) > div > button { min-width: 44px; min-height: 44px; }
+  .mobileSheet .mobileSubject { display: grid; gap: .35rem; }
+  .mobileSubject small { color: var(--muted); font-size: .75rem; }.mobileSubject p { margin: 0; font-size: .9rem; overflow-wrap: anywhere; }
+  .mobileSheet .threadMeta { gap: .5rem; font-size: .8rem; margin-top: .75rem; }
+  .mobileSheet .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+  .mobileSheet .controls label { display: grid; gap: .35rem; font-size: .75rem; }
+  .mobileSheet .controls select { min-height: 44px; width: 100%; max-width: none; font-size: 1rem; padding: .5rem; }
+  .mobileSheet .sheetAction { display: flex; align-items: center; gap: .65rem; min-height: 44px; width: 100%; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font-size: .85rem; text-align: left; }
+  .sheetAction > svg:last-child:not(:first-child) { margin-left: auto; }
+  .sheetAudit { display: block; padding: 0; border: 0; max-height: none; }
+  .sheetAudit .auditEvent { font-size: .75rem; }
 }
 @media (max-width: 540px) {
-  .inbox { gap: .8rem; }
-  .workspace { border-radius: 11px; }
-  .threadAvatar { width: 34px; height: 34px; flex-basis: 34px; font-size: .65rem; border-radius: 10px; }
+  .inbox { gap: 0; }
+  .workspace { border-radius: 0; }
   .identityLine { gap: .35rem; }
   .identityLine h2 { font-size: .9rem; }
   .statusBadge { font-size: .55rem; }
@@ -234,16 +277,16 @@
   .messageMeta { font-size: .58rem; gap: .5rem; }
   .internal { max-width: 100%; }
   .messageMeta strong { min-width: 0; }
-  .composerHeader { padding: 0 .7rem; }
-  .composerTabs { gap: .8rem; }
-  .composerTabs button { font-size: .75rem; padding: .6rem 0; min-height: 40px; }
+  .composerHeader { padding: 0 .25rem; }
+  .composerTabs { gap: .4rem; }
+  .composerTabs button { font-size: .7rem; padding: .2rem .3rem; min-height: 28px; }
   .visibilityHint { display: none; }
-  .composer textarea { min-height: 56px; padding: .5rem .75rem; font-size: .78rem; }
+  .composer textarea { min-height: 44px; padding: .65rem .45rem; font-size: 1rem; }
   .composerActions { gap: .4rem; }
   .filePicker > span { display: none; }
-  .filePicker { width: 36px; height: 40px; justify-content: center; }
+  .filePicker { width: 44px; height: 44px; justify-content: center; }
   .composerActions > small { font-size: .55rem; }
-  .sendButton { font-size: .75rem !important; min-height: 40px; }
+  .sendButton { font-size: .75rem !important; min-height: 44px; }
   .backButton { min-height: 36px; }
   .pagination button { width: 38px; height: 38px; }
   .composer textarea, .searchField input, .filterFields :is(input, select) { font-size: 1rem; }

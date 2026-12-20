@@ -111,7 +111,7 @@ test('support inbox keeps messenger label settings out of the conversation works
     exportName: 'SupportInboxView', props: { session: {} },
     modules: {
       'next/link': { __esModule: true, default: 'link' }, '@/lib/api': { api: { support: { list: async () => ({ content: [], totalElements: 0 }), counts: async () => ({}) } } },
-      '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' },
+      '@/components/ContentModal': { ContentModal: 'modal' }, './useSupportViewport': { useSupportViewport() {}, useSupportComposer() {} }, '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' },
       '@/lib/customer-service-visibility': { visibilityPermissions: () => ({ canRead: true, canWrite: true }) }, '@/lib/support.mjs': {}, './SupportInbox.module.css': { __esModule: true, default: {} }
     }
   });

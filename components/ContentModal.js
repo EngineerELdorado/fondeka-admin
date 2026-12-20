@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
-export function ContentModal({ title, onClose, children, width = 'min(760px, 95vw)', closeLabel = 'Close', closeActionLabel = 'Close content' }) {
+export function ContentModal({ title, onClose, children, width = 'min(760px, 95vw)', closeLabel = 'Close', closeActionLabel = 'Close content', className = '' }) {
   const surface = useRef(null);
   useEffect(() => {
     const previousFocus = document.activeElement;
@@ -29,7 +29,7 @@ export function ContentModal({ title, onClose, children, width = 'min(760px, 95v
     }
   };
   if (typeof document === 'undefined') return null;
-  return createPortal(<div className="modal-backdrop" onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}>
+  return createPortal(<div className={className ? `modal-backdrop ${className}` : 'modal-backdrop'} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}>
     <div ref={surface} tabIndex={-1} onKeyDown={onKeyDown} className="modal-surface" role="dialog" aria-modal="true" aria-label={title} style={{ width }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem' }}>
         <h2 style={{ margin: 0, fontSize: '1.1rem', overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>{title}</h2>

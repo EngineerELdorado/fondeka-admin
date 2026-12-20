@@ -6,6 +6,8 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { DashboardMenuButton } from '@/contexts/DashboardNavigationContext';
+import { ContentModal } from '@/components/ContentModal';
+import { useSupportComposer, useSupportViewport } from './useSupportViewport';
 import { visibilityPermissions } from '@/lib/customer-service-visibility';
 import { mergeSupportMessages, validSupportFile, uploadSupportFile } from '@/lib/support.mjs';
 import styles from './SupportInbox.module.css';
@@ -14,6 +16,9 @@ const copy = {
   en: { title: 'Customer service', OPEN: 'Needs reply', PENDING: 'Waiting for customer', RESOLVED: 'Resolved', all: 'All conversations', mine: 'Assigned to me', unassigned: 'Unassigned', search: 'Search name, email, account or subject', country: 'Country code', empty: 'No conversations found.', select: 'Choose a conversation to read and reply.', reply: 'Reply to customer', note: 'Internal note', noteHint: 'Only admins can see this note and its files.', message: 'Write your message…', send: 'Send', retry: 'Retry the same message', sending: 'Sending…', attach: 'Attach media or PDF', uploading: 'Uploading…', unavailable: 'Attachments are not configured yet.', invalidFile: 'Choose a supported image, video, audio or PDF within the upload limit.', older: 'Load earlier messages', refresh: 'Refresh', assign: 'Assigned to', status: 'Status', history: 'Activity history', readOnly: 'You have read-only access.', denied: 'You do not have access to the support inbox.', previous: 'Previous', next: 'Next', customer: 'Customer', team: 'Fondeka team', saving: 'Saving…', loading: 'Loading…', remove: 'Remove', unread: 'Unread conversations', moreFiles: 'Attach up to five files.', frozen: 'Delivery could not be confirmed. Retry this same message to avoid sending it twice.', noMessages: 'No messages yet.', fileFailed: 'The file could not be uploaded. Please try again.', activityEmpty: 'No activity yet.', subject: 'Subject', oldest: 'Oldest first', latest: 'Latest first', close: 'Close', inbox: 'Inbox', filters: 'Filters', searchShort: 'Search conversations…', queues: 'Conversation queues', selectTitle: 'Select a conversation', selectHint: 'Select a customer from the inbox to see their messages and continue the conversation.', back: 'Back to inbox', conversation: 'Conversation', details: 'Conversation details', account: 'Account', email: 'Email', countryLabel: 'Country', replyHint: 'Visible to the customer', notePlaceholder: 'Write a private note…', sendReply: 'Send reply', addNote: 'Add note', page: 'Page', messages: 'Messages', emptyHint: 'Try a different search or adjust your filters.', clearFilters: 'Clear filters' },
   fr: { title: 'Service client', OPEN: 'À répondre', PENDING: 'En attente du client', RESOLVED: 'Résolue', all: 'Toutes les conversations', mine: 'Mes conversations', unassigned: 'Non attribuée', search: 'Rechercher nom, e-mail, compte ou sujet', country: 'Code pays', empty: 'Aucune conversation.', select: 'Choisissez une conversation pour lire et répondre.', reply: 'Répondre au client', note: 'Note interne', noteHint: 'Seuls les administrateurs voient cette note et ses fichiers.', message: 'Écrivez votre message…', send: 'Envoyer', retry: 'Réessayer le même message', sending: 'Envoi…', attach: 'Joindre un média ou PDF', uploading: 'Téléversement…', unavailable: 'Les pièces jointes ne sont pas encore configurées.', invalidFile: 'Choisissez une image, vidéo, un audio ou PDF pris en charge dans la limite autorisée.', older: 'Charger les messages précédents', refresh: 'Actualiser', assign: 'Attribuée à', status: 'Statut', history: 'Historique', readOnly: 'Vous avez un accès en lecture seule.', denied: 'Vous n’avez pas accès à la messagerie.', previous: 'Précédent', next: 'Suivant', customer: 'Client', team: 'Équipe Fondeka', saving: 'Enregistrement…', loading: 'Chargement…', remove: 'Retirer', unread: 'Conversations non lues', moreFiles: 'Joignez jusqu’à cinq fichiers.', frozen: 'L’envoi n’a pas pu être confirmé. Réessayez ce même message pour éviter un double envoi.', noMessages: 'Aucun message.', fileFailed: 'Le fichier n’a pas pu être envoyé. Veuillez réessayer.', activityEmpty: 'Aucune activité.', subject: 'Sujet', oldest: 'Les plus anciennes', latest: 'Les plus récentes', close: 'Fermer', inbox: 'Messagerie', filters: 'Filtres', searchShort: 'Rechercher une conversation…', queues: 'Files de conversations', selectTitle: 'Choisir une conversation', selectHint: 'Sélectionnez un client dans la messagerie pour lire ses messages et poursuivre la conversation.', back: 'Retour à la messagerie', conversation: 'Conversation', details: 'Détails de la conversation', account: 'Compte', email: 'E-mail', countryLabel: 'Pays', replyHint: 'Visible par le client', notePlaceholder: 'Rédigez une note privée…', sendReply: 'Envoyer la réponse', addNote: 'Ajouter la note', page: 'Page', messages: 'Messages', emptyHint: 'Essayez une autre recherche ou ajustez les filtres.', clearFilters: 'Effacer les filtres' }
 };
+copy.en = { ...copy.en, replyShort: 'Reply', noteShort: 'Note', private: 'Private · admins only', dashboardMenu: 'Dashboard menu' };
+copy.fr = { ...copy.fr, replyShort: 'Répondre', noteShort: 'Note', private: 'Privée · admins seuls', dashboardMenu: 'Menu du tableau de bord' };
+export const supportCopy = copy;
 
 function SupportIcon({ name, size = 18, ...props }) {
   const paths = {
@@ -32,7 +37,8 @@ function SupportIcon({ name, size = 18, ...props }) {
     send: <><path d="m3 3 18 9-18 9 3-9-3-9Z" /><path d="M6 12h15" /></>,
     file: <><path d="M14 3H5v18h14V8l-5-5Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
     check: <path d="m5 12 4 4L19 6" />,
-    close: <path d="m6 6 12 12M6 18 18 6" />
+    close: <path d="m6 6 12 12M6 18 18 6" />,
+    more: <><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></>
   };
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" {...props}>{paths[name]}</svg>;
 }
@@ -80,6 +86,9 @@ export function SupportInboxView({ session }) {
   const [search, setSearch] = useState(''); const [data, setData] = useState(null); const [counts, setCounts] = useState({});
   const [selected, setSelected] = useState(null); const [error, setError] = useState(''); const [refreshing, setRefreshing] = useState(false);
   const drafts = useRef(new Map());
+  const viewport = useRef(null), rowRefs = useRef(new Map()), lastSelected = useRef(null);
+  useSupportViewport(viewport, permissions.canRead);
+  useEffect(() => { if (!selected && lastSelected.current) rowRefs.current.get(lastSelected.current)?.focus({ preventScroll: true }); }, [selected]);
   const queues = useRef(null), filterDetails = useRef(null), inboxControls = useRef(null);
   useEffect(() => {
     const close = event => {
@@ -109,7 +118,7 @@ export function SupportInboxView({ session }) {
   const queueOptions = ['', 'OPEN', 'PENDING', 'RESOLVED'].map(status => ({ status, label: status ? text[status] : text.all, count: status ? counts[status.toLowerCase()] ?? '—' : allCount }));
   const currentQueue = queueOptions.find(option => option.status === query.status);
   const refresh = async () => { if (refreshing) return; setRefreshing(true); try { await load(); } finally { setRefreshing(false); } };
-  return <section className={styles.inbox} data-view={selected ? 'conversation' : 'inbox'}>
+  return <section ref={viewport} className={styles.inbox} data-view={selected ? 'conversation' : 'inbox'}>
     <h1 className="sr-only">{text.title}</h1>
     {error && <p role="alert" className={styles.error}>{error}</p>}
     <div className={styles.workspace} data-view={selected ? 'conversation' : 'inbox'}>
@@ -135,7 +144,7 @@ export function SupportInboxView({ session }) {
           </details>
           </div>
         </div>
-        <div className={styles.conversations}>{!data ? <SupportEmpty title={text.loading} loading /> : !data.content.length ? <SupportEmpty title={text.empty}>{text.emptyHint}</SupportEmpty> : data.content.map(item => <button type="button" key={item.id} className={`${styles.conversationRow} ${selected === item.id ? styles.selected : ''} ${item.unreadCount > 0 ? styles.unreadRow : ''}`} aria-current={selected === item.id ? 'true' : undefined} onClick={() => setSelected(item.id)}>
+        <div className={styles.conversations}>{!data ? <SupportEmpty title={text.loading} loading /> : !data.content.length ? <SupportEmpty title={text.empty}>{text.emptyHint}</SupportEmpty> : data.content.map(item => <button type="button" key={item.id} ref={element => { if (element) rowRefs.current.set(item.id, element); else rowRefs.current.delete(item.id); }} className={`${styles.conversationRow} ${selected === item.id ? styles.selected : ''} ${item.unreadCount > 0 ? styles.unreadRow : ''}`} aria-current={selected === item.id ? 'true' : undefined} onClick={() => { lastSelected.current = item.id; setSelected(item.id); }}>
           <span className={styles.avatar}>{initials(item.customerName || text.customer)}</span>
           <span className={styles.conversationContent}>
             <span className={styles.conversationTop}><span className={styles.conversationName}><strong title={item.customerName || text.customer}>{item.customerName || text.customer}</strong>{item.countryCode && <span className={styles.country} aria-label={`${text.countryLabel}: ${item.countryCode}`}>{item.countryCode}</span>}</span><time dateTime={item.updatedAt} title={new Date(item.updatedAt).toLocaleString(locale)}>{shortTime(item.updatedAt, locale)}</time></span>
@@ -155,6 +164,17 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
   const saved = drafts.get(id);
   const [body, setBody] = useState(saved?.body || ''), [files, setFiles] = useState(saved?.files || []), [internalNote, setInternalNote] = useState(saved?.internalNote || false), [retry, setRetry] = useState(saved?.retry || null);
   const [events, setEvents] = useState(null); const mounted = useRef(true), writeLock = useRef(false), scroll = useRef(null), nearBottom = useRef(true), lastRead = useRef(0);
+  const [mobilePanel, setMobilePanel] = useState(null), [historyLoading, setHistoryLoading] = useState(false);
+  const composerInput = useRef(null), heading = useRef(null);
+  useSupportComposer(composerInput, body, Boolean(thread), scroll, nearBottom);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const media = window.matchMedia?.('(max-width: 860px)');
+    const resize = () => { if (!media?.matches) setMobilePanel(null); };
+    media?.addEventListener?.('change', resize);
+    return () => media?.removeEventListener?.('change', resize);
+  }, []);
+  useEffect(() => { if (thread && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 860px)').matches) heading.current?.focus({ preventScroll: true }); }, [Boolean(thread)]); // eslint-disable-line react-hooks/exhaustive-deps
   const initialized = useRef(false);
   useEffect(() => { drafts.set(id, { body, files, internalNote, retry }); }, [drafts, id, body, files, internalNote, retry]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -181,6 +201,15 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
     try { const next = await api.support.update(id, { version: thread.version, status: thread.status, assignedAdminId: thread.assignedAdminId, ...changes }); if (mounted.current) { setThread(next); onChange(); } }
     catch (e) { if (mounted.current) { setError(e.message); await load(); } } finally { writeLock.current = false; if (mounted.current) setBusy(false); }
   };
+  const showHistory = async (inSheet = false) => {
+    if (historyLoading) return;
+    if (inSheet) setMobilePanel('history');
+    else if (events) { setEvents(null); return; }
+    setHistoryLoading(true);
+    try { const result = await api.support.events(id); if (mounted.current) setEvents(result); }
+    catch (e) { if (mounted.current) setError(e.message); }
+    finally { if (mounted.current) setHistoryLoading(false); }
+  };
   const attach = async (event) => {
     const picked = [...event.target.files]; event.target.value = '';
     if (!picked.length || uploading || busy || retry) return;
@@ -203,16 +232,14 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
   if (!thread) return <div className={styles.thread}><div className={styles.threadNavigation}><button type="button" className={styles.backButton} onClick={onBack}><SupportIcon name="back" />{text.back}</button><DashboardMenuButton className={`${styles.menuButton} ${styles.mobileMenu}`} /></div>{error ? <p className={styles.error} role="alert">{error}</p> : <SupportEmpty title={text.loading} loading />}</div>;
   return <article className={styles.thread} aria-label={`${text.conversation}: ${thread.customerName || text.customer}`}>
     <header className={styles.threadHeader}>
-      <div className={styles.threadNavigation}><button type="button" className={styles.backButton} onClick={onBack}><SupportIcon name="back" size={16} />{text.back}</button><DashboardMenuButton className={`${styles.menuButton} ${styles.mobileMenu}`} /></div>
-      <div className={styles.threadIdentity}><span className={`${styles.avatar} ${styles.threadAvatar}`}>{initials(thread.customerName || text.customer)}</span><div><div className={styles.identityLine}><h2>{thread.customerName || text.customer}</h2><span className={styles.statusBadge} data-status={thread.status}>{text[thread.status]}</span></div><p>{thread.subject}</p></div><button type="button" className={`${styles.iconButton} ${events ? styles.activeButton : ''}`} aria-label={text.history} title={text.history} aria-expanded={Boolean(events)} onClick={async () => { try { setEvents(events ? null : await api.support.events(id)); } catch (e) { setError(e.message); } }}><SupportIcon name="history" /></button></div>
+      <div className={styles.threadIdentity}><button type="button" className={styles.threadBack} aria-label={text.back} title={text.back} onClick={onBack}><SupportIcon name="back" size={22} /></button><span className={`${styles.avatar} ${styles.threadAvatar}`}>{initials(thread.customerName || text.customer)}</span><div><div className={styles.identityLine}><h2 ref={heading} tabIndex={-1}>{thread.customerName || text.customer}</h2><span className={styles.statusBadge} data-status={thread.status}>{text[thread.status]}</span></div><p className={styles.threadSubject}>{thread.subject}</p></div><button type="button" className={styles.detailsTrigger} aria-label={text.details} title={text.details} aria-haspopup="dialog" aria-expanded={Boolean(mobilePanel)} onClick={() => setMobilePanel('details')}><SupportIcon name="more" size={22} /></button><button type="button" className={`${styles.iconButton} ${styles.desktopHistory} ${events ? styles.activeButton : ''}`} aria-label={text.history} title={text.history} aria-expanded={Boolean(events)} disabled={historyLoading} onClick={() => showHistory()}><SupportIcon name={historyLoading ? 'refresh' : 'history'} className={historyLoading ? styles.spinning : ''} /></button></div>
       <details className={styles.threadDetails}>
         <summary>{text.details}<SupportIcon name="chevron" size={14} /></summary>
-        <div className={styles.threadMeta}><Link href={`/dashboard/accounts/accounts/${thread.customerAccountId}`}>{text.account} #{thread.customerAccountId}<SupportIcon name="chevron" size={12} /></Link><span className={styles.metaDivider} /><span>{thread.countryCode}</span><span className={styles.metaDivider} /><span className={styles.customerEmail}>{thread.customerEmail}</span></div>
-        <div className={styles.controls}><label>{text.assign}<select aria-label={text.assign} value={thread.assignedAdminId || ''} disabled={!canWrite || busy} onChange={e => update({ assignedAdminId: e.target.value ? Number(e.target.value) : null })}><option value="">{text.unassigned}</option>{agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label><label>{text.status}<select aria-label={text.status} value={thread.status} disabled={!canWrite || busy} onChange={e => update({ status: e.target.value })}>{['OPEN', 'PENDING', 'RESOLVED'].map(value => <option key={value} value={value}>{text[value]}</option>)}</select></label><span className={styles.conversationReference}>#{id}</span></div>
+        <SupportThreadDetails thread={thread} id={id} text={text} agents={agents} canWrite={canWrite} busy={busy} onUpdate={update} />
       </details>
     </header>
     {error && <p role="alert" className={styles.error}>{error}</p>}
-    {events && <aside className={styles.audit}><div className={styles.auditHeading}><strong><SupportIcon name="history" size={16} />{text.history}</strong><button type="button" className={styles.iconButton} onClick={() => setEvents(null)} aria-label={text.close}><SupportIcon name="close" size={16} /></button></div>{events.length ? events.map(event => <div className={styles.auditEvent} key={event.id}><i /><div><strong>{event.actorReference}</strong><span>{event.eventType}{event.eventType === 'UPDATED' ? ` · ${text[event.details.status]} · #${event.details.assignedAdminId || '—'}` : ''}</span></div><time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString(locale)}</time></div>) : <p>{text.activityEmpty}</p>}</aside>}
+    {events && <SupportAudit events={events} text={text} locale={locale} onClose={() => setEvents(null)} />}
     <div className={styles.messages} aria-label={text.messages} ref={scroll} onScroll={e => { nearBottom.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 100; }}>
       {hasMore && <button type="button" className={styles.olderButton} disabled={busy} onClick={older}><SupportIcon name="history" size={14} />{text.older}</button>}
       {!messages.length && <SupportEmpty title={text.noMessages} />}
@@ -224,14 +251,32 @@ export function SupportThread({ id, drafts = new Map(), canWrite, text, locale, 
         </div>
       </Fragment>)}
     </div>
-    {!canWrite ? <div className={styles.readOnly}><SupportIcon name="lock" size={16} />{text.readOnly}</div> : <div className={styles.composerWrap}><form onSubmit={send} className={`${styles.composer} ${internalNote ? styles.noteComposer : ''}`}>
-      <div className={styles.composerHeader}><div className={styles.composerTabs}><button type="button" disabled={busy || Boolean(retry)} aria-pressed={!internalNote} onClick={() => setInternalNote(false)}><SupportIcon name="reply" size={15} />{text.reply}</button><button type="button" disabled={busy || Boolean(retry)} aria-pressed={internalNote} onClick={() => setInternalNote(true)}><SupportIcon name="note" size={15} />{text.note}</button></div><span className={styles.visibilityHint}><SupportIcon name={internalNote ? 'lock' : 'chat'} size={12} />{internalNote ? text.noteHint : text.replyHint}</span></div>
+    {!canWrite ? <div className={styles.readOnly}><SupportIcon name="lock" size={16} />{text.readOnly}</div> : <div className={styles.composerWrap}><form onSubmit={send} className={`${styles.composer} ${internalNote ? styles.noteComposer : ''}`} data-retry={Boolean(retry)}>
+      <div className={styles.composerHeader}><div className={styles.composerTabs}><button type="button" disabled={busy || Boolean(retry)} aria-label={text.reply} aria-pressed={!internalNote} onClick={() => setInternalNote(false)}><SupportIcon name="reply" size={15} /><span className={styles.desktopLabel}>{text.reply}</span><span className={styles.mobileLabel}>{text.replyShort}</span></button><button type="button" disabled={busy || Boolean(retry)} aria-label={text.note} aria-pressed={internalNote} onClick={() => setInternalNote(true)}><SupportIcon name="note" size={15} /><span className={styles.desktopLabel}>{text.note}</span><span className={styles.mobileLabel}>{text.noteShort}</span></button></div><span className={styles.visibilityHint} title={internalNote ? text.noteHint : text.replyHint}><SupportIcon name={internalNote ? 'lock' : 'chat'} size={12} /><span className={styles.desktopLabel}>{internalNote ? text.noteHint : text.replyHint}</span><span className={styles.mobileLabel}>{internalNote ? text.private : text.replyHint}</span></span></div>
       {retry && <p role="status" className={styles.retryHint}>{text.frozen}</p>}
-      <textarea aria-label={internalNote ? text.note : text.reply} placeholder={internalNote ? text.notePlaceholder : text.message} rows={2} maxLength={8000} value={body} disabled={busy || Boolean(retry)} onChange={e => setBody(e.target.value)} />
+      <textarea ref={composerInput} aria-label={internalNote ? text.note : text.reply} placeholder={internalNote ? text.notePlaceholder : text.message} rows={1} maxLength={8000} value={body} disabled={busy || Boolean(retry)} onChange={e => setBody(e.target.value)} />
       {files.length > 0 && <div className={styles.fileList}>{files.map(file => <span key={file.id}><SupportIcon name="file" size={14} />{file.name}<button type="button" aria-label={`${text.remove} ${file.name}`} disabled={busy || Boolean(retry)} onClick={() => setFiles(current => current.filter(f => f.id !== file.id))}><SupportIcon name="close" size={14} /></button></span>)}</div>}
-      <div className={styles.composerActions}><label className={`${styles.filePicker} ${!config?.mediaEnabled || busy || uploading || retry ? styles.fileDisabled : ''}`} title={text.attach}><SupportIcon name={uploading ? 'refresh' : 'attach'} className={uploading ? styles.spinning : ''} size={18} /><span>{uploading ? text.uploading : text.attach}</span><input type="file" aria-label={text.attach} multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/x-m4v,audio/*,application/pdf" onChange={attach} disabled={!config?.mediaEnabled || busy || uploading || Boolean(retry)} /></label><small>{config?.mediaEnabled ? `${Math.floor(config.maxAttachmentBytes / 1048576)} ${locale.startsWith('fr') ? 'Mo · 5 fichiers' : 'MB · 5 files'}` : text.unavailable}</small><button type="submit" className={styles.sendButton} disabled={busy || uploading || !retry && !body.trim() && !files.length}>{busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply}<SupportIcon name={internalNote ? 'note' : 'send'} size={15} /></button></div>
+      <div className={styles.composerActions}><label className={`${styles.filePicker} ${!config?.mediaEnabled || busy || uploading || retry ? styles.fileDisabled : ''}`} title={text.attach}><SupportIcon name={uploading ? 'refresh' : 'attach'} className={uploading ? styles.spinning : ''} size={18} /><span>{uploading ? text.uploading : text.attach}</span><input type="file" aria-label={text.attach} multiple accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/x-m4v,audio/*,application/pdf" onChange={attach} disabled={!config?.mediaEnabled || busy || uploading || Boolean(retry)} /></label><small>{config?.mediaEnabled ? `${Math.floor(config.maxAttachmentBytes / 1048576)} ${locale.startsWith('fr') ? 'Mo · 5 fichiers' : 'MB · 5 files'}` : text.unavailable}</small><button type="submit" className={styles.sendButton} aria-label={busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply} title={busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply} disabled={busy || uploading || !retry && !body.trim() && !files.length}><span className={styles.sendLabel}>{busy ? text.sending : retry ? text.retry : internalNote ? text.addNote : text.sendReply}</span><SupportIcon name={busy || retry ? 'refresh' : internalNote ? 'note' : 'send'} className={busy ? styles.spinning : ''} size={18} /></button></div>
     </form></div>}
+    {mobilePanel && <ContentModal title={mobilePanel === 'details' ? text.details : text.history} onClose={() => setMobilePanel(null)} closeLabel={text.close} closeActionLabel={text.close} className={styles.mobileSheet}>
+      {mobilePanel === 'details' ? <><SupportThreadDetails thread={thread} id={id} text={text} agents={agents} canWrite={canWrite} busy={busy} onUpdate={update} /><button type="button" className={styles.sheetAction} onClick={() => showHistory(true)}><SupportIcon name="history" />{text.history}<SupportIcon name="chevron" size={16} /></button><DashboardMenuButton className={styles.sheetAction} onNavigate={() => setMobilePanel(null)}>{text.dashboardMenu}</DashboardMenuButton></> : historyLoading ? <SupportEmpty title={text.loading} loading /> : <SupportAudit events={events || []} text={text} locale={locale} inSheet />}
+      {error && <p className={styles.error} role="alert">{error}</p>}
+    </ContentModal>}
   </article>;
+}
+
+export function SupportThreadDetails({ thread, id, text, agents, canWrite, busy, onUpdate }) {
+  return <div className={styles.detailsBody}>
+    <div className={styles.mobileSubject}><small>{text.subject}</small><p>{thread.subject}</p></div>
+    <div className={styles.threadMeta}><Link href={`/dashboard/accounts/accounts/${thread.customerAccountId}`}>{text.account} #{thread.customerAccountId}<SupportIcon name="chevron" size={12} /></Link><span className={styles.metaDivider} /><span>{thread.countryCode}</span><span className={styles.metaDivider} /><span className={styles.customerEmail}>{thread.customerEmail}</span></div>
+    <div className={styles.controls}><label>{text.assign}<select aria-label={text.assign} value={thread.assignedAdminId || ''} disabled={!canWrite || busy} onChange={e => onUpdate({ assignedAdminId: e.target.value ? Number(e.target.value) : null })}><option value="">{text.unassigned}</option>{agents.map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}</select></label><label>{text.status}<select aria-label={text.status} value={thread.status} disabled={!canWrite || busy} onChange={e => onUpdate({ status: e.target.value })}>{['OPEN', 'PENDING', 'RESOLVED'].map(value => <option key={value} value={value}>{text[value]}</option>)}</select></label><span className={styles.conversationReference}>#{id}</span></div>
+  </div>;
+}
+function SupportAudit({ events, text, locale, onClose, inSheet = false }) {
+  return <aside className={`${styles.audit} ${inSheet ? styles.sheetAudit : styles.desktopAudit}`}>
+    {!inSheet && <div className={styles.auditHeading}><strong><SupportIcon name="history" size={16} />{text.history}</strong><button type="button" className={styles.iconButton} onClick={onClose} aria-label={text.close}><SupportIcon name="close" size={16} /></button></div>}
+    {events.length ? events.map(event => <div className={styles.auditEvent} key={event.id}><i /><div><strong>{event.actorReference}</strong><span>{event.eventType}{event.eventType === 'UPDATED' ? ` · ${text[event.details.status]} · #${event.details.assignedAdminId || '—'}` : ''}</span></div><time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString(locale)}</time></div>) : <p>{text.activityEmpty}</p>}
+  </aside>;
 }
 
 function SupportAttachment({ file }) {
