@@ -44,7 +44,7 @@ export function CardRiskWorkspace({ adminId }) {
     window.history?.replaceState(null, '', `${riskHref(value)}${active === 'policies' ? '#product-enrollment' : ''}`);
   };
   return <div className={styles.page}>
-    <header className={styles.header}><div><h1>{text('riskTitle')}</h1><p>{text('riskHelp')}</p></div><Link className="btn-neutral btn-sm" href="/dashboard/cards/anchor-fees">← {text('riskBack')}</Link></header>
+    <header className={styles.header}><div><h1>{text('riskTitle')}</h1><p>{text('riskHelp')}</p></div><div className={styles.actions}><Link className="btn-neutral btn-sm" href="/dashboard/cards/fee-recoveries">{text('recoverUnpaidFees')}</Link><Link className="btn-neutral btn-sm" href="/dashboard/cards/anchor-fees">← {text('riskBack')}</Link></div></header>
     <Notice error>{overviewError ? feeFailure(overviewError, text) : null}</Notice>
     <section className={styles.riskOverview} aria-label={text('riskTitle')}>
       {[['outstanding_minor', 'riskOutstanding'], ['unrecovered_cost_minor', 'riskUnrecovered'], ['waived_provider_cost_minor', 'riskWaived'], ['collected_fondeka_fee_minor', 'riskCollected']].map(([key, label]) => <div key={key} className="card"><span>{text(label)}</span><strong>{exposure ? formatFeeAmount(exposure[key], locale, true) : '—'}</strong></div>)}

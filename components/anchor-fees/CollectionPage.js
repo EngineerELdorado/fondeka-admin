@@ -43,7 +43,7 @@ export function CollectionWorkspace() {
   };
   const unread = settingsStatus === 'error' ? 'settingsUnavailable' : 'loading';
   return <div className={styles.page}>
-    <header className={styles.header}><div><h1>{text('workspaceTitle')}</h1><p>{text('workspaceHelp')}</p></div><div className={styles.actions}><Link href="/dashboard/cards/fee-protection" className="btn-neutral btn-sm">{text('riskTitle')}</Link><Link href="/dashboard/cards/card-providers" className="btn-neutral btn-sm">← {text('back')}</Link></div></header>
+    <header className={styles.header}><div><h1>{text('workspaceTitle')}</h1><p>{text('workspaceHelp')}</p></div><div className={styles.actions}><Link href="/dashboard/cards/fee-recoveries" className="btn-neutral btn-sm">{text('recoverUnpaidFees')}</Link><Link href="/dashboard/cards/fee-protection" className="btn-neutral btn-sm">{text('riskTitle')}</Link><Link href="/dashboard/cards/card-providers" className="btn-neutral btn-sm">← {text('back')}</Link></div></header>
     <div className={styles.savedStatus} aria-label={text('savedStatus')}>
       <div><span>{text('collectionState')}</span><strong>{text(!settings ? unread : settings.enabled ? 'on' : 'off')}</strong></div>
       <div><span>{text('monthlyCollection')}</span><strong>{text(!settings ? unread : settings.maintenanceMode === 'MANUAL' ? 'monthlyReviewMode' : settings.maintenanceMode === 'AUTOMATIC' ? 'monthlyAutomaticMode' : 'notSet')}</strong></div>

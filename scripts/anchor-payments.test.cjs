@@ -92,6 +92,12 @@ test('opening the payment tab only reads observations and scan status, preservin
   const hrefs = f.view.nodes().filter(node => node.type === 'a').map(node => node.props.href); assert.ok(hrefs.includes('/dashboard/cards/cards?cardId=7')); assert.ok(hrefs.includes('/dashboard/accounts/accounts/9'));
 });
 
+test('zero-value declines remain visible with their provider state and decline reason without assessing a fee', async t => {
+  const declined = { ...payment, payment_id: 'declined-anc_pay', provider_status: 'DECLINED', authorized_minor: '0', settled_minor: '0', fee_review_reason: null, decline_reason: 'insufficient_funds' };
+  const f = await panel(t, { list: () => [declined] });assert.match(f.view.text(), /declined-anc_pay/);assert.match(f.view.text(), /DECLINED/);assert.match(f.view.text(), /Decline reason: insufficient_funds/);assert.match(f.view.text(), /0.00 USD/);assert.equal(f.calls.scan, 0);assert.deepEqual(f.calls.reconcile, []);
+  const h = await helpers;assert.throws(() => h.checkedAnchorPayments([{ ...declined, decline_reason: { code: 'insufficient_funds' } }]));
+});
+
 test('hidden payment tabs do no background reads; entering the tab loads current evidence', async t => {
   const f = await panel(t, { visible: false }); assert.equal(f.calls.list.length, 0); assert.equal(f.calls.status, 0);
   f.props.visible = true; await f.view.flush(); assert.equal(f.calls.list.length, 1);
