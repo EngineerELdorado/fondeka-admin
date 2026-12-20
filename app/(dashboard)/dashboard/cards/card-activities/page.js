@@ -4,10 +4,13 @@ import { regulatorVisibleFields } from '@/lib/regulator-presentation';
 
 import { useAuth } from '@/contexts/AuthContext';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
+import { cardMoney } from '@/lib/card-fee-reporting';
+import { TransactionLink, useFeeText } from '@/components/anchor-fees/Common';
+import { CardFeeAccountingStatus } from '@/components/anchor-fees/TransactionFees';
 
 const emptyState = { cardId: '', activityType: '', transactionId: '' };
 
@@ -48,7 +51,10 @@ const cardProviderLabel = (row) => {
 };
 
 export default function CardActivitiesPage() {
+  const { text, locale } = useFeeText();
   const [rows, setRows] = useState([]);
+  const [pageMeta, setPageMeta] = useState({ totalPages: null, totalElements: null });
+  const listRequest = useRef(0);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
   const [loading, setLoading] = useState(false);
@@ -62,6 +68,7 @@ export default function CardActivitiesPage() {
   const [confirmDelete, setConfirmDelete] = useState(null);
 
   const fetchRows = async () => {
+    const request = ++listRequest.current;
     setLoading(true);
     setError(null);
     try {
@@ -69,17 +76,23 @@ export default function CardActivitiesPage() {
       params.set('page', String(page));
       params.set('size', String(size));
       const res = await api.cardActivities.list(params);
+      if (request !== listRequest.current) return;
       const list = Array.isArray(res) ? res : res?.content || [];
       setRows(list || []);
+      const metadata = res?.page || res;
+      setPageMeta({ totalPages: Number.isFinite(metadata?.totalPages) ? metadata.totalPages : null, totalElements: Number.isFinite(metadata?.totalElements) ? metadata.totalElements : null });
     } catch (err) {
+      if (request !== listRequest.current) return;
+      setRows([]); setPageMeta({ totalPages: null, totalElements: null });
       setError(err.message);
     } finally {
-      setLoading(false);
+      if (request === listRequest.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchRows();
+    return () => { listRequest.current++; };
   }, [page, size]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const columns = useMemo(() => [
@@ -87,7 +100,12 @@ export default function CardActivitiesPage() {
     { key: 'cardId', label: 'Card ID' },
     { key: 'cardProviderName', label: 'Provider', render: (row) => cardProviderLabel(row) },
     { key: 'activityType', label: 'Type' },
-    { key: 'transactionId', label: 'Transaction ID' },
+    { key: 'action', label: text('reportAction'), priority: 1, render: row => row.action === 'CARD_SERVICE_FEE' ? text('reportFeeAction') : row.action?.replace(/_/g, ' ') || '—' },
+    { key: 'status', label: text('reportStatus'), priority: 0, render: row => <CardFeeAccountingStatus status={row.status} /> },
+    { key: 'amount', label: text('reportAmount'), priority: 0, render: row => cardMoney(row.amount, row.currency, locale) },
+    { key: 'transactionId', label: text('reportTransaction'), priority: 1, render: row => <TransactionLink id={row.transactionId} label={row.transactionId ? `#${row.transactionId}` : '—'} /> },
+    { key: 'originTransactionId', label: text('reportOriginal'), render: row => row.originTransactionId ? <TransactionLink id={row.originTransactionId} label={`#${row.originTransactionId}`} /> : '—' },
+    { key: 'note', label: text('reportNote') },
     {
       key: 'actions',
       label: 'Actions',
@@ -99,7 +117,7 @@ export default function CardActivitiesPage() {
         </div>
       )
     }
-  ], []);
+  ], [text, locale]);
 
   const openCreate = () => {
     setDraft(emptyState);
@@ -190,8 +208,8 @@ export default function CardActivitiesPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          <div style={{ fontWeight: 800, fontSize: '20px' }}>Card Activities</div>
-          <div style={{ color: 'var(--muted)' }}>Track deposits and withdrawals for cards.</div>
+          <div style={{ fontWeight: 800, fontSize: '20px' }}>{text('reportActivityTitle')}</div>
+          <div style={{ color: 'var(--muted)' }}>{text('reportActivityHelp')}</div>
         </div>
         <Link href="/dashboard/cards" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           ← Cards hub
@@ -201,11 +219,11 @@ export default function CardActivitiesPage() {
       <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
         <div>
           <label htmlFor="page">Page</label>
-          <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Number(e.target.value))} />
+          <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Math.max(0, Math.trunc(Number(e.target.value) || 0)))} />
         </div>
         <div>
           <label htmlFor="size">Size</label>
-          <input id="size" type="number" min={1} value={size} onChange={(e) => setSize(Number(e.target.value))} />
+          <input id="size" type="number" min={1} max={200} value={size} onChange={(e) => { setSize(Math.max(1, Math.min(200, Math.trunc(Number(e.target.value) || 20)))); setPage(0); }} />
         </div>
         <button type="button" onClick={fetchRows} disabled={loading} className="btn-primary">
           {loading ? 'Loading…' : 'Refresh'}
@@ -218,7 +236,7 @@ export default function CardActivitiesPage() {
       {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}
       {info && <div className="card" style={{ color: '#15803d', fontWeight: 700 }}>{info}</div>}
 
-      <DataTable columns={columns} rows={rows} page={page} pageSize={size} onPageChange={setPage} emptyLabel="No card activities found" />
+      <DataTable columns={columns} rows={rows} page={page} pageSize={size} totalPages={pageMeta.totalPages} totalElements={pageMeta.totalElements} onPageChange={setPage} emptyLabel="No card activities found" />
 
       {showCreate && (
         <Modal title="Add card activity" onClose={() => setShowCreate(false)}>
@@ -249,7 +267,12 @@ export default function CardActivitiesPage() {
               { label: 'Provider', value: cardProviderLabel(selected) },
               { label: 'Card provider ID', value: selected?.cardProviderId ?? selected?.providerId },
               { label: 'Activity type', value: selected?.activityType },
-              { label: 'Transaction ID', value: selected?.transactionId }
+              { label: text('reportTransaction'), value: <TransactionLink id={selected?.transactionId} label={selected?.transactionId ? `#${selected.transactionId}` : '—'} /> },
+              { label: text('reportOriginal'), value: selected?.originTransactionId ? <TransactionLink id={selected.originTransactionId} label={`#${selected.originTransactionId}`} /> : '—' },
+              { label: text('reportAction'), value: selected?.action === 'CARD_SERVICE_FEE' ? text('reportFeeAction') : selected?.action },
+              { label: text('reportStatus'), value: <CardFeeAccountingStatus status={selected?.status} /> },
+              { label: text('reportAmount'), value: cardMoney(selected?.amount, selected?.currency, locale) },
+              { label: text('reportNote'), value: selected?.note }
             ]}
           />
         </Modal>

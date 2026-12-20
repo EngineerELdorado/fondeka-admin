@@ -15,4 +15,4 @@ export function Field({ label, children, hint }) {
 }
 export function Notice({ children, error = false }) { return children ? <div className={error ? styles.error : styles.notice} role={error ? 'alert' : 'status'}>{children}</div> : null; }
 export function FeeStatus({ status }) { const { text } = useFeeText(); return <span className={styles.badge} data-tone={status === 'COMPLETED' ? 'success' : ['FAILED', 'REVIEW_REQUIRED'].includes(status) ? 'warning' : 'neutral'}>{text(status)}</span>; }
-export function TransactionLink({ id, label }) { const href = feeTransactionHref(id); return href ? <Link className={styles.link} href={href}>{label} ↗</Link> : null; }
+export function TransactionLink({ id, label, timeline = false }) { const href = feeTransactionHref(id, timeline ? 'timeline' : 'details'); return href ? <Link className={styles.link} href={href}>{label} ↗</Link> : null; }

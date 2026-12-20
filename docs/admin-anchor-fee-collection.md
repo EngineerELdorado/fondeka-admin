@@ -51,6 +51,20 @@ SUBMITTED means the worker is handling approved rows. QUEUED means that pass fin
 
 Charges use a plain-array offset list with no inferred global totals. Their saved description and revenue destination are preserved in details. Purchase/decline fees link to their originating transaction; monthly and standalone manual fees link to their accounting entry. Card service fee entries display the total gross fee rather than their zero principal or Fondeka's revenue component. Existing card detail permissions still apply to card links. Charge details and timelines show provider cost separately from Fondeka revenue. A missing historical split is unavailable, rather than assumed zero.
 
+## Purchase and fee transaction reporting
+
+Admin transaction lists and card activities retain standalone `CARD_SERVICE_FEE` rows, including attached fees, with the backend's pagination and counts. Each row keeps its own reference, accounting transaction ID, amount and collection status. The displayed fee amount uses the full card debit, not the zero accounting principal. Card activities show the returned action, status, amount, note and separate links to the fee and its original transaction.
+
+Purchases show the server's `cardFeeSummary`: collected fees, recovered provider cost, collected Fondeka revenue, pending fees and fees requiring review. These are USD major units, preserved as decimal strings. The related-fees table shows each saved allocation and recognized revenue, with links to that fee's own details and timeline. Missing money values remain unavailable. The dashboard never adds related rows to the summary: they describe the same accounting entries.
+
+A merchant purchase may still be processing while a fee is collected. Review, pending, failed and canceled fees are not presented as collected revenue. A standalone fee's detail panel shows its own accounting status and provider/Fondeka allocation, plus explicit links to the original purchase when `originTransactionId` is supplied.
+
+Transaction links use `transactionId` with an explicit `view=details` or `view=timeline`. The page loads that exact resource and rejects a different returned ID; it does not redirect an attached fee to its parent. Plain transaction-ID filters retain their list behavior. Stale detail, receipt and timeline responses cannot replace a different selected transaction.
+
+`CARD_FEE_LINKED` identifies a linked accounting entry without claiming collection. `CARD_FEE_STATUS` shows the supplied charge status, error and cent-based allocation. `RELATED_CARD_TRANSACTION` explicitly links to the original timeline where the provider exchanges are recorded; existing events on the fee remain visible. Provider request/response evidence and reconstructed-capture labels stay in the normal investigation timeline. Opening these links performs reads only and never retries a provider charge.
+
+`scripts/card-fee-reporting.test.cjs` checks exact money, server-owned rollups, independent purchase/fee statuses, fee/original navigation, stale responses, pagination, English/French labels and timeline amounts using synthetic data. Deploy the backend reporting contract before relying on its new fields; this dashboard change does not perform the production recoveries described in the backend guide.
+
 ## One-off fees
 
 Use **Charge one card** on the Anchor page, or **One-off card fee** in card details to prefill the internal card ID. Both ADMIN and SUPER_ADMIN full profiles can prepare a fee on the Anchor page. Existing card-detail access rules still apply. Enter the total card debit, an explicit provider cost (including 0.00 when appropriate) and a customer-visible reason. An optional original purchase transaction ID is available under its own disclosure. Review the existing fees and allocation, then explicitly queue the request. New requests require collection to be enabled with a revenue account; automatic rules may remain off.

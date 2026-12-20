@@ -8,7 +8,9 @@ import TransactionStatusBadge from '@/components/TransactionStatusBadge';
 import ProviderEndpoint from '@/components/transactions/ProviderEndpoint';
 import AnchorFeeTimelineEvent from '@/components/anchor-fees/TimelineEvent';
 import CardFeeRecovery from '@/components/anchor-fees/CardFeeRecovery';
-import { feeAmountFields } from '@/lib/anchor-fee-collection';
+import TransactionFees, { CardFeeAmount, CardFeeSummary, OriginalCardTransaction } from '@/components/anchor-fees/TransactionFees';
+import { feeAmountFields, feeTransactionTarget } from '@/lib/anchor-fee-collection';
+import { useFeeText } from '@/components/anchor-fees/Common';
 
 import { CatalogSelect } from '@/components/CatalogSelect';
 import { RegulatorRecord, PresentationSelect, NonRegulatorContent, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
@@ -713,6 +715,7 @@ const resolvePageContent = (res) => {
 };
 
 export default function TransactionsPage() {
+  const { text: feeText } = useFeeText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { session, enableRegulatorMode } = useAuth();
@@ -756,6 +759,9 @@ export default function TransactionsPage() {
     return next;
   }, [searchParams]);
   const hasQueryFilters = Object.keys(queryFilters).length > 0;
+  const linkedTarget = useMemo(() => feeTransactionTarget(searchParams), [searchParams]);
+  const linkedTimeline = useRef(null), linkedRequest = useRef(0);
+  const [linkedReady, setLinkedReady] = useState(null);
   const [listData, setListData] = useState(null);
   const listRequest = useRef(0);
   const reviewMode = enableRegulatorMode === true;
@@ -791,6 +797,7 @@ export default function TransactionsPage() {
   const [investigationLoading, setInvestigationLoading] = useState(false);
   const [investigationError, setInvestigationError] = useState(null);
   const fundingSelection = useRef(null);
+  const detailRequest = useRef(0), investigationRequest = useRef(0);
   fundingSelection.current = { id: selected?.transactionId || selected?.id, open: showDetail, timeline: showInvestigation, review: enableRegulatorMode };
   const [accountSummary, setAccountSummary] = useState(null);
   const [accountLoading, setAccountLoading] = useState(false);
@@ -1151,12 +1158,14 @@ export default function TransactionsPage() {
 
   const loadReceipt = async (transactionId) => {
     if (!transactionId) return;
+    const current = () => fundingSelection.current?.open && String(fundingSelection.current.id) === String(transactionId);
     setReceiptLoading(true);
     setReceiptError(null);
     try {
       const res = await api.transactions.getReceipt(transactionId);
-      setReceipt(res || null);
+      if (current()) setReceipt(res || null);
     } catch (err) {
+      if (!current()) return;
       setReceipt(null);
       if (err?.status !== 404) {
         const message = err?.message || 'Failed to load receipt';
@@ -1164,7 +1173,7 @@ export default function TransactionsPage() {
         pushToast({ tone: 'error', message });
       }
     } finally {
-      setReceiptLoading(false);
+      if (current()) setReceiptLoading(false);
     }
   };
 
@@ -1493,7 +1502,7 @@ export default function TransactionsPage() {
         key: 'amount',
         label: 'Amount',
         priority: 1,
-        render: (row) => formatLocalAndUsd(feeAmountFields(row), 'amount', 'currency', 'usdAmount', true)
+        render: (row) => <div>{row.action === 'CARD_SERVICE_FEE' ? <CardFeeAmount transaction={row} /> : formatLocalAndUsd(row, 'amount', 'currency', 'usdAmount', true)}<NonRegulatorContent><CardFeeSummary transaction={row} compact /></NonRegulatorContent></div>
       },
       {
         key: 'paymentMethodName',
@@ -1571,13 +1580,18 @@ export default function TransactionsPage() {
     setShowInvestigation(true);
     setInvestigationLoading(true);
     setInvestigationError(null);
+    const request = ++investigationRequest.current;
+    const current = () => request === investigationRequest.current && fundingSelection.current?.open && String(fundingSelection.current.id) === String(transactionId);
     try {
       const res = await api.transactions.timeline(transactionId);
-      setInvestigation(res || null);
+      if (current()) {
+        if (res?.transactionId != null && String(res.transactionId) !== String(transactionId)) throw new Error(feeText('reportWrongTransaction'));
+        setInvestigation(res || null);
+      }
     } catch (err) {
-      setInvestigationError(err?.message || 'Failed to load transaction investigation timeline.');
+      if (current()) setInvestigationError(err?.message || 'Failed to load transaction investigation timeline.');
     } finally {
-      setInvestigationLoading(false);
+      if (current()) setInvestigationLoading(false);
     }
   };
 
@@ -1629,14 +1643,19 @@ export default function TransactionsPage() {
 
   const loadTransactionDetails = async (transactionId) => {
     if (!transactionId) return;
+    const request = ++detailRequest.current;
+    const current = () => request === detailRequest.current && String(fundingSelection.current?.id) === String(transactionId) && fundingSelection.current?.open;
     setDetailLoading(true);
     try {
       const res = await api.transactions.get(transactionId);
-      if (res) setSelected((prev) => ({ ...(prev || {}), ...(res || {}) }));
+      if (res && current()) {
+        if (res.transactionId != null && String(res.transactionId) !== String(transactionId) || res.transactionId == null && res.id != null && String(res.id) !== String(transactionId)) throw new Error(feeText('reportWrongTransaction'));
+        setSelected(previous => String(previous?.transactionId || previous?.id) === String(transactionId) ? { ...previous, ...res } : previous);
+      }
     } catch (err) {
-      pushToast({ tone: 'error', message: err?.message || 'Failed to load transaction details' });
+      if (current()) pushToast({ tone: 'error', message: err?.message || 'Failed to load transaction details' });
     } finally {
-      setDetailLoading(false);
+      if (current()) setDetailLoading(false);
     }
   };
 
@@ -1673,6 +1692,25 @@ export default function TransactionsPage() {
       loadBillStatusAuditLogs(transactionId);
     }
   }, [showDetail, selected?.transactionId, selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!linkedTarget || enableRegulatorMode !== false) return;
+    let active = true; const request = ++linkedRequest.current;
+    linkedTimeline.current = null; setLinkedReady(null);
+    api.transactions.get(linkedTarget.id).then(row => {
+      if (!active) return;
+      if (!row || String(row.transactionId || row.id) !== String(linkedTarget.id)) throw new Error(feeText('reportWrongTransaction'));
+      openDetail(row);
+      setLinkedReady({ id: linkedTarget.id, request });
+    }).catch(problem => { if (active) setError(problem.message); });
+    return () => { active = false; };
+  }, [linkedTarget, enableRegulatorMode, openDetail]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (linkedTarget?.view !== 'timeline' || linkedReady?.request !== linkedRequest.current || linkedReady.id !== linkedTarget.id || !showDetail || enableRegulatorMode !== false || String(selected?.transactionId || selected?.id) !== String(linkedTarget.id)) return;
+    const key = `${linkedReady.request}:${linkedTarget.id}:timeline`;
+    if (linkedTimeline.current === key) return;
+    linkedTimeline.current = key; loadInvestigationTimeline(selected);
+  }, [linkedTarget, linkedReady, showDetail, selected?.transactionId, selected?.id, enableRegulatorMode]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const canRefundSelected = useMemo(() => {
     if (!selected) return false;
@@ -2798,6 +2836,7 @@ export default function TransactionsPage() {
             }} />
             <CardFundingCheck transaction={selected} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
             <NonRegulatorContent><CardFeeRecovery transaction={selected} /></NonRegulatorContent>
+            <NonRegulatorContent><TransactionFees transaction={selected} /></NonRegulatorContent>
             <DetailGrid
               rows={[
                 { label: 'Transaction ID', value: selected?.transactionId || selected?.id },
@@ -3679,6 +3718,7 @@ export default function TransactionsPage() {
             />
 
             <CommerceContextPanel commerce={investigation?.transaction?.commerce} formatDate={formatDateTime} formatMoney={formatMoneyWithCurrency} />
+            <NonRegulatorContent><OriginalCardTransaction transaction={investigation} /></NonRegulatorContent>
 
             <div className="card transaction-timeline-panel">
               {investigation?.providerEventCount > 0 && !(Array.isArray(investigation?.timeline) && investigation.timeline.some((event) => normalizeEnumKey(event?.type) === 'PROVIDER_REQUEST')) && (

@@ -65,9 +65,10 @@ test('Anchor API preserves decimal JSON lexemes and uses no-store authenticated 
 async function panel(t, file, options = {}) {
   const h = await helpers, dictionaries = (await copy).anchorFeeCopy;
   const navigation = await load('lib/anchor-fee-navigation.js');
+  const report = await load('lib/card-fee-reporting.js');
   const common = await compileComponent(path.join(root, 'components/anchor-fees/Common.js'));
   const view = await mountComponent(path.join(root, file), { props: options.props || {}, exportName: options.exportName || 'default', modules: hooks => {
-    const modules = { '@/lib/api': { api: options.api || {} }, '@/lib/anchor-fee-collection': h, '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, initialized: true }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: (key, vars) => { let value = dictionaries[options.locale || 'en'][key.replace('anchorFees.', '')] || key; return value.replace(/\{\{(\w+)\}\}/g, (_, key) => vars?.[key]); } }) }, '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' }, './anchor-fees.module.css': css, './Settings': { __esModule: true, default: 'settings' }, './Rules': { __esModule: true, default: 'rules' }, './Charges': { __esModule: true, default: 'charges' }, './PaymentTools': { __esModule: true, default: 'payments' }, './ManualCharge': { __esModule: true, default: 'manual-charge' } };
+    const modules = { '@/lib/card-fee-reporting': report, '@/lib/api': { api: options.api || {} }, '@/lib/anchor-fee-collection': h, '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, initialized: true }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: (key, vars) => { let value = dictionaries[options.locale || 'en'][key.replace('anchorFees.', '')] || key; return value.replace(/\{\{(\w+)\}\}/g, (_, key) => vars?.[key]); } }) }, '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' }, './anchor-fees.module.css': css, './Settings': { __esModule: true, default: 'settings' }, './Rules': { __esModule: true, default: 'rules' }, './Charges': { __esModule: true, default: 'charges' }, './PaymentTools': { __esModule: true, default: 'payments' }, './ManualCharge': { __esModule: true, default: 'manual-charge' } };
     return { ...modules, '@/lib/anchor-fee-navigation': navigation, './MaintenanceBatches': { __esModule: true, default: 'maintenance-batches' }, './ProductPurchasePrices': { FeePricePreview: 'fee-price-preview' }, './Common': common(hooks, modules) };
   } }); t.after(() => view.unmount()); await view.flush();
   const field = name => view.nodes().find(node => node.props.name === name).props;
@@ -290,7 +291,7 @@ test('French one-off fees and charge timelines label the provider cost separatel
   await f.current().change('manualAmount', '2.00');await f.current().change('manualProviderCostAmount', '1.00');await f.current().change('manualReason', 'Frais approuvés');await f.current().submit();
   assert.equal(f.current().view.button('Mettre les frais en file').disabled, true);assert.match(f.current().view.text(), /Coût fournisseur/);assert.match(f.current().view.text(), /Revenu Fondeka/);
   const event = await panel(t, 'components/anchor-fees/TimelineEvent.js', { props: { event: { providerName: 'ANCHOR', operation: 'CARD_FEE_LINKED', payload: { amountMinor: '200', providerCostMinor: '100', fondekaRevenueMinor: '100', currency: 'USD', feeTransactionId: 41 } } } });
-  assert.match(event.view.text(), /Provider cost \(USD\): 1.00 USD/);assert.match(event.view.text(), /Fondeka revenue \(USD\): 1.00 USD/);
+  assert.match(event.view.text(), /Provider-cost allocation: 1.00 USD/);assert.match(event.view.text(), /Fondeka-fee allocation: 1.00 USD/);
 });
 
 test('monthly product pricing preserves inactive prices and requires its matching trigger', async () => {

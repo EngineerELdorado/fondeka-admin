@@ -22,9 +22,10 @@ const uuid = '7739101b-7dcd-4ac4-86df-0d67a7366b42';
 async function panel(t, file, options = {}) {
   const [fee, risk, copy, common] = await Promise.all([fees, helpers, dictionaries, compileComponent(path.join(root, 'components/anchor-fees/Common.js'))]);
   const locale = options.locale || 'en';
+  const report = await load('lib/card-fee-reporting.js');
   const view = await mountComponent(path.join(root, `components/anchor-fees/${file}.js`), { exportName: options.exportName || 'default', props: options.props, modules: hooks => {
     const modules = {
-      '@/lib/api': { api: options.api || {} }, '@/lib/anchor-fee-collection': fee, '@/lib/anchor-card-risk': risk,
+      '@/lib/card-fee-reporting': report, '@/lib/api': { api: options.api || {} }, '@/lib/anchor-fee-collection': fee, '@/lib/anchor-card-risk': risk,
       '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, initialized: true }) },
       '@/contexts/LocaleContext': { useLocale: () => ({ locale, t: (key, vars) => (copy[locale][key.replace('anchorFees.', '')] || key).replace(/\{\{(\w+)\}\}/g, (_, key) => vars?.[key]) }) },
       '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' },
