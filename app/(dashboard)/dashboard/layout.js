@@ -115,6 +115,7 @@ const navItems = [
   { href: '/dashboard/providers/maplerad/sandbox', labelKey: 'layout.nav.mapleradSandbox' },
   { href: '/dashboard/currency-circuit-breaker', labelKey: 'layout.nav.currencyCircuitBreaker' },
   { href: '/dashboard/cron-jobs', labelKey: 'layout.nav.cronJobs' },
+  { href: '/dashboard/deployments', labelKey: 'layout.nav.deployments', label: 'Deployments', readRoles: ['SUPER_ADMIN'], superAdminOnly: true },
   { href: '/dashboard/redis-caches', labelKey: 'layout.nav.redisCaches' },
   { href: '/dashboard/admins', labelKey: 'layout.nav.admins' },
   { href: '/dashboard/fees/fee-configs', labelKey: 'layout.nav.feeConfigs' },
@@ -142,6 +143,10 @@ export default function DashboardLayout({ children }) {
     () => adminGroups.includes('ADMIN') || adminGroups.includes('SUPER_ADMIN'),
     [adminGroups]
   );
+  const superAdminAuthority = useMemo(() => {
+    const raw = accessTokenPayload?.['cognito:groups'] ?? accessTokenPayload?.groups;
+    return (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : []).some(role => String(role).trim().toUpperCase() === 'SUPER_ADMIN');
+  }, [accessTokenPayload]);
   const scopedAccess = adminProfile?.reportAccess;
   const restrictedReports = scopedAccess?.restricted === true;
   const reportProfileReady = reportAccessReady(adminProfile);
@@ -150,10 +155,10 @@ export default function DashboardLayout({ children }) {
   }, [reportProfileReady, restrictedReports, scopedAccess, pathname, router]);
   const renderedNavItems = useMemo(() => {
     if (restrictedReports) return reportProfileReady ? reportNavigation(scopedAccess, locale) : [];
-    const baseItems = navItems.filter((item) => (!item.readRoles || adminGroups.some((role) => item.readRoles.includes(role))) && (!item.sandboxReadOnly || canReadSandboxHistory(session)) && ((item.href !== '/dashboard/admins' && !item.adminOnly) || canSeeAdminsMenu) && (enableRegulatorMode === false || !isRegulatorRestrictedRoute(item.href)));
+    const baseItems = navItems.filter((item) => (!item.readRoles || adminGroups.some((role) => item.readRoles.includes(role))) && (!item.superAdminOnly || superAdminAuthority && Number.isSafeInteger(adminProfile?.id) && adminProfile.id > 0 && adminProfile.role === 'SUPER_ADMIN' && adminProfile.reportAccess?.restricted === false) && (!item.sandboxReadOnly || canReadSandboxHistory(session)) && ((item.href !== '/dashboard/admins' && !item.adminOnly) || canSeeAdminsMenu) && (enableRegulatorMode === false || !isRegulatorRestrictedRoute(item.href)));
     if (!showQaStubFailureModes) return baseItems;
     return [...baseItems, { href: '/dashboard/admin/stub-failure-modes', labelKey: 'layout.nav.stubFailureModes' }];
-  }, [adminGroups, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session, restrictedReports, reportProfileReady, scopedAccess, locale]);
+  }, [adminGroups, superAdminAuthority, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session, adminProfile, restrictedReports, reportProfileReady, scopedAccess, locale]);
   const userLabel = useMemo(() => {
     const payload = idTokenPayload || accessTokenPayload;
     return (

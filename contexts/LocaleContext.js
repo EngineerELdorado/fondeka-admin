@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { anchorFeeCopy } from '@/lib/anchor-fee-copy';
 import { anchorCardRiskCopy } from '@/lib/anchor-card-risk-copy';
+import { deploymentCopy } from '@/lib/deployment-copy';
 
 const STORAGE_KEY = 'fondeka-admin-locale';
 const SUPPORTED_LOCALES = ['en', 'fr'];
@@ -1210,6 +1211,8 @@ const LocaleContext = createContext(undefined);
 for (const language of ['en', 'fr']) {
   Object.entries(anchorFeeCopy[language]).forEach(([key, value]) => { messages[language][`anchorFees.${key}`] = value; });
   Object.entries(anchorCardRiskCopy[language]).forEach(([key, value]) => { messages[language][`anchorFees.${key}`] = value; });
+  Object.entries(deploymentCopy[language]).forEach(([key, value]) => { messages[language][`deployments.${key}`] = value; });
+  messages[language]['layout.nav.deployments'] = deploymentCopy[language].title;
 }
 
 const detectLocale = () => {
