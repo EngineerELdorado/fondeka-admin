@@ -232,6 +232,7 @@ test('existing card operation editor retains human percentages and sends nulls o
   const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/cards/product-providers/page.js'), { modules: {
     '@/lib/card-purchase-information': await load('lib/card-purchase-information.js'),
     '@/components/cards/CardPurchaseInformationFields': { __esModule: true, default: 'purchase-information-fields' },
+    '@/components/anchor-fees/CardFeeRecovery': { __esModule: true, default: 'card-fee-recovery', CardRiskLink: 'card-risk-link', CardFeeBalance: 'card-fee-balance' },
     '@/components/anchor-fees/ProductPurchasePrices': { __esModule: true, default: 'product-purchase-prices', ProductMonthlyPrices: 'product-monthly-prices' },
     '@/lib/anchor-fee-collection': (await compileComponent(path.join(root, 'lib/anchor-fee-collection.js')))(require('react'), { '@/lib/profitability-reports': await load('lib/profitability-reports.js') }),
     '@/components/anchor-fees/Common': { useFeeText: () => ({ text: key => key }) },

@@ -268,6 +268,7 @@ export default function CardProvidersPage() {
         </div>
         <div style={{ display: 'flex', gap: '.55rem', flexWrap: 'wrap' }}>
         {anchorFeeAccess(adminProfile) ? <Link href="/dashboard/cards/anchor-fees" className="btn-primary">{t('anchorFees.title')}</Link> : null}
+        {anchorFeeAccess(adminProfile) ? <Link href="/dashboard/cards/fee-protection" className="btn-neutral">{t('anchorFees.riskTitle')}</Link> : null}
         <Link href="/dashboard/cards" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           ← Cards hub
         </Link>

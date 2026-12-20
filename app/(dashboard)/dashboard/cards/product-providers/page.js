@@ -19,6 +19,7 @@ import { DataTable } from '@/components/DataTable';
 import ProductPurchasePrices, { ProductMonthlyPrices } from '@/components/anchor-fees/ProductPurchasePrices';
 import { feeMoney } from '@/lib/anchor-fee-collection';
 import { useFeeText } from '@/components/anchor-fees/Common';
+import { CardRiskLink } from '@/components/anchor-fees/CardFeeRecovery';
 
 const emptyState = {
   ...purchaseInformationDraft(),
@@ -1206,6 +1207,7 @@ export default function CardProductProvidersPage() {
         <input id="purchaseCost" type="number" value={draft.purchaseCost} onChange={(e) => setDraft((p) => ({ ...p, purchaseCost: e.target.value }))} />
       </div>
       <ProductMonthlyPrices draft={draft} onChange={(key, value) => setDraft(previous => ({ ...previous, [key]: value }))} />
+      <div style={{ gridColumn: '1 / -1' }}><CardRiskLink enrollment /></div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
         <label htmlFor="transactionFeePercentage">Transaction fee %</label>
         <input

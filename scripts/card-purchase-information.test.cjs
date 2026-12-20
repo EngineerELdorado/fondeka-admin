@@ -13,6 +13,7 @@ async function mountMappingPage(t, api) {
     '@/lib/anchor-fee-collection': feeHelpers,
     '@/components/anchor-fees/Common': { useFeeText: () => ({ text: key => key === 'invalidPrice' ? 'Use nonnegative amounts with at most two decimals.' : key }) },
     '@/components/cards/CardPurchaseInformationFields': { __esModule: true, default: 'purchase-information-fields' },
+    '@/components/anchor-fees/CardFeeRecovery': { __esModule: true, default: 'card-fee-recovery', CardRiskLink: 'card-risk-link', CardFeeBalance: 'card-fee-balance' },
     '@/components/anchor-fees/ProductPurchasePrices': { __esModule: true, default: 'product-purchase-prices', ProductMonthlyPrices: 'product-monthly-prices' },
     '@/components/fees/CardOperationFeeNotice': { __esModule: true, default: 'fee-notice' },
     '@/components/DataTable': { DataTable: 'data-table' }, '@/components/TableActions': { __esModule: true, default: 'table-actions' },

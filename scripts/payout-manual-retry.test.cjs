@@ -273,6 +273,7 @@ async function transactions({ supported = true, role = 'ADMIN', transaction = nu
     '@/components/ResponsiveTable': { __esModule: true, default: 'responsive' }, '@/components/TransactionStatusBadge': { __esModule: true, default: 'badge' },
     '@/components/osmose/TransactionPanel': { __esModule: true, default: 'osmose' },
     '@/components/regideso/PaymentCheck': { __esModule: true, default: 'regideso-check' }, '@/lib/regideso': await load('lib/regideso.js'),
+    '@/components/anchor-fees/CardFeeRecovery': { __esModule: true, default: 'card-fee-recovery', CardRiskLink: 'card-risk-link', CardFeeBalance: 'card-fee-balance' },
     '@/components/cards/CardFundingCheck': { __esModule: true, default: 'card-funding-check' },
     '@/components/CatalogSelect': { CatalogSelect: 'select' }, '@/components/RegulatorPresentation': { RegulatorRecord: 'record', PresentationSelect: 'select', NonRegulatorContent: 'normal', PresentationLink: 'a', RegulatorField: 'field' },
     '@/lib/regulator-presentation': { isRegulatorRestrictedRecord: () => false, regulatorVisibleFields: rows => rows },

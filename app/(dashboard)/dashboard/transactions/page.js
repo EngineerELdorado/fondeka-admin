@@ -7,6 +7,7 @@ import ResponsiveTable from '@/components/ResponsiveTable';
 import TransactionStatusBadge from '@/components/TransactionStatusBadge';
 import ProviderEndpoint from '@/components/transactions/ProviderEndpoint';
 import AnchorFeeTimelineEvent from '@/components/anchor-fees/TimelineEvent';
+import CardFeeRecovery from '@/components/anchor-fees/CardFeeRecovery';
 import { feeAmountFields } from '@/lib/anchor-fee-collection';
 
 import { CatalogSelect } from '@/components/CatalogSelect';
@@ -2796,6 +2797,7 @@ export default function TransactionsPage() {
               if (showInvestigation) void loadInvestigationTimeline(resource);
             }} />
             <CardFundingCheck transaction={selected} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
+            <NonRegulatorContent><CardFeeRecovery transaction={selected} /></NonRegulatorContent>
             <DetailGrid
               rows={[
                 { label: 'Transaction ID', value: selected?.transactionId || selected?.id },

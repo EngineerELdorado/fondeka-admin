@@ -2,7 +2,14 @@
 
 Open **Cards & Products → Card Providers → Anchor fee collection**, or `/dashboard/cards/anchor-fees`. Full ADMIN and SUPER_ADMIN profiles can use this page. Restricted partner profiles retain their report-only access.
 
-The page separates four tasks: **Monthly fees**, **Charge one card**, **Charge history** and **Setup**. Monthly fees opens by default; card and batch deep links select their corresponding task. The saved collection state, monthly mode and receiving-account configuration stay visible above the tabs. Missing or unread settings are not presented as a saved off value. Tabs retain draft/recovery state, and reminders expose unresolved saved requests outside their current task. Monthly polling pauses while its tab is hidden.
+For enrolled-product decline fees, debts, freeze evidence and USD-wallet repayment, use [Card fee protection](admin-anchor-card-risk.md). Its product policies are separate from the automatic fee-rule editor.
+
+The page separates **Monthly fees**, **Charge one card**, **Card payments**, **Charge history** and **Setup**. Monthly fees opens by default; card and batch deep links select their corresponding task. `#card-payments` opens payment monitoring. The saved collection state, monthly mode and receiving-account configuration stay visible above the tabs. Missing or unread settings are not presented as a saved off value. Tabs retain draft/recovery state, and reminders expose unresolved saved requests outside their current task. Monthly polling pauses while its tab is hidden.
+
+**Card payments** separates payment activity from **Recover missed fees**.
+The latter previews and explicitly approves a past purchase-fee plan, with
+separate access/destination evidence, new/existing obligations, funds estimates
+and live collection/accounting progress. See the [purchase recovery guide](admin-anchor-purchase-fee-recovery.md).
 
 **Setup** contains the receiving account, monthly collection mode, overall switch and fee types. The fee list uses readable names first, with codes as secondary details. Custom-rule creation, immutable identity fields, provider-contract settings and inactive price formulas are kept out of the main workflow. Anchor and BridgeCard-compatible USD product mappings are both included. Existing hash links continue to open the corresponding task.
 
@@ -10,7 +17,7 @@ The page uses `/admin-api/anchor/charges`. The overall switch is an explicit edi
 
 Settings saves use the returned version. A conflict reloads the current settings for review. Lost settings/rule save responses trigger a configuration read before another write; unsuccessful recovery blocks the unresolved form. Rule code, trigger and product scope are immutable. Amounts and percentage conversions use exact decimal strings; a displayed 1% is sent as `0.01000000`. Product-specific rules replace same-code global rules, including disabled exclusions.
 
-Rules offer **Rule formula** (`RULE`), **Card product purchase pricing** (`CARD_PRODUCT_ONLINE`, settled purchases only) or **Card product monthly pricing** (`CARD_PRODUCT_MONTHLY`, monthly trigger only). Legacy responses without a selector retain RULE behavior. Product pricing disables the rule amount inputs; their saved values are retained, and no server-owned `providerPrice` snapshot is sent. The table identifies the selected source instead of presenting dormant zero amounts as a free tariff.
+Rules offer **Rule formula** (`RULE`), **Card product purchase pricing** (`CARD_PRODUCT_ONLINE`, purchase trigger only) or **Card product monthly pricing** (`CARD_PRODUCT_MONTHLY`, monthly trigger only). The internal purchase trigger remains `PAYMENT_SETTLED` for compatibility and is labelled **Card purchase**; the saved timing determines when it is assessed. Legacy responses without a selector retain RULE behavior. Product pricing disables the rule amount inputs; their saved values are retained, and no server-owned `providerPrice` snapshot is sent. The table identifies the selected source instead of presenting dormant zero amounts as a free tariff.
 
 **Manage card product prices** opens `/dashboard/cards/product-providers`. Its **Anchor purchase fee components** section exposes separate Fondeka interchange and provider transaction percentages, minimums and caps. Percentages use ordinary admin values (1 means 1%); amounts and request values retain decimal precision. A purchase preview clamps and rounds each component independently before adding them. For two components of 1% with USD 1 minimum each, a USD 50 purchase previews USD 2 total, USD 1 cost and USD 1 revenue. The backend determines the actual fee. Keep the existing online display-price fields consistent. Saving a product or choosing a source does not activate collection or a rule.
 
@@ -57,3 +64,65 @@ For SUBMITTING, PENDING and REVIEW_REQUIRED, **Check existing charge** asks for 
 Deploy the backend and migrations `20270177_anchor_fee_charges.sql`, `20270178_anchor_charge_origins.sql`, `20270188_anchor_fee_product_pricing.sql`, `20270189_admin_card_charges.sql`, `20270190_monthly_maintenance_pricing.sql` and `20270191_maintenance_batches.sql` before using the corresponding controls. Keep the existing worker profile and `ANCHOR_CARD_RECONCILIATION` cron enabled. A backend without that support shows an unavailable or recovery state. Provider charge acceptance and sandbox settlement still require separate validation before production activation.
 
 Verification uses `scripts/anchor-fee-collection.test.cjs` and `scripts/anchor-maintenance.test.cjs` for exact component pricing, unconfigured monthly prices, role/scope guards, optimistic settings, preview/approval recovery, bounded polling, full-plan pagination, expiry, planned/realised amounts, links, fee timeline evidence and GET-only reconciliation. Tests use synthetic data; no Anchor charge or live setting is changed.
+
+
+## Purchase fee timing and zero-amount activity
+
+The Anchor fee Setup page offers `purchaseFeeTiming`: `AUTHORIZATION` or
+`SETTLEMENT`, supplied by backend migration 20270196. Authorization is the default.
+The selector is available only when the server reports its saved value; older
+servers show an unavailable hint. Saves retain the current settings version and
+the existing conflict/lost-response recovery. The server must echo the chosen
+timing before the dashboard reports success.
+
+Timing changes apply to new purchases using provider creation time. Existing
+payments retain their chosen timing and price snapshot. Pending authorizations
+and zero-amount operations appear in card activities; a zero-amount purchase
+does not attract a minimum purchase fee. The backend reconciliation worker
+imports missing purchase events by GET and uses the same accounting fences.
+
+An authorization fee is collected once per purchase. Settlement confirms the purchase and never creates another authorization fee, including when its amount is larger. The fee is marked completed only after Anchor confirms its collection.
+
+## Payment monitoring and missing-event recovery
+
+**Card payments** reads `/admin-api/anchor/payments?limit=50&offset=0` and
+`/admin-api/anchor/payments/sync` when its tab becomes visible or the admin
+refreshes. It does not poll in the background or run a recovery mutation on
+opening. Plain-array pages use bounded offset pagination (25–200 rows) without
+inventing a total count or a financial total from one page.
+
+The snake_case observation fields remain distinct: provider payment state,
+merchant settlement posting, the payment's saved purchase-fee timing, and any
+fee-assessment marker. A null marker does not mean collected. Zero-value rows
+remain visible. All four provider money fields are exact integer USD cents;
+native identifiers and local links preserve their serialized values. Details
+show authorized/settled/refunded/reversed amounts, provider times, native card
+identity, original activity link and the fee-check reason. **View fee charges**
+opens the separate fee history.
+
+The scan summary uses `last_run_at`, `next_page`, `last_error`, `lease_until`
+and the server's bounded recent-failure list. The next provider page is
+zero-based. No active scan, clean recovery or completed fee is inferred from
+an absent error. The automatic recovery cutoff is 18 December 2026 UTC;
+earlier/undated payments and historical native declines require individual review.
+
+**Find a missing payment** accepts the native `payment_id`, not a local card,
+transaction reference or webhook ID. A row's **Details** uses its exact saved
+native ID. After an explicit review of the recovery effect,
+POST `/admin-api/anchor/payments/{paymentId}/reconcile` expects HTTP 200 with
+an empty body. **Recovery scan** explicitly POSTs `/sync` and displays
+`acquired`, `scanned`, `refreshed`, `failed` and `nextPage`. A refused lease
+is shown as another scan already running; its zero counts are not presented as
+this request's results. Scanned includes skipped/unchanged rows. Whole-scan
+errors remain visible even if the individual failure count is zero.
+
+Recovery performs provider GETs and can queue eligible fees under saved settings;
+it never resubmits merchant payments. Requests are locked against duplicate
+clicks and are never automatically repeated. Completion, conflict and uncertain
+responses trigger fresh observation/status reads and refresh fee history.
+Failed reads keep recovery disabled until refreshed. Original-transaction
+links open the existing detail/activity screen with its normal fresh reads.
+ADMIN/SUPER_ADMIN and report-scope guards remain in force. English and French
+copy cover all states. Deploy migration `20270196_anchor_payment_visibility.sql`
+and the matching backend first. Tests in `scripts/anchor-payments.test.cjs` use
+synthetic evidence; no provider charge or production recovery is performed.

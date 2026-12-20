@@ -67,7 +67,7 @@ async function panel(t, file, options = {}) {
   const navigation = await load('lib/anchor-fee-navigation.js');
   const common = await compileComponent(path.join(root, 'components/anchor-fees/Common.js'));
   const view = await mountComponent(path.join(root, file), { props: options.props || {}, exportName: options.exportName || 'default', modules: hooks => {
-    const modules = { '@/lib/api': { api: options.api || {} }, '@/lib/anchor-fee-collection': h, '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, initialized: true }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: (key, vars) => { let value = dictionaries[options.locale || 'en'][key.replace('anchorFees.', '')] || key; return value.replace(/\{\{(\w+)\}\}/g, (_, key) => vars?.[key]); } }) }, '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' }, './anchor-fees.module.css': css, './Settings': { __esModule: true, default: 'settings' }, './Rules': { __esModule: true, default: 'rules' }, './Charges': { __esModule: true, default: 'charges' }, './ManualCharge': { __esModule: true, default: 'manual-charge' } };
+    const modules = { '@/lib/api': { api: options.api || {} }, '@/lib/anchor-fee-collection': h, '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: options.profile || profile, initialized: true }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: (key, vars) => { let value = dictionaries[options.locale || 'en'][key.replace('anchorFees.', '')] || key; return value.replace(/\{\{(\w+)\}\}/g, (_, key) => vars?.[key]); } }) }, '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' }, './anchor-fees.module.css': css, './Settings': { __esModule: true, default: 'settings' }, './Rules': { __esModule: true, default: 'rules' }, './Charges': { __esModule: true, default: 'charges' }, './PaymentTools': { __esModule: true, default: 'payments' }, './ManualCharge': { __esModule: true, default: 'manual-charge' } };
     return { ...modules, '@/lib/anchor-fee-navigation': navigation, './MaintenanceBatches': { __esModule: true, default: 'maintenance-batches' }, './ProductPurchasePrices': { FeePricePreview: 'fee-price-preview' }, './Common': common(hooks, modules) };
   } }); t.after(() => view.unmount()); await view.flush();
   const field = name => view.nodes().find(node => node.props.name === name).props;
@@ -375,21 +375,22 @@ test('admin product reads and selectors preserve separate monthly costs and fees
   const options = await api.cardProductCardProviders.options();assert.equal(options[0].monthlyMaintenanceCost, '99999999999999.99');assert.equal(options[0].monthlyMaintenanceFeeAmount, '1.00');assert.ok(calls.every(call => call.url.includes('/admin-api/card-product-card-providers') && call.init.cache === 'no-store'));
 });
 
-test('the fee workspace separates four tasks without unmounting drafts or recovery forms', async t => {
+test('the fee workspace separates fee tasks from payment monitoring without unmounting drafts or recovery forms', async t => {
   const previous = global.window;global.window = { location: { search: '', hash: '' } };t.after(() => { global.window = previous; });
   const f = await panel(t, 'components/anchor-fees/CollectionPage.js', { exportName: 'CollectionWorkspace' });
-  const tabs = () => f.view.nodes().filter(node => node.props.role === 'tab');assert.equal(tabs().length, 4);assert.equal(tabs()[0].props['aria-selected'], true);
+  const tabs = () => f.view.nodes().filter(node => node.props.role === 'tab');assert.equal(tabs().length, 5);assert.equal(tabs()[0].props['aria-selected'], true);
   assert.equal(f.view.nodes().filter(node => node.props.role === 'tabpanel' && !node.props.hidden).length, 1);
   await f.view.click('Charge one card');assert.equal(tabs()[1].props['aria-selected'], true);assert.ok(f.view.nodes().some(node => node.type === 'maintenance-batches' && node.props.visible === false));
-  await f.view.click('Setup');assert.equal(tabs()[3].props['aria-selected'], true);assert.ok(f.view.nodes().some(node => node.type === 'manual-charge'));
-  tabs()[3].props.onKeyDown({ key: 'Home', preventDefault() {} });await f.view.flush();assert.equal(tabs()[0].props['aria-selected'], true);
+  await f.view.click('Card payments');assert.equal(tabs()[2].props['aria-selected'], true);assert.ok(f.view.nodes().some(node => node.type === 'payments' && node.props.visible === true));
+  await f.view.click('Setup');assert.equal(tabs()[4].props['aria-selected'], true);assert.ok(f.view.nodes().some(node => node.type === 'manual-charge'));
+  tabs()[4].props.onKeyDown({ key: 'Home', preventDefault() {} });await f.view.flush();assert.equal(tabs()[0].props['aria-selected'], true);
 });
 
 test('legacy deep links open the intended task and an explicit hash wins over old query prefill', async () => {
   const h = await load('lib/anchor-fee-navigation.js');
   assert.equal(h.feeTaskFromLocation('?cardId=7'), 'single');assert.equal(h.feeTaskFromLocation('?maintenanceBatchId=example'), 'monthly');
   for (const hash of ['#collection-settings', '#fee-rules']) assert.equal(h.feeTaskFromLocation('', hash), 'setup');
-  assert.equal(h.feeTaskFromLocation('?cardId=7', '#fee-charges'), 'history');assert.equal(h.feeTaskFromLocation('', '#manual-card-fee'), 'single');
+  assert.equal(h.feeTaskFromLocation('?cardId=7', '#fee-charges'), 'history');assert.equal(h.feeTaskFromLocation('', '#card-payments'), 'payments');assert.equal(h.feeTaskFromLocation('', '#manual-card-fee'), 'single');
 });
 
 test('saved request attention remains visible outside its task and settings errors never claim a saved off value', async t => {
@@ -403,4 +404,48 @@ test('Anchor compatibility products participate in selectors and monthly price v
   const h = await helpers, bridge = { ...mapping, cardProviderName: 'BRIDGECARD', monthlyMaintenanceCost: '1.00', monthlyMaintenanceFeeAmount: '1.00' };
   assert.equal(h.anchorUsdProduct(bridge), true);assert.equal(h.anchorUsdProduct({ ...bridge, providerCurrency: 'EUR' }), false);
   const request = h.feeRuleRequest({ ...h.feeRuleDraft(rule), pricingSource: 'CARD_PRODUCT_MONTHLY', enabled: true, cardProductProviderId: '8' }, null, [bridge]);assert.equal(request.cardProductProviderId, 8);
+});
+
+
+test('purchase fee timing is explicitly saved with the current version and zero-purchase reporting is explained', async t => {
+  const f = await configuration(t, { read: () => ({ ...settings, purchaseFeeTiming: 'SETTLEMENT' }) });
+  assert.equal(f.field('purchaseFeeTiming').value, 'SETTLEMENT');
+  assert.ok(f.view.nodes().some(node => /Zero-amount purchases/.test(node.props?.hint || '')));
+  await f.change('purchaseFeeTiming', 'AUTHORIZATION'); assert.equal(f.state.puts.length, 0); await f.submit();
+  assert.deepEqual(f.state.puts, [{ enabled: false, revenueAccountId: null, version: 4, purchaseFeeTiming: 'AUTHORIZATION' }]);
+  assert.equal(f.field('purchaseFeeTiming').value, 'AUTHORIZATION');
+  assert.throws(() => h.checkedFeeSettings({ ...settings, purchaseFeeTiming: 'IMMEDIATE' }));
+});
+
+test('an older backend cannot silently accept an unsupported purchase fee timing', async t => {
+  const f = await configuration(t, { read: () => ({ ...settings, purchaseFeeTiming: 'SETTLEMENT' }), write: () => ({ ...settings, version: 5 }) });
+  await f.change('purchaseFeeTiming', 'AUTHORIZATION'); await f.submit();
+  assert.equal(f.state.puts.length, 1); assert.equal(f.state.gets, 2);
+  assert.equal(f.field('purchaseFeeTiming').value, 'SETTLEMENT');
+});
+
+test('purchase fee timing controls are localized in French', async t => {
+  const f = await panel(t, 'components/anchor-fees/Settings.js', { locale: 'fr', props: { rules: [rule], onSettings: noop }, api: { anchorCharges: { settings: async () => ({ ...settings, purchaseFeeTiming: 'SETTLEMENT' }) } } });
+  assert.match(f.view.text(), /Après autorisation/); assert.match(f.view.text(), /Après règlement/); assert.ok(f.view.nodes().some(node => /montant nul/.test(node.props?.hint || '')));
+});
+
+
+test('the default authorization timing reported by the backend can be changed to settlement without an automatic save', async t => {
+  const f = await configuration(t, { read: () => ({ ...settings, purchaseFeeTiming: 'AUTHORIZATION' }) });
+  assert.equal(f.field('purchaseFeeTiming').value, 'AUTHORIZATION');
+  await f.change('purchaseFeeTiming', 'SETTLEMENT');assert.equal(f.state.puts.length, 0);await f.submit();
+  assert.equal(f.state.puts[0].purchaseFeeTiming, 'SETTLEMENT');assert.equal(f.field('purchaseFeeTiming').value, 'SETTLEMENT');
+});
+
+test('changing purchase timing preserves the saved account, collection switch and maintenance mode without server timestamps', async t => {
+  const saved = { ...settings, enabled: true, revenueAccountId: 'assigned-account', maintenanceMode: 'AUTOMATIC', purchaseFeeTiming: 'AUTHORIZATION', purchaseFeeTimingChangedAt: '2026-12-19T10:00:00Z' };
+  const f = await configuration(t, { read: () => saved });
+  await f.change('purchaseFeeTiming', 'SETTLEMENT'); await f.submit();
+  assert.deepEqual(f.state.puts, [{ enabled: true, revenueAccountId: 'assigned-account', version: 4, maintenanceMode: 'AUTOMATIC', purchaseFeeTiming: 'SETTLEMENT' }]);
+});
+
+test('a backend without purchase timing keeps the selector hidden and does not invent a default in unrelated writes', async t => {
+  const f = await configuration(t); assert.ok(!f.view.nodes().some(node => node.props.name === 'purchaseFeeTiming'));
+  assert.match(f.view.text(), /saved timing has not been reported/); await f.change('revenueAccountId', 'assigned-account'); await f.submit();
+  assert.ok(!('purchaseFeeTiming' in f.state.puts[0]));
 });

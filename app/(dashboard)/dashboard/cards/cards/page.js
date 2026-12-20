@@ -15,6 +15,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { paymentMethodAdminLabel } from '@/lib/payment-method-labels';
 import ActiveCardCsvExport from '@/components/cards/ActiveCardCsvExport';
 import { ManualFeeLink } from '@/components/anchor-fees/ManualCharge';
+import { CardFeeBalance, CardRiskLink } from '@/components/anchor-fees/CardFeeRecovery';
 
 const statusOptions = ['IN_PREPARATION', 'ACTIVE', 'FAILED', 'BLOCKED_BY_USER', 'BLOCKED_BY_ADMIN', 'BLOCKED_BY_PROVIDER'];
 
@@ -155,6 +156,7 @@ const CardStatusSummary = ({ card }) => {
   return (
     <span style={{ display: 'inline-flex', flexDirection: 'column', gap: '0.25rem', alignItems: 'flex-start' }}>
       <StatusBadge value={card?.status} />
+      <CardFeeBalance card={card} compact />
       {(previousStatus || blockReason) && (
         <span style={{ color: 'var(--muted)', fontSize: '12px', lineHeight: 1.35 }}>
           {previousStatus ? `Previous: ${previousStatus}` : null}
@@ -1425,6 +1427,7 @@ export default function CardsPage() {
               </div>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <ManualFeeLink cardId={selected?.id} />
+                <CardRiskLink accountId={selected?.accountId} />
                 <button
                   type="button"
                   className="btn-success btn-sm"
@@ -1475,6 +1478,7 @@ export default function CardsPage() {
               </div>
             </div>
 
+            <CardFeeBalance card={selected} />
             <DetailGrid
               rows={[
                 { label: 'ID', value: selected?.id },
