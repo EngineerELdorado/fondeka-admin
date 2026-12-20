@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
-import { recoveryTotals, checkedFeeRecovery, checkedFeeRecoveryList, checkedRecoveryEvents, checkedReimbursements, checkedRecoveryIntent, recoveryPending, recoveryPreviewBody, recoveryStorageKey, recoverySubmitBody, recoveryUuid } from '@/lib/admin-card-fee-recovery';
+import { defaultRecoveryStrategy, recoveryTotals, checkedFeeRecovery, checkedFeeRecoveryList, checkedRecoveryEvents, checkedReimbursements, checkedRecoveryIntent, recoveryPending, recoveryPreviewBody, recoveryStorageKey, recoverySubmitBody, recoveryUuid } from '@/lib/admin-card-fee-recovery';
 
 export function useFeeRecovery(adminId) {
   const { refreshAdminProfile } = useAuth();
   const [tab, setTab] = useState('prepare'), [selectedId, setSelectedId] = useState(null), [view, setView] = useState(null), [fresh, setFresh] = useState(false);
-  const [draft, setDraft] = useState({ strategy: 'CUSTOMER_PAYMENT', allCards: false, cardIds: '', includeRejected: false, forceUnknown: false, reason: '' });
+  const [draft, setDraft] = useState({ strategy: defaultRecoveryStrategy, allCards: false, cardIds: '', includeRejected: false, forceUnknown: false, reason: '' });
   const [reviewed, setReviewed] = useState(false), [acknowledged, setAcknowledged] = useState(false), [offset, setOffset] = useState(0);
   const [history, setHistory] = useState(null), [historyOffset, setHistoryOffset] = useState(0), [reimbursements, setReimbursements] = useState(null), [refundOffset, setRefundOffset] = useState(0);
   const [eventsOpen, setEventsOpen] = useState(false), [events, setEvents] = useState(null), [eventOffset, setEventOffset] = useState(0);

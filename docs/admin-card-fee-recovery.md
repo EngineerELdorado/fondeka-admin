@@ -10,9 +10,13 @@ does not mount this workspace. Deploy the matching backend and its
 This is separate from missed-purchase assessment and maintenance approval.
 Only existing approved obligations are recovered. Prices are their saved
 assessment prices; unassessed historical declines and unrelated loan repayments
-are not included. The default strategy is **Ask the customer to pay**, suitable
-when native charge access is unavailable. Reading charges successfully does not
-prove permission to debit cards.
+are not included. New previews default to **Charge the card, then ask the
+customer** (`CHARGE_THEN_CUSTOMER_PAYMENT`), matching the backend default for an
+omitted or null strategy. The dashboard sends the chosen strategy explicitly.
+Choose **Ask the customer to pay** when native charge access is unavailable, or
+**Charge the card only** to stop without freezing through this workflow.
+Existing previews keep their saved strategy. Reading charges successfully does
+not prove permission to debit cards or successful collection.
 
 Choose an explicit card list, or explicitly select all unpaid cards (up to 1,000
 per preview). Preparing a preview creates an audit but no charge or freeze.

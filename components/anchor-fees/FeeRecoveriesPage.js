@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { anchorFeeAccess, formatFeeAmount } from '@/lib/anchor-fee-collection';
-import { recoveryPending, recoveryStrategies, recoveryTotals } from '@/lib/admin-card-fee-recovery';
+import { defaultRecoveryStrategy, recoveryPending, recoveryStrategies, recoveryTotals } from '@/lib/admin-card-fee-recovery';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { Field, Notice, TransactionLink, feeDate } from './Common';
 import { useFeeRecovery } from './useFeeRecovery';
@@ -39,7 +39,7 @@ export function FeeRecoveryWorkspace({ adminId }) {
         <details className={styles.advanced} open={!work.selectedId}><summary>{text('prepare')}</summary>
         <form className={styles.editor} onSubmit={work.preview}>
           <fieldset className={styles.fieldset} disabled={busy || !work.storageReady || Boolean(work.intent) || work.previewUnknown}>
-            <Field label={text('strategy')} hint={text(`help${work.draft.strategy}`)}><select name="recoveryStrategy" value={work.draft.strategy} onChange={event => work.setDraft(previous => ({ ...previous, strategy: event.target.value }))}>{recoveryStrategies.map(strategy => <option value={strategy} key={strategy}>{text(strategy)}</option>)}</select></Field>
+            <Field label={text('strategy')} hint={text(`help${work.draft.strategy}`)}><select name="recoveryStrategy" value={work.draft.strategy} onChange={event => work.setDraft(previous => ({ ...previous, strategy: event.target.value }))}>{recoveryStrategies.map(strategy => <option value={strategy} key={strategy}>{strategy === defaultRecoveryStrategy ? text('defaultStrategy', { strategy: text(strategy) }) : text(strategy)}</option>)}</select></Field>
             <label className={styles.switchRow}><input name="recoveryAllCards" type="checkbox" checked={work.draft.allCards} onChange={event => work.setDraft(previous => ({ ...previous, allCards: event.target.checked }))} /><span>{text('allCards')}</span></label>
             {!work.draft.allCards ? <Field label={text('cards')} hint={text('cardsHint')}><textarea name="recoveryCardIds" rows={2} value={work.draft.cardIds} required onChange={event => work.setDraft(previous => ({ ...previous, cardIds: event.target.value }))} /></Field> : null}
             <label className={styles.switchRow}><input name="recoveryRejected" type="checkbox" checked={work.draft.includeRejected} onChange={event => work.setDraft(previous => ({ ...previous, includeRejected: event.target.checked }))} /><span>{text('rejected')}<small>{text('rejectedHelp')}</small></span></label>

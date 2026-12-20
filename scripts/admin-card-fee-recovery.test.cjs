@@ -11,7 +11,7 @@ const copy = load('lib/admin-card-fee-recovery-copy.js');
 const id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', itemId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const hash = 'a'.repeat(64), profile = { id: 1, role: 'ADMIN', reportAccess: { restricted: false } };
 const make = (state = 'ELIGIBLE', status = 'PREVIEW', forced = false) => ({
-  id, strategy: 'CUSTOMER_PAYMENT', status, force_unknown: forced, preview_hash: hash, reason: 'Reviewed existing unpaid fees', created_at: '2026-12-21T10:00:00Z', expires_at: new Date(Date.now() + 1800000).toISOString(), currency: 'USD',
+  id, strategy: 'CHARGE_THEN_CUSTOMER_PAYMENT', status, force_unknown: forced, preview_hash: hash, reason: 'Reviewed existing unpaid fees', created_at: '2026-12-21T10:00:00Z', expires_at: new Date(Date.now() + 1800000).toISOString(), currency: 'USD',
   summary: [{ state, cards: 1, amount_minor: '200', provider_cost_minor: '100', expected_fondeka_revenue_minor: '100', unknown_outcome_minor: forced ? '200' : '0', collected_minor: '0', recovered_provider_cost_minor: '0', realized_fondeka_revenue_minor: '0', excess_collected_minor: '0', outstanding_minor: '200' }],
   cards: [{ id: itemId, card_id: 7, account_id: 9, card_reference: 'synthetic-card', card_status: 'ACTIVE', state, last_error: null, amount_minor: '200', provider_cost_minor: '100', expected_fondeka_revenue_minor: '100', unknown_outcome_minor: forced ? '200' : '0', collected_minor: '0', recovered_cost_minor: '0', realized_revenue_minor: '0', excess_collected_minor: '0', outstanding_minor: '200', freeze_confirmed: false, active_reference: null, fees: [{ key: 'charge:synthetic-fee', chargeReference: 'synthetic-fee', debtId: null, amount: '200', cost: '100', origin: 123, held: false, kind: 'CHARGE' }] }],
   reimbursementLiability: { items: 0, amount_minor: '0' }
@@ -56,6 +56,8 @@ test('preview requires an explicit card scope and reason, with no silent all-car
   const h = await helpers, draft = { strategy: 'CUSTOMER_PAYMENT', cardIds: '7, 9 7', reason: ' Reviewed ', allCards: false };
   assert.deepEqual(h.recoveryPreviewBody(draft), { strategy: 'CUSTOMER_PAYMENT', cardIds: [7, 9], includeRejectedCharges: false, forceUnknownOutcomes: false, reason: 'Reviewed' });
   assert.equal(Object.hasOwn(h.recoveryPreviewBody({ ...draft, allCards: true }), 'cardIds'), false);
+  assert.equal(h.recoveryStrategies[0], 'CHARGE_THEN_CUSTOMER_PAYMENT');
+  for (const strategy of [undefined, null]) assert.equal(h.recoveryPreviewBody({ ...draft, strategy }).strategy, 'CHARGE_THEN_CUSTOMER_PAYMENT');
   for (const patch of [{ cardIds: '' }, { cardIds: '0' }, { cardIds: '7.5' }, { cardIds: '9007199254740993' }, { reason: '' }, { strategy: 'FREEZE' }]) assert.throws(() => h.recoveryPreviewBody({ ...draft, ...patch }));
   assert.throws(() => h.recoveryPreviewBody({ ...draft, cardIds: Array.from({ length: 1001 }, (_, index) => index + 1).join(',') }));
 });
@@ -70,8 +72,15 @@ test('submission uses only the saved hash and explicit risk acknowledgement, rej
   assert.throws(() => h.recoverySubmitBody({ ...view, expires_at: '2026-01-01T00:00:00Z' }, true, true));assert.throws(() => h.recoverySubmitBody(make('REVIEW_REQUIRED'), true, false));
 });
 test('opening recovery only reads saved state; preview does not submit, freeze or create a fee', async t => {
-  const f = await app(t);assert.equal(f.calls.preview.length, 0);assert.equal(f.calls.submit.length, 0);assert.equal(f.calls.get.length, 0);assert.equal(f.work().draft.forceUnknown, false);assert.equal(f.work().draft.allCards, false);
-  await f.preview();assert.equal(f.calls.preview.length, 1);assert.deepEqual(f.calls.preview[0].cardIds, [7]);assert.equal(f.calls.submit.length, 0);assert.equal(f.calls.get.length, 1);assert.equal(f.work().view.id, id);assert.equal(f.work().reviewed, false);
+  const f = await app(t);assert.equal(f.calls.preview.length, 0);assert.equal(f.calls.submit.length, 0);assert.equal(f.calls.get.length, 0);assert.equal(f.work().draft.forceUnknown, false);assert.equal(f.work().draft.allCards, false);assert.equal(f.work().draft.strategy, 'CHARGE_THEN_CUSTOMER_PAYMENT');
+  await f.preview();assert.equal(f.calls.preview.length, 1);assert.deepEqual(f.calls.preview[0].cardIds, [7]);assert.equal(f.calls.preview[0].strategy, 'CHARGE_THEN_CUSTOMER_PAYMENT');assert.equal(f.calls.submit.length, 0);assert.equal(f.calls.get.length, 1);assert.equal(f.work().view.id, id);assert.equal(f.work().reviewed, false);
+});
+
+test('explicit collection alternatives and saved preview strategies remain intact after the new default', async t => {
+  for (const strategy of ['CHARGE_CARD', 'CUSTOMER_PAYMENT']) {
+    const data = { ...make(), strategy }, f = await app(t, { data });await f.draft({ strategy });await f.preview();assert.equal(f.calls.preview[0].strategy, strategy);assert.equal(f.work().view.strategy, strategy);assert.equal(f.calls.submit.length, 0);const storage = f.storage;f.dispose();
+    const restored = await app(t, { data, storage });assert.equal(restored.work().draft.strategy, 'CHARGE_THEN_CUSTOMER_PAYMENT');assert.equal(restored.work().view.strategy, strategy);assert.equal(restored.calls.preview.length, 0);assert.equal(restored.calls.submit.length, 0);restored.dispose();
+  }
 });
 test('full stored admin profiles are required and review mode cannot mount the recovery workspace', async t => {
   for (const denied of [{ ...profile, role: 'ASSISTANT' }, { ...profile, role: 'STAFF' }, { ...profile, reportAccess: { restricted: true } }, { role: 'ADMIN' }]) { const f = await app(t, { exportName: 'default', profile: denied });assert.equal(f.calls.get.length, 0);assert.equal(f.calls.preview.length, 0);assert.ok(!f.view.nodes().some(node => node.type?.name === 'FeeRecoveryWorkspace'));f.dispose(); }

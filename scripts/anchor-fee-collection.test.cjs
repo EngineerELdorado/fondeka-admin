@@ -145,7 +145,7 @@ test('reconciliation queues a GET-only check, shows the saved destination and re
 
 test('terminal, queued and canceled fees have no inquiry form; ineligible checks show the backend 409 and refresh', async t => {
   for (const status of ['QUEUED', 'COMPLETED', 'FAILED', 'CANCELED']) {
-    const f = await panel(t, 'components/anchor-fees/Charges.js', { exportName: 'ChargeDetails', props: { charge: { ...charge, status }, rules: [rule], settings, onClose: noop, onRefresh: noop } }); assert.ok(!f.view.nodes().some(node => node.type === 'form'));
+    const f = await panel(t, 'components/anchor-fees/Charges.js', { exportName: 'ChargeDetails', props: { charge: { ...charge, status, errorCode: status === 'FAILED' ? 'PROVIDER_ERROR' : null }, rules: [rule], settings, onClose: noop, onRefresh: noop } }); assert.ok(!f.view.nodes().some(node => node.type === 'form'));if (status === 'FAILED') assert.match(f.view.text(), /Diagnostic: PROVIDER_ERROR/);
   }
   let refreshes = 0; const f = await panel(t, 'components/anchor-fees/Charges.js', { exportName: 'ChargeDetails', props: { charge, rules: [rule], settings, onClose: noop, onRefresh: async () => refreshes++ }, api: { anchorCharges: { reconcile: async () => { throw failure(409, 'This charge ID is not eligible'); } } } });
   await f.submit(); assert.equal(refreshes, 1); assert.match(f.view.text(), /This charge ID is not eligible/);
