@@ -679,11 +679,6 @@ export default function DashboardPage() {
     return range;
   }, [dateBounds, t]);
 
-  const activeFilterCount = useMemo(
-    () => Object.entries(requestFilters).filter(([key, value]) => key !== 'reviewMode' && value !== '' && value !== null && value !== undefined).length,
-    [requestFilters]
-  );
-
   const totalRevenue = useMemo(() => {
     return getRevenueValue(totals);
   }, [totals]);
@@ -1127,12 +1122,11 @@ export default function DashboardPage() {
                 {dateLabel}
               </div>
             </div>
-            {dateBounds.range && <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
-              {dateLabel !== dateBounds.range ? `${dateBounds.range} · ` : ''}{t('dashboard.localTime')}
+            {dateBounds.range && dateLabel !== dateBounds.range && <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
+              {dateBounds.range}
             </div>}
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-            {activeFilterCount > 0 && <Pill tone="#0ea5e9">{t('dashboard.applied', { count: activeFilterCount })}</Pill>}
             {filterToggle}
             <SupportInboxShortcut />
             <button type="button" onClick={() => fetchDashboard()} className="btn-neutral" disabled={loading}>

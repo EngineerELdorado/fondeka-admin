@@ -47,7 +47,7 @@ test('month summary and request share local midnight and the complete final seco
     const f = await dashboard(t); await f.open();
     assert.match(f.field('startDate').value, /-01T00:00:00$/); assert.match(f.field('endDate').value, /T23:59:59$/);
     assert.deepEqual(sentDates(f), expected, zone);
-    assert.match(f.view.text(), /00:00:00 → .*23:59:59/); assert.match(f.view.text(), /dashboard.localTime/);
+    assert.match(f.view.text(), /00:00:00 → .*23:59:59/); assert.doesNotMatch(f.view.text(), /dashboard.localTime/);
     f.dispose();
   }
 });
