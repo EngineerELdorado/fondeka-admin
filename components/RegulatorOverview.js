@@ -6,17 +6,17 @@ import ResponsiveTable from '@/components/ResponsiveTable';
 import { useLocale } from '@/contexts/LocaleContext';
 import { regulatorDashboardTables } from '@/lib/regulator-dashboard';
 
-export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading, error, onRefresh, filterControls, filterPanel, headerActions = null }) {
+export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading, refreshing = false, error, onRefresh, filterControls, filterPanel, headerActions = null }) {
   const { locale } = useLocale();
   const fr = String(locale).startsWith('fr');
   const text = fr ? {
     services: 'Répartition par service', actions: 'Opérations', billProducts: 'Produits de facturation', billProviders: 'Fournisseurs de factures',
     service: 'Service', action: 'Opération', product: 'Produit', provider: 'Fournisseur', count: 'Transactions', volume: 'Volume', providerFees: 'Frais fournisseur', revenue: 'Revenu', netRevenue: 'Revenu net',
-    scope: 'Transactions via les moyens de paiement de RD Congo. Montants en USD.', loading: 'Chargement des données…', empty: 'Aucune activité pour les services affichés.', unavailable: 'Données indisponibles. Actualisez pour réessayer.'
+    scope: 'Transactions via les moyens de paiement de RD Congo. Montants en USD.', loading: 'Chargement des données…', refresh: 'Actualiser', empty: 'Aucune activité pour les services affichés.', unavailable: 'Données indisponibles. Actualisez pour réessayer.'
   } : {
     services: 'Service mix', actions: 'Actions', billProducts: 'Bill products', billProviders: 'Bill providers',
     service: 'Service', action: 'Action', product: 'Product', provider: 'Provider', count: 'Transactions', volume: 'Volume', providerFees: 'Provider fees', revenue: 'Revenue', netRevenue: 'Net revenue',
-    scope: 'Transactions using DR Congo payment methods. Amounts in USD.', loading: 'Loading activity…', empty: 'No activity for the services shown.', unavailable: 'Data unavailable. Refresh to try again.'
+    scope: 'Transactions using DR Congo payment methods. Amounts in USD.', loading: 'Loading activity…', refresh: 'Refresh', empty: 'No activity for the services shown.', unavailable: 'Data unavailable. Refresh to try again.'
   };
   const format = (value, currency = false) => value === null ? '—' : new Intl.NumberFormat(fr ? 'fr' : 'en-US', currency ? { style: 'currency', currency: 'USD' } : {}).format(value);
   const label = (value, kind) => ['billProducts', 'billProviders'].includes(kind) ? value : ({
@@ -30,7 +30,7 @@ export function RegulatorOverview({ metrics, dashboardData, periodLabel, loading
     ['Cards', '/dashboard/cards'], ['Bill payments', '/dashboard/bills']
   ];
   return <div style={{ display: 'grid', gap: '1rem' }}>
-    <div className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}><div><h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dashboard</h1>{periodLabel && <p style={{ margin: '.35rem 0 0', color: 'var(--muted)', fontSize: 'var(--font-small)' }}>{periodLabel}</p>}</div><div className="dashboard-overview-actions">{filterControls}{headerActions}<button type="button" className="btn-neutral" disabled={loading} onClick={onRefresh}>{loading ? 'Refreshing…' : 'Refresh'}</button></div></div>
+    <div className="card" style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}><div><h1 style={{ margin: 0, fontSize: '1.4rem' }}>Dashboard</h1>{periodLabel && <p style={{ margin: '.35rem 0 0', color: 'var(--muted)', fontSize: 'var(--font-small)' }}>{periodLabel}</p>}</div><div className="dashboard-overview-actions">{filterControls}{headerActions}<button type="button" className="btn-neutral dashboard-refresh-button" disabled={loading || refreshing} aria-busy={Boolean(loading || refreshing)} onClick={onRefresh}><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.2-5.6" /><path d="M20 5v6h-6" /></svg>{text.refresh}</button></div></div>
     {filterPanel}
     {error ? <div className="card" role="alert">{error}</div> : null}
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))', gap: '1rem' }}>

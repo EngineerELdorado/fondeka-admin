@@ -1108,7 +1108,7 @@ export default function DashboardPage() {
           </div>
         );
   const currentReviewData = dataKey === requestKey && isReviewDashboardResponse(data) ? data : null;
-  if (reviewMode) return <RegulatorOverview metrics={currentReviewData?.reviewMetrics} dashboardData={currentReviewData} periodLabel={dateLabel} loading={loading} error={error} onRefresh={() => fetchDashboard()} filterControls={filterToggle} filterPanel={filterPanel} headerActions={<SupportInboxShortcut />} />;
+  if (reviewMode) return <RegulatorOverview metrics={currentReviewData?.reviewMetrics} dashboardData={currentReviewData} periodLabel={dateLabel} loading={loading} refreshing={refreshing} error={error} onRefresh={() => fetchDashboard()} filterControls={filterToggle} filterPanel={filterPanel} headerActions={<SupportInboxShortcut />} />;
 
 
   return (
@@ -1129,10 +1129,10 @@ export default function DashboardPage() {
           <div className="dashboard-overview-actions">
             {filterToggle}
             <SupportInboxShortcut />
-            <button type="button" onClick={() => fetchDashboard()} className="btn-neutral" disabled={loading}>
+            <button type="button" onClick={() => fetchDashboard()} className="btn-neutral dashboard-refresh-button" disabled={loading || refreshing} aria-busy={loading || refreshing}>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
                 <RefreshIcon size={14} />
-                {loading ? t('common.refreshing') : t('common.refresh')}
+                {t('common.refresh')}
               </span>
             </button>
           </div>

@@ -309,6 +309,14 @@ label {
   line-height: 0;
 }
 
+.dashboard-refresh-button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.dashboard-refresh-button svg { flex-shrink: 0; transform-origin: center; }
+.dashboard-refresh-button[aria-busy='true'] svg { animation: dashboard-refresh-spin .85s linear infinite; }
+@keyframes dashboard-refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-refresh-button[aria-busy='true'] svg { animation: none; opacity: .5; }
+}
+
 .refresh-dot {
   width: 2px;
   height: 2px;

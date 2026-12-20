@@ -78,7 +78,7 @@ test('review overview renders scoped tables and keeps Commerce and Businesses sh
 test('loading and failed refreshes hide stale table values and offer the existing refresh action', async t => {
   let refreshed = 0;
   const { props, view } = await overview(t, { loading: true, onRefresh: () => { refreshed++; } });
-  assert.match(view.text(), /Loading activity/); assert.doesNotMatch(view.text(), /123\.45/); assert.equal(view.button('Refreshing…').disabled, true);
+  assert.match(view.text(), /Loading activity/); assert.doesNotMatch(view.text(), /123\.45/); assert.equal(view.button('Refresh').disabled, true);
   props.loading = false; props.error = 'Could not load'; await view.flush();
   assert.match(view.text(), /Data unavailable/); assert.doesNotMatch(view.text(), /123\.45/);
   await view.click('Refresh'); assert.equal(refreshed, 1);
