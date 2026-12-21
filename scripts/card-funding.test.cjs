@@ -21,7 +21,7 @@ const css = { __esModule: true, default: new Proxy({}, { get: (_, key) => String
 async function fixture(t, options = {}) {
   const [h, money, dictionary, common] = await Promise.all([helpers, fees, copy, compileComponent(path.join(root, 'components/anchor-fees/Common.js'))]);
   const gets = [], posts = [], reads = [], received = [], investigations = [], profileReads = [];
-  const props = { transaction: options.transaction || transaction, onTransaction: value => received.push(value), onInvestigated: () => investigations.push(true) };
+  const props = { transaction: options.transaction || transaction, receipt: options.receipt, onTransaction: value => received.push(value), onInvestigated: () => investigations.push(true) };
   const view = await mountComponent(path.join(root, 'components/cards/CardFundingCheck.js'), { exportName: options.wrapper ? 'default' : 'FundingInquiry', props, modules: hooks => {
     const modules = {
       '@/lib/anchor-fee-collection': money, '@/lib/card-funding': h,
@@ -217,4 +217,40 @@ test('provider transfer fields and genuinely null balances survive API parsing u
   const before = global.fetch;t.after(() => { global.fetch = before; });const { api } = await load('lib/api.js');
   global.fetch = async () => Response.json({ providerCredit: transferCredit });const result = await api.cardFunding.lookup(135095);
   assert.equal(result.providerCredit.balanceBefore, null);assert.equal(result.providerCredit.balanceAfter, null);assert.equal(result.providerCredit.providerTransferStatus, 'COMPLETED');assert.equal(result.providerCredit.confirmationSource, 'COMPLETED_CARD_TRANSFER');
+});
+
+test('Fondeka acknowledgements, native transfers and merchant IDs cannot be used as funding ledger proof', async t => {
+  const h = await helpers;
+  for (const value of [transaction.internalReference, 'TX123456789012', 'synthetic-anc_ctf', 'synthetic-anc_card_pymt', 'synthetic-anc_card']) {
+    assert.equal(h.fundingLedgerId(value, transaction.internalReference), false);
+    assert.throws(() => h.checkedFundingLookup({ ...lookup, providerCredit: { ...proof, providerId: value } }, transaction));
+  }
+  assert.throws(() => h.checkedFundingLookup({ ...lookup, providerCredit: { ...transferCredit, providerTransferId: transaction.internalReference } }, transaction));
+  const f = await fixture(t);
+  for (const value of [transaction.internalReference, 'TX123456789012', 'synthetic-anc_ctf']) { await f.change('fundingProviderId', value); await f.submit(); }
+  assert.equal(f.gets.length, 0); assert.equal(f.posts.length, 0); await f.change('fundingProviderId', ''); await f.submit(); assert.deepEqual(f.gets, [[135095, undefined]]);
+});
+
+test('pending and review receipt guidance uses current transaction status in English and French without exposing stale success', async t => {
+  for (const locale of ['en', 'fr']) {
+    const tx = { ...transaction }, stale = { status: 'COMPLETED', humanMessage: 'STALE successful top-up', payload: {} }, before = JSON.stringify(stale);
+    const f = await fixture(t, { locale, transaction: tx, receipt: stale });
+    assert.match(f.view.text(), locale === 'en' ? /top-up is processing/ : /recharge de carte est en cours/);
+    assert.match(f.view.text(), locale === 'en' ? /Wait for confirmation before trying again/ : /Attendez la confirmation avant de réessayer/); assert.doesNotMatch(f.view.text(), /STALE successful/);
+    f.props.transaction = { ...tx, status: 'MANUAL_INTERVENTION_REQUIRED' }; await f.view.flush();
+    assert.match(f.view.text(), locale === 'en' ? /top-up is being checked/ : /en cours de vérification/); assert.equal(f.gets.length, 0); assert.equal(f.posts.length, 0); assert.equal(JSON.stringify(stale), before);
+  }
+});
+
+test('current server receipt keeps confirmed card credit and total paid including fees without recalculation or automatic funding', async t => {
+  const message = 'Card credited USD 8.00; total paid CDF 24,500.00 including fees.', receipt = { status: 'COMPLETED', humanMessage: message, payload: {} };
+  const f = await fixture(t, { transaction: { ...transaction, status: 'COMPLETED' }, receipt }); assert.ok(f.view.text().includes(message)); assert.match(f.view.text(), /original top-up is completed/); assert.equal(f.gets.length, 0); assert.equal(f.posts.length, 0);
+  f.props.transaction = { ...transaction, status: 'PROCESSING' }; await f.view.flush(); assert.ok(!f.view.text().includes(message)); assert.match(f.view.text(), /top-up is processing/);
+});
+
+test('receipt transfer evidence stays separate from the ledger input and cannot complete a pending top-up', async t => {
+  const clock = fundingClock(t), receipt = { status: 'PROCESSING', humanMessage: 'Current server waiting message', payload: { anchorFundingTransferId: 'native-saved-anc_ctf', anchorFundingTransferStatus: 'PENDING' } };
+  const f = await fixture(t, { clock, receipt, get: async () => waiting }); assert.match(f.view.text(), /native-saved-anc_ctf/); assert.match(f.view.text(), /Current server waiting message/); assert.equal(f.field('fundingProviderId').value, '');
+  await f.submit(); await clock.advance(30000, f.view); assert.deepEqual(f.gets, [[135095, undefined], [135095, undefined]]); assert.equal(f.posts.length, 0); assert.equal(f.received.length, 0); assert.equal(f.props.transaction.status, 'PROCESSING');
+  f.props.receipt = { ...receipt, payload: { anchorFundingTransferId: transaction.internalReference, anchorFundingTransferStatus: 'PENDING' } }; await f.view.flush(); assert.doesNotMatch(f.view.text(), /Saved receipt transfer evidence/);
 });

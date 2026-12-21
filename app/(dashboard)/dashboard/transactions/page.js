@@ -2839,7 +2839,7 @@ export default function TransactionsPage() {
               if (resource.status !== selected?.status) { void fetchRows(); void loadReceipt(resource.transactionId || resource.id); }
               if (showInvestigation) void loadInvestigationTimeline(resource);
             }} />
-            <CardFundingCheck transaction={selected} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
+            <CardFundingCheck transaction={selected} receipt={receipt || selected?.receipt} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
             <WithdrawalDispatchCheck transaction={selected} onChanged={async () => {
               const id = selected?.transactionId || selected?.id, resource = await api.transactions.get(id);
               if (String(resource?.transactionId || resource?.id) !== String(id) || resource.action !== 'WITHDRAW_FROM_CARD') throw new Error(feeText('reportWrongTransaction'));

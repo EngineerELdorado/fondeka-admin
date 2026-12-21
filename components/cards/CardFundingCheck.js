@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { anchorFeeAccess, formatFeeAmount } from '@/lib/anchor-fee-collection';
-import { canInspectCardFunding, checkedFundingLookup, fundingComplete, fundingMinorAmount, fundingPending, fundingProviderId, fundingReconcileRequest, fundingTransactionId } from '@/lib/card-funding';
+import { canInspectCardFunding, checkedFundingLookup, fundingComplete, fundingLedgerId, fundingMinorAmount, fundingPending, fundingReceiptContext, fundingReconcileRequest, fundingTransactionId } from '@/lib/card-funding';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { Field, Notice, feeDate, useFeeText } from '../anchor-fees/Common';
 import styles from '../anchor-fees/anchor-fees.module.css';
@@ -14,7 +14,7 @@ export default function CardFundingCheck(props) {
   if (!anchorFeeAccess(adminProfile) || enableRegulatorMode !== false || !canInspectCardFunding(props.transaction)) return null;
   return <FundingInquiry key={`${adminProfile.id}:${fundingTransactionId(props.transaction)}`} {...props} />;
 }
-export function FundingInquiry({ transaction, onTransaction, onInvestigated }) {
+export function FundingInquiry({ transaction, receipt, onTransaction, onInvestigated }) {
   const { text, locale } = useFeeText(), { refreshAdminProfile } = useAuth();
   const id = fundingTransactionId(transaction);
   const [providerId, setProviderId] = useState(''), [lookup, setLookup] = useState(null), [candidates, setCandidates] = useState([]);
@@ -71,7 +71,7 @@ export function FundingInquiry({ transaction, onTransaction, onInvestigated }) {
   const read = async (event, automatic = false) => {
     event?.preventDefault();if (!alive.current || lock.current || deniedCurrent.current || denied || Date.now() < cooldownUntil) return;
     const selected = providerId.trim();
-    if (selected && !fundingProviderId(selected)) { setError(fail('fundingInvalidProviderId'));return; }
+    if (selected && !fundingLedgerId(selected, transaction.internalReference)) { setError(fail('fundingInvalidProviderId'));return; }
     lock.current = true;setOperation('lookup');if (lookup?.outcome !== 'PROVIDER_PENDING') setLookup(null);setError(null);setRefreshError(null);setConfirmed(false);setReason('');setPendingChecks(value => automatic ? value + 1 : 0);
     try {
       const result = checkedFundingLookup(await api.cardFunding.lookup(id, selected || undefined), transaction, selected);
@@ -102,11 +102,16 @@ export function FundingInquiry({ transaction, onTransaction, onInvestigated }) {
     lock.current = false;if (alive.current) { setOperation(null);await investigate(); }
   };
   const credit = lookup?.providerCredit, completed = fundingComplete(lookup), busy = Boolean(operation);
+  const receiptContext = fundingReceiptContext(transaction, receipt || transaction.receipt);
   const cooldownSeconds = Math.max(0, Math.ceil((cooldownUntil - clock) / 1000)), nextSeconds = nextCheckAt == null ? 0 : Math.max(0, Math.ceil((nextCheckAt - clock) / 1000));
   const mayReconcile = Boolean(lookup?.canReconcile && credit && fundingPending(transaction) && canInspectCardFunding(transaction) && !completed);
   const canSubmit = mayReconcile && !busy && !denied && !error && Boolean(reason.trim()) && reason.trim().length <= 500 && (!lookup.requiresAdminConfirmation || confirmed);
   return <section className={styles.inquiry} aria-busy={busy} aria-label={text('fundingTitle')}>
     <div className={styles.sectionHead}><div><h3>{text('fundingTitle')}</h3><p>{text('fundingHelp')}</p></div>{lookup ? <span className={styles.badge} data-tone={completed ? 'success' : lookup.outcome === 'PROVIDER_FAILED' || lookup.requiresAdminConfirmation ? 'warning' : 'neutral'}>{text(`funding${lookup.outcome}`)}</span> : null}</div>
+    <Notice>{receiptContext?.notice ? text(receiptContext.notice) : null}</Notice>
+    {!lookup ? <dl className={styles.detailGrid}><div><dt>{text('fundingOriginalReference')}</dt><dd>{transaction.internalReference || '—'}</dd></div><div><dt>{text('fundingLocalStatus')}</dt><dd>{transaction.status}</dd></div></dl> : null}
+    {receiptContext?.message ? <p className={styles.hint}><strong>{text('fundingReceiptMessage')}: </strong>{receiptContext.message}</p> : null}
+    {receiptContext?.transferId ? <details className={styles.advanced}><summary>{text('fundingReceiptEvidence')}</summary><p>{text('fundingReceiptEvidenceHelp')}</p><dl className={styles.detailGrid}>{[[text('fundingTransferId'), receiptContext.transferId], [text('fundingTransferStatus'), receiptContext.transferStatus || '—'], [text('fundingConfirmationSource'), receiptContext.confirmationSource ? text(`fundingSource${receiptContext.confirmationSource}`) : '—']].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></details> : null}
     <form className={styles.editor} onSubmit={read}>
       <Field label={text('fundingProviderId')} hint={text('fundingProviderIdHelp')}><input name="fundingProviderId" value={providerId} autoComplete="off" maxLength={128} disabled={busy || denied} onChange={event => selectProvider(event.target.value)} /></Field>
       <div className={styles.actions}><button type="submit" className="btn-neutral" disabled={busy || denied || cooldownSeconds > 0}>{text(operation === 'lookup' ? 'fundingLookingUp' : 'fundingLookup')}</button><button type="button" className="btn-neutral" disabled={busy || denied} onClick={refresh}>{text(operation === 'refresh' ? 'fundingRefreshing' : 'fundingRefresh')}</button></div>
@@ -115,7 +120,7 @@ export function FundingInquiry({ transaction, onTransaction, onInvestigated }) {
     <Notice error>{error ? showError(error) : null}</Notice><Notice error>{refreshError ? `${text('fundingRefreshFailed')} ${refreshError.message && !refreshError.code ? refreshError.message : ''}` : null}</Notice>
     {['lookup', 'reconcile'].includes(operation) ? <p role="status" className={styles.actions}><span className={styles.batchSpinner} aria-hidden="true" />{text(operation === 'lookup' ? 'fundingLookupProgress' : 'fundingReconciling')}</p> : null}
     {candidates.length ? <details className={styles.advanced} open={lookup?.outcome === 'PROVIDER_ID_REQUIRED' || undefined}><summary>{text('fundingCandidates', { count: candidates.length })}</summary><p className={styles.hint}>{text('fundingCandidateHelp')}</p><fieldset className={styles.fieldset} disabled={busy || denied}>
-      {candidates.map(candidate => <label key={candidate.webhookId} className={styles.switchRow}><input type="radio" name="fundingCandidate" value={candidate.providerTransactionId} checked={providerId === candidate.providerTransactionId} disabled={!fundingProviderId(candidate.providerTransactionId)} onChange={() => selectProvider(candidate.providerTransactionId)} /><span><strong className={styles.code}>{candidate.providerTransactionId}</strong><small>{text('fundingWebhook')} #{candidate.webhookId} · {candidate.status} · {feeDate(candidate.receivedAt, locale)}</small></span></label>)}
+      {candidates.map(candidate => <label key={candidate.webhookId} className={styles.switchRow}><input type="radio" name="fundingCandidate" value={candidate.providerTransactionId} checked={providerId === candidate.providerTransactionId} disabled={!fundingLedgerId(candidate.providerTransactionId, transaction.internalReference)} onChange={() => selectProvider(candidate.providerTransactionId)} /><span><strong className={styles.code}>{candidate.providerTransactionId}</strong><small>{text('fundingWebhook')} #{candidate.webhookId} · {candidate.status} · {feeDate(candidate.receivedAt, locale)}</small></span></label>)}
     </fieldset></details> : null}
     {lookup ? <>
       <p className={styles.hint} role="status">{lookup.message}</p><p className={styles.hint}>{text(`fundingHelp${lookup.outcome}`)}</p>
