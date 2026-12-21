@@ -53,11 +53,13 @@ Charges use a plain-array offset list with no inferred global totals. Their save
 
 ## Purchase and fee transaction reporting
 
+See [Anchor payment completion and receipt reporting](admin-anchor-settlement-review.md) for authorization-based completion and settlement metadata.
+
 Admin transaction lists and card activities retain standalone `CARD_SERVICE_FEE` rows, including attached fees, with the backend's pagination and counts. Each row keeps its own reference, accounting transaction ID, amount and collection status. The displayed fee amount uses the full card debit, not the zero accounting principal. Card activities show the returned action, status, amount, note and separate links to the fee and its original transaction.
 
 Purchases show the server's `cardFeeSummary`: collected fees, recovered provider cost, collected Fondeka revenue, pending fees and fees requiring review. These are USD major units, preserved as decimal strings. The related-fees table shows each saved allocation and recognized revenue, with links to that fee's own details and timeline. Missing money values remain unavailable. The dashboard never adds related rows to the summary: they describe the same accounting entries.
 
-A merchant purchase may still be processing while a fee is collected. Review, pending, failed and canceled fees are not presented as collected revenue. A standalone fee's detail panel shows its own accounting status and provider/Fondeka allocation, plus explicit links to the original purchase when `originTransactionId` is supplied.
+A verified Anchor authorization completes the merchant purchase, independently of whether a separate fee is collected. Review, pending, failed and canceled fees are not presented as collected revenue. A standalone fee's detail panel shows its own accounting status and provider/Fondeka allocation, plus explicit links to the original purchase when `originTransactionId` is supplied.
 
 Transaction links use `transactionId` with an explicit `view=details` or `view=timeline`. The page loads that exact resource and rejects a different returned ID; it does not redirect an attached fee to its parent. Plain transaction-ID filters retain their list behavior. Stale detail, receipt and timeline responses cannot replace a different selected transaction.
 
@@ -90,12 +92,12 @@ the existing conflict/lost-response recovery. The server must echo the chosen
 timing before the dashboard reports success.
 
 Timing changes apply to new purchases using provider creation time. Existing
-payments retain their chosen timing and price snapshot. Pending authorizations
-and zero-amount operations appear in card activities; a zero-amount purchase
+payments retain their chosen timing and price snapshot. Verified authorizations
+complete the purchase, and zero-amount operations appear in card activities; a zero-amount purchase
 does not attract a minimum purchase fee. The backend reconciliation worker
 imports missing purchase events by GET and uses the same accounting fences.
 
-An authorization fee is collected once per purchase. Settlement confirms the purchase and never creates another authorization fee, including when its amount is larger. The fee is marked completed only after Anchor confirms its collection.
+An authorization fee is collected once per purchase. Settlement adds information to the same completed purchase and never creates another authorization fee, including when its amount is larger. The fee is marked completed only after Anchor confirms its collection.
 
 ## Payment monitoring and missing-event recovery
 
@@ -118,7 +120,7 @@ The scan summary uses `last_run_at`, `next_page`, `last_error`, `lease_until`
 and the server's bounded recent-failure list. The next provider page is
 zero-based. No active scan, clean recovery or completed fee is inferred from
 an absent error. The automatic recovery cutoff is 18 December 2026 UTC;
-earlier/undated payments and historical native declines require individual review.
+known earlier payments are refreshed on their original activity, while unseen purchases before the cutoff remain excluded to avoid duplicate legacy imports.
 
 **Find a missing payment** accepts the native `payment_id`, not a local card,
 transaction reference or webhook ID. A row's **Details** uses its exact saved

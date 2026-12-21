@@ -8,7 +8,7 @@ import TransactionStatusBadge from '@/components/TransactionStatusBadge';
 import ProviderEndpoint from '@/components/transactions/ProviderEndpoint';
 import AnchorFeeTimelineEvent from '@/components/anchor-fees/TimelineEvent';
 import CardFeeRecovery from '@/components/anchor-fees/CardFeeRecovery';
-import TransactionFees, { CardFeeAmount, CardFeeSummary, OriginalCardTransaction } from '@/components/anchor-fees/TransactionFees';
+import TransactionFees, { CardPaymentDetails, CardFeeAmount, CardFeeSummary, OriginalCardTransaction } from '@/components/anchor-fees/TransactionFees';
 import { feeAmountFields, feeTransactionTarget } from '@/lib/anchor-fee-collection';
 import { useFeeText } from '@/components/anchor-fees/Common';
 
@@ -2835,6 +2835,7 @@ export default function TransactionsPage() {
               if (showInvestigation) void loadInvestigationTimeline(resource);
             }} />
             <CardFundingCheck transaction={selected} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
+            <NonRegulatorContent><CardPaymentDetails transaction={selected} payload={receiptPayloadData} /></NonRegulatorContent>
             <NonRegulatorContent><CardFeeRecovery transaction={selected} /></NonRegulatorContent>
             <NonRegulatorContent><TransactionFees transaction={selected} /></NonRegulatorContent>
             <DetailGrid

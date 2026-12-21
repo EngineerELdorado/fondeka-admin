@@ -33,7 +33,8 @@ async function mount(t, file, options = {}) {
       '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: (key, vars) => { const value = dictionary.anchorFeeCopy[options.locale || 'en'][key.replace('anchorFees.', '')] || key; return value.replace(/\{\{(\w+)\}\}/g, (_, key) => String(vars?.[key])); } }) },
       '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' }, './anchor-fees.module.css': { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) },
       './Charges': { ChargeDetails: 'charge-details' }, './Payments': { __esModule: true, default: 'payment-activity' }, './PurchaseRecovery': { __esModule: true, default: 'purchase-recovery' },
-      './PurchaseRecoveryPanels': { RecoveryAccess: 'access', RecoveryApproval: 'approval', RecoveryItemDetails: 'item-details', RecoveryMoney: 'money', RecoveryProgress: 'progress', recoveryReason: code => code }
+      './PurchaseRecoveryPanels': { RecoveryAccess: 'access', RecoveryApproval: 'approval', RecoveryItemDetails: 'item-details', RecoveryMoney: 'money', RecoveryProgress: 'progress', recoveryReason: code => code },
+      './ProviderFeeEvidence': { LegacyFeeReview: 'legacy-review', ProviderFeeImport: 'provider-import', ProviderFeeSources: 'provider-sources', ProviderFeeProof: 'provider-proof', ProviderFeeScopeSummary: 'provider-scope' }
     };
     return { ...modules, './Common': common(hooks, modules), './usePurchaseRecovery': workflow(hooks, modules) };
   } }); t.after(() => view.unmount()); await view.flush();
@@ -44,7 +45,7 @@ async function mount(t, file, options = {}) {
 }
 async function workspace(t, options = {}) {
   const previous = { sessionStorage: global.sessionStorage, window: global.window, crypto: global.crypto };
-  const h = await helpers, storage = options.storage || new Map(), calls = { preview: [], get: [], pages: [], submit: [], probe: [], confirm: [], changed: 0, uuids: 0 };
+  const h = await helpers, storage = options.storage || new Map(), calls = { preview: [], get: [], pages: [], sources: [], legacy: [], submit: [], probe: [], confirm: [], changed: 0, uuids: 0 };
   let state = options.initial || fixture('BUILDING');
   global.window = { location: { search: options.search || '' } };
   global.sessionStorage = { getItem: key => storage.get(key) || null, setItem: (key, value) => { if (options.storageFailure) throw new Error('Storage disabled'); storage.set(key, value); }, removeItem: key => storage.delete(key) };
@@ -52,9 +53,11 @@ async function workspace(t, options = {}) {
   t.after(() => { global.sessionStorage = previous.sessionStorage; global.window = previous.window; Object.defineProperty(global, 'crypto', { configurable: true, value: previous.crypto }); });
   if (options.saved) storage.set(h.recoveryStorageKey('1'), JSON.stringify(options.saved));
   const api = { anchorPurchaseRecovery: {
-    preview: async body => { calls.preview.push(body); state = { ...state, batch: { ...state.batch, id: body.requestId, from: body.from, to: body.to, feeCode: body.feeCode } }; return options.preview ? options.preview(body, state) : state; },
+    preview: async body => { calls.preview.push(body); state = { ...state, batch: { ...state.batch, id: body.requestId, from: body.from, to: body.to, feeCode: body.feeCode, ...(Object.hasOwn(body, 'dateBasis') ? { dateBasis: body.dateBasis } : {}) } }; return options.preview ? options.preview(body, state) : state; },
     get: async id => { calls.get.push(id); return options.read ? options.read(id, calls.get.length, state) : state; },
     payments: async (id, query) => { calls.pages.push({ id, ...query }); return options.pages ? options.pages(id, query) : Array.from({ length: Math.min(query.limit, Math.max(0, state.totals.considered - query.offset)) }, (_, index) => item(index + query.offset, id)); },
+    providerFees: async (id, query) => { calls.sources.push({ id, ...query }); return options.sources ? options.sources(id, query) : Array.from({ length: Math.min(query.limit, Math.max(0, state.providerFeeScope.debits - query.offset)) }, (_, index) => ({ proof: providerProof(index + query.offset), state: index + query.offset >= state.totals.considered ? 'UNMATCHED' : 'ELIGIBLE', reason: index + query.offset >= state.totals.considered ? 'PROVIDER_FEE_PAYMENT_NOT_IMPORTED' : null, cardId: null, originalTransactionId: null })); },
+    confirmNoPriorFee: async (id, paymentId, body) => { calls.legacy.push({ id, paymentId, body }); if (options.legacy) return options.legacy(id, paymentId, body, state); state = { ...state, batch: { ...state.batch, status: 'BUILDING', version: body.version + 1, expiresAt: null }, canSubmit: false, progressStatus: 'BUILDING', blockingReasons: ['PREVIEW_NOT_READY'] }; return state; },
     submit: async (id, version) => { calls.submit.push({ id, version }); if (options.submit) return options.submit(id, version, state); state = { ...state, batch: { ...state.batch, status: 'SUBMITTED', version: version + 1 }, canSubmit: false, progressStatus: 'QUEUING' }; return state; },
     checkAccess: async id => { calls.probe.push(id); return options.probe ? options.probe(id, state) : state; },
     confirmAccess: async (id, body) => { calls.confirm.push({ id, body }); if (options.confirm) return options.confirm(id, body, state); state = { ...state, batch: { ...state.batch, version: body.version + 1, accessConfirmationReference: body.confirmationReference, accessConfirmedAt: new Date().toISOString(), accessConfirmedByAdminId: 1 } }; return state; }
@@ -63,7 +66,18 @@ async function workspace(t, options = {}) {
   const f = await mount(t, 'components/anchor-fees/PurchaseRecovery.js', { exportName: 'PurchaseRecoveryWorkspace', api, props, locale: options.locale });
   const work = () => f.view.nodes().find(node => node.type === 'progress')?.props.work;
   const review = async () => { await f.view.click('Review recovery plan'); const approval = f.view.nodes().find(node => node.type === 'approval'); approval.props.onConfirm(true); await f.view.flush(); return f.view.nodes().find(node => node.type === 'approval'); };
-  return { ...f, calls, storage, work, review, setState: next => { state = next; } };
+  return { ...f, api, calls, storage, work, review, setState: next => { state = next; } };
+}
+
+function providerProof(index = 0, patch = {}) {
+  return { providerId: `bill-${index}`, accountId: 'native-usd-fee-wallet', accountType: 'FEE_USD', transactionType: 'CardPayment', direction: 'Debit', currency: 'USD', amountMinor: '120', balanceBefore: '1000', balanceAfter: '880', createdAt: '2026-12-19T12:00:00Z', nativeCardId: 'native-card', paymentId: `payment-${index}-anc_card_pymt`, kind: 'PAYMENT_FEE', ...patch };
+}
+function providerFixture(status = 'READY') {
+  const view = fixture(status);
+  view.batch.dateBasis = 'PROVIDER_FEE_DATE';
+  view.providerFeeScope = { debits: 4, billedAmountMinor: '480', unmatchedDebits: 1, unmatchedAmountMinor: '120', completedImportAt: new Date().toISOString(), importError: null };
+  view.totals.plannedTotalMinor = '220'; view.totals.plannedProviderCostMinor = '120'; view.totals.fundedAtPreviewTotalMinor = '220';
+  return view;
 }
 
 test('recovery scope uses exact UTC microseconds and rejects invalid, future or overly broad periods', async () => {
@@ -295,4 +309,174 @@ test('recovery links and the English/French reason/state dictionaries cover the 
   const f = await mount(t, 'components/anchor-fees/PurchaseRecoveryPanels.js', { exportName: 'RecoveryItemDetails', locale: 'fr', props: { row: { ...item(), feeTransactionId: 456, chargeStatus: 'COMPLETED', accounted: false }, onClose: noop, onCharge: noop } });
   assert.match(f.view.text(), /Base de l’autorisation/); const links = f.view.nodes().filter(node => node.type === 'a').map(node => node.props.href); assert.ok(links.includes('/dashboard/cards/cards?cardId=1')); assert.ok(links.includes('/dashboard/accounts/accounts/9'));
   const transactionIds = f.view.nodes().filter(node => node.type?.name === 'TransactionLink').map(node => node.props.id); assert.deepEqual(transactionIds, [123, 456]);
+});
+
+test('date basis is part of request identity, saved intents and approval consent; old requests retain omission', async () => {
+  const h = await helpers, scope = { from: '2026-12-18T00:00:00Z', to: '2026-12-19T22:17:00Z', feeCode: 'CARD_PURCHASE' };
+  const old = h.recoveryPreviewRequest(scope, batchId);
+  assert.equal(Object.hasOwn(old, 'dateBasis'), false);
+  assert.equal(h.defaultRecoveryDraft().dateBasis, 'PURCHASE_DATE');
+  assert.equal(h.recoveryDateBasis(null), 'PURCHASE_DATE');
+  const request = h.recoveryPreviewRequest({ ...scope, dateBasis: 'PROVIDER_FEE_DATE' }, batchId);
+  const saved = { actor: '1', batchId, request, dateBasis: 'PROVIDER_FEE_DATE' };
+  assert.deepEqual(h.readRecoveryIntent(JSON.stringify(saved), '1'), saved);
+  assert.throws(() => h.readRecoveryIntent(JSON.stringify({ ...saved, dateBasis: 'PURCHASE_DATE' }), '1'));
+  assert.throws(() => h.recoveryPreviewRequest({ ...scope, dateBasis: 'OTHER' }, batchId));
+  assert.throws(() => h.checkedRecoveryView(fixture(), batchId, request));
+  assert.throws(() => h.checkedRecoveryView(providerFixture(), batchId, old));
+  assert.equal(h.checkedRecoveryView(providerFixture(), batchId, request).batch.dateBasis, 'PROVIDER_FEE_DATE');
+  const view = providerFixture(); assert.notEqual(h.recoveryReviewKey(view), h.recoveryReviewKey({ ...view, providerFeeScope: { ...view.providerFeeScope, unmatchedAmountMinor: '240' } }));
+});
+
+test('provider evidence validates exact cents, signed balance deltas, identities and unmatched scope independently', async () => {
+  const h = await helpers, proof = providerProof(0, { amountMinor: '9223372036854775807', balanceBefore: '0', balanceAfter: '-9223372036854775807' });
+  assert.equal(h.checkedProviderFeeProof(proof), proof);
+  for (const patch of [{ balanceAfter: '0' }, { transactionType: 'CardFee' }, { kind: 'CARD_FEE' }, { direction: 'Credit' }, { accountType: 'REVENUE_USD' }, { amountMinor: 9007199254740992 }]) assert.throws(() => h.checkedProviderFeeProof({ ...proof, ...patch }));
+  assert.equal(h.checkedProviderFeeSources([{ proof: providerProof(1, { paymentId: null, nativeCardId: null }), state: 'UNMATCHED', reason: 'PROVIDER_FEE_IDENTITY_REQUIRED', cardId: null, originalTransactionId: null }]).length, 1);
+  assert.throws(() => h.checkedProviderFeeSources([{ proof, state: 'UNKNOWN' }]));
+  const view = providerFixture(); assert.equal(h.checkedRecoveryView(view).providerFeeScope.debits, 4); assert.equal(view.totals.considered, 3);
+  assert.throws(() => h.checkedRecoveryView({ ...view, providerFeeScope: null }));
+  assert.throws(() => h.checkedProviderFeeScope({ ...view.providerFeeScope, unmatchedDebits: 5 }));
+  assert.throws(() => h.checkedProviderFeeScope({ ...view.providerFeeScope, unmatchedAmountMinor: '481' }));
+  const row = item(); row.item.providerFeeId = 'bill-0'; row.item.providerFeeProof = providerProof(); assert.equal(h.checkedRecoveryItems([row], batchId)[0], row);
+  assert.throws(() => h.checkedRecoveryItems([{ ...row, item: { ...row.item, providerFeeId: 'another-bill' } }], batchId));
+});
+
+test('provider endpoints preserve cents and use explicit GET/import/review paths without creating charges', async t => {
+  const previous = global.fetch; t.after(() => { global.fetch = previous; }); const { api } = await load('lib/api.js'); api.setAuthToken('synthetic-admin-token'); const calls = [];
+  global.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"billedAmountMinor":9223372036854775807,"unmatchedAmountMinor":120,"balanceBefore":0,"balanceAfter":-9223372036854775807}', { status: url.endsWith('/confirm-no-prior-fee') ? 202 : 200 }); };
+  await api.anchorPurchaseRecovery.providerFeeSyncStatus(); await api.anchorPurchaseRecovery.syncProviderFees();
+  const response = await api.anchorPurchaseRecovery.providerFees(batchId, { limit: 50, offset: 100 });
+  assert.equal(response.billedAmountMinor, '9223372036854775807'); assert.equal(response.balanceAfter, '-9223372036854775807');
+  const body = { version: 7, noPriorCustomerFeeCollected: true, evidenceReference: 'case-123' };
+  await api.anchorPurchaseRecovery.confirmNoPriorFee(batchId, 'native/payment', body);
+  assert.match(calls[0].url, /\/provider-fees\/sync$/); assert.equal(calls[0].init.method, undefined); assert.equal(calls[1].init.method, 'POST'); assert.equal(calls[1].init.body, undefined);
+  assert.match(calls[2].url, /\/provider-fees\?limit=50&offset=100$/); assert.match(calls[3].url, /\/payments\/native%2Fpayment\/confirm-no-prior-fee$/); assert.deepEqual(JSON.parse(calls[3].init.body), body);
+  assert.ok(calls.every(call => call.init.cache === 'no-store' && !call.url.includes('getanchor')));
+  global.fetch = async () => new Response('{}', { status: 200 }); await assert.rejects(api.anchorPurchaseRecovery.confirmNoPriorFee(batchId, 'payment', body), error => error.code === 'recoveryUnconfirmed');
+});
+
+test('billing-date creation waits for a fresh import and saves the basis before POST and after reload', async t => {
+  const f = await workspace(t, { initial: providerFixture() }); await f.change('recoveryDateBasis', 'PROVIDER_FEE_DATE');
+  assert.equal(f.view.button('Preview missed fees').disabled, true); assert.match(f.view.text(), /Complete or refresh the billing evidence/);
+  await f.submitForm(); assert.equal(f.calls.preview.length, 0);
+  f.view.nodes().find(node => node.type === 'provider-import').props.onReady(true); await f.view.flush();
+  assert.equal(f.view.button('Preview missed fees').disabled, false); await f.submitForm();
+  assert.equal(f.calls.preview[0].dateBasis, 'PROVIDER_FEE_DATE'); assert.equal(f.work().locator.dateBasis, 'PROVIDER_FEE_DATE'); assert.equal(f.calls.submit.length, 0);
+  assert.equal(f.work().view.totals.plannedTotalMinor, '220'); assert.match(f.view.text(), /Anchor billing date/); assert.equal(f.calls.sources.length, 1);
+  const storage = f.storage; f.view.unmount();
+  const restored = await workspace(t, { storage, initial: providerFixture() }); assert.equal(restored.work().view.batch.dateBasis, 'PROVIDER_FEE_DATE'); assert.equal(restored.calls.preview.length, 0); assert.equal(restored.calls.submit.length, 0);
+});
+
+test('lost billing preview replies retain the exact UUID and basis; old pending requests replay unchanged', async t => {
+  const h = await helpers, request = { requestId: batchId, from: '2026-12-18T00:00:00Z', to: '2026-12-19T22:17:00Z', feeCode: 'CARD_PURCHASE', dateBasis: 'PROVIDER_FEE_DATE' };
+  const f = await workspace(t, { saved: { actor: '1', batchId, request }, initial: providerFixture(), read: () => { throw failure(404); }, preview: () => { throw failure(503); } });
+  assert.equal(f.field('recoveryDateBasis').value, 'PROVIDER_FEE_DATE'); await f.submitForm(); assert.deepEqual(f.calls.preview[0], request); assert.equal(f.calls.uuids, 0);
+  assert.equal(h.readRecoveryIntent([...f.storage.values()][0], '1').request.dateBasis, 'PROVIDER_FEE_DATE'); f.view.unmount();
+  const { dateBasis, ...old } = request;
+  const prior = await workspace(t, { saved: { actor: '1', batchId, request: old }, read: () => { throw failure(404); }, preview: () => { throw failure(503); } });
+  assert.equal(prior.field('recoveryDateBasis').value, 'PURCHASE_DATE'); await prior.submitForm(); assert.deepEqual(prior.calls.preview[0], old); assert.equal(Object.hasOwn(prior.calls.preview[0], 'dateBasis'), false);
+});
+
+test('frozen provider sources page independently from payments and failed source reads block approval', async t => {
+  const view = providerFixture(); view.providerFeeScope = { ...view.providerFeeScope, debits: 60, billedAmountMinor: '7200', unmatchedDebits: 57, unmatchedAmountMinor: '6840' };
+  const f = await workspace(t, { saved: { actor: '1', batchId, dateBasis: 'PROVIDER_FEE_DATE' }, initial: view });
+  assert.equal(f.work().sources.length, 50); assert.equal(f.work().rows.length, 3);
+  f.work().setSourceOffset(50); await f.view.flush(); assert.equal(f.calls.sources.at(-1).offset, 50); assert.equal(f.work().sources.length, 10); assert.equal(f.work().offset, 0); assert.equal(f.work().view.providerFeeScope.unmatchedDebits, 57);
+  const failed = await workspace(t, { saved: { actor: '1', batchId, dateBasis: 'PROVIDER_FEE_DATE' }, initial: providerFixture(), sources: () => { throw failure(503); } });
+  assert.equal(failed.view.button('Review recovery plan').disabled, true); assert.equal(failed.calls.submit.length, 0); assert.ok(failed.work().sourcesError);
+});
+
+test('a saved billing basis cannot silently switch on refresh or accept an older backend omission', async t => {
+  const f = await workspace(t, { saved: { actor: '1', batchId, dateBasis: 'PROVIDER_FEE_DATE' }, initial: fixture() });
+  assert.equal(f.work(), undefined); assert.match(f.view.text(), /could not be validated/); assert.equal(f.calls.submit.length, 0);
+});
+
+test('provider import requires a fresh error-free completion and never POSTs on entry or status refresh', async t => {
+  const h = await helpers, now = Date.now(), status = { provider_account_id: 'fee-wallet', next_page: 0, last_run_at: new Date(now).toISOString(), completed_scan_at: new Date(now).toISOString(), last_error: null, lease_until: null };
+  assert.equal(h.providerFeeImportFresh(status, now), true); assert.equal(h.providerFeeImportFresh({ ...status, last_error: 'ERROR' }, now), false); assert.equal(h.providerFeeImportFresh(status, now + 900001), false);
+  let reads = 0, writes = 0; const readiness = [];
+  const f = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'ProviderFeeImport', props: { visible: true, disabled: false, onReady: value => readiness.push(value) }, api: { anchorPurchaseRecovery: { providerFeeSyncStatus: async () => { reads++; return status; }, syncProviderFees: async () => { writes++; return { acquired: true, scanned: 2, imported: 150, failed: 0, nextPage: 2, complete: false, error: null }; } } } });
+  assert.equal(reads, 1); assert.equal(writes, 0); assert.ok(readiness.includes(true)); await f.view.click('Refresh import status'); assert.equal(writes, 0);
+  await f.view.click('Import next pages'); assert.equal(writes, 1); assert.equal(reads, 3); assert.match(f.view.text(), /150 verified rows processed/); assert.match(f.view.text(), /No customer fee, debit or approval/);
+});
+
+test('uncertain imports read saved status without repeating POST and denied access stops further reads or writes', async t => {
+  const status = { next_page: 2, last_run_at: null, completed_scan_at: null, last_error: 'PROVIDER_FEE_IMPORT_UNAVAILABLE', lease_until: null }; let writes = 0, reads = 0;
+  const f = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'ProviderFeeImport', props: { visible: true, disabled: false }, api: { anchorPurchaseRecovery: { providerFeeSyncStatus: async () => { reads++; return status; }, syncProviderFees: async () => { writes++; throw failure(503, 'Lost import reply'); } } } });
+  await f.view.click('Import next pages'); assert.equal(writes, 1); assert.equal(reads, 2); assert.match(f.view.text(), /Lost import reply/);
+  const denied = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'ProviderFeeImport', props: { visible: true, disabled: false }, api: { anchorPurchaseRecovery: { providerFeeSyncStatus: async () => { throw failure(403); }, syncProviderFees: async () => { writes++; } } } });
+  assert.equal(denied.view.button('Import next pages').disabled, true); await denied.view.click('Import next pages'); assert.equal(writes, 1);
+});
+
+test('unmatched bills and signed provider balances remain visible separately from customer fee totals', async t => {
+  const proof = providerProof(0, { balanceBefore: '100', balanceAfter: '-20' });
+  const f = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'ProviderFeeProof', props: { proof } }); assert.match(f.view.text(), /1\.20 USD/); assert.match(f.view.text(), /−0\.20 USD/); assert.match(f.view.text(), /native-usd-fee-wallet/);
+  const scope = providerFixture().providerFeeScope, summary = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'ProviderFeeScopeSummary', props: { scope } }); assert.match(summary.view.text(), /4\.80 USD/); assert.match(summary.view.text(), /Unmatched bills/); assert.match(summary.view.text(), /excluded from eligible recovery/);
+  const sources = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'ProviderFeeSources', props: { work: { view: providerFixture(), sources: [{ proof: providerProof(0, { paymentId: null, nativeCardId: null }), state: 'UNMATCHED', reason: 'PROVIDER_FEE_IDENTITY_REQUIRED' }], sourceOffset: 0, sourceLimit: 50, setSourceOffset: noop, setSourceLimit: noop }, reasonText: code => code } }); assert.match(sources.view.text(), /Unmatched/); assert.match(sources.view.text(), /4 frozen bills/); await sources.view.click('Details'); assert.ok(sources.view.nodes().find(node => node.type === 'modal'));
+});
+
+test('legacy review requires deliberate consent and evidence; changed preview versions clear both', async t => {
+  const row = item(); Object.assign(row.item, { state: 'REVIEW', eligible: false, reason: 'LEGACY_PRIOR_FEE_REVIEW_REQUIRED', providerFeeId: 'bill-0', providerFeeProof: providerProof(), config: {}, price: {} });
+  const writes = [], work = { ready: true, fresh: true, rows: [row], view: providerFixture(), locator: {}, confirmNoPriorFee: body => writes.push(body), refresh: noop };
+  const f = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'LegacyFeeReview', props: { work, item: row.item } });
+  assert.equal(f.field('confirmNoPriorCustomerFee').checked, false); assert.equal(f.view.button('Record review and reverify preview').disabled, true);
+  await f.change('legacyFeeEvidenceReference', 'legacy-ledger/CASE-123'); await f.change('confirmNoPriorCustomerFee', true); assert.equal(f.view.button('Record review and reverify preview').disabled, false);
+  await f.submitForm(); assert.deepEqual(writes, [{ paymentId: row.item.paymentId, version: 7, evidenceReference: 'legacy-ledger/CASE-123', confirmed: true }]); assert.equal(f.field('confirmNoPriorCustomerFee').checked, false);
+  await f.change('confirmNoPriorCustomerFee', true); work.view = { ...work.view, batch: { ...work.view.batch, version: 8 } }; await f.view.flush(); assert.equal(f.field('confirmNoPriorCustomerFee').checked, false); assert.equal(f.field('legacyFeeEvidenceReference').value, '');
+  const h = await helpers; assert.throws(() => h.legacyPriorFeeReview(7, 'case', false)); assert.throws(() => h.legacyPriorFeeReview(7, 'case\nsecret', true)); assert.throws(() => h.legacyPriorFeeReview(7, 'a'.repeat(501), true));
+});
+
+test('audited legacy review sends current version and returns to building without approving any fee', async t => {
+  const row = item(); Object.assign(row.item, { state: 'REVIEW', eligible: false, reason: 'LEGACY_PRIOR_FEE_REVIEW_REQUIRED', providerFeeId: 'bill-0', providerFeeProof: providerProof(), config: {}, price: {} });
+  const view = providerFixture(); view.totals.considered = 1; view.totals.evaluated = 1; view.totals.existing = 0; view.totals.excluded = 0; view.totals.eligible = 0; view.totals.fundedAtPreview = 0; view.totals.review = 1; view.canSubmit = false; view.blockingReasons = ['NO_NEW_ELIGIBLE_FEES'];
+  const f = await workspace(t, { saved: { actor: '1', batchId, dateBasis: 'PROVIDER_FEE_DATE' }, initial: view, pages: () => [row] });
+  const body = { paymentId: row.item.paymentId, version: 7, evidenceReference: 'legacy-ledger/CASE-123', confirmed: true };
+  await f.work().confirmNoPriorFee({ ...body, version: 6 }); await f.view.flush(); assert.equal(f.calls.legacy.length, 0);
+  await f.work().confirmNoPriorFee(body); await f.view.flush(); assert.equal(f.calls.legacy.length, 1); assert.deepEqual(f.calls.legacy[0].body, { version: 7, noPriorCustomerFeeCollected: true, evidenceReference: body.evidenceReference });
+  assert.equal(f.work().view.batch.status, 'BUILDING'); assert.equal(f.work().view.batch.version, 8); assert.equal(f.calls.submit.length, 0); assert.equal(f.calls.preview.length, 0); assert.match(f.view.text(), /being verified again/);
+});
+
+test('known prior fees cannot use legacy confirmation and lost review responses never auto-approve or replay', async t => {
+  const row = item(); Object.assign(row.item, { state: 'REVIEW', reason: 'PRIOR_CUSTOMER_FEE_REQUIRES_RECONCILIATION', providerFeeId: 'bill-0', providerFeeProof: providerProof() });
+  const view = providerFixture(); view.totals.considered = 1; view.totals.evaluated = 1; view.totals.existing = 0; view.totals.excluded = 0;
+  const f = await workspace(t, { saved: { actor: '1', batchId, dateBasis: 'PROVIDER_FEE_DATE' }, initial: view, pages: () => [row], legacy: () => { throw failure(503); } });
+  const body = { paymentId: row.item.paymentId, version: 7, evidenceReference: 'case-123', confirmed: true };
+  await f.work().confirmNoPriorFee(body); await f.view.flush(); assert.equal(f.calls.legacy.length, 0);
+  row.item.reason = 'LEGACY_PRIOR_FEE_REVIEW_REQUIRED'; await f.work().refresh(); await f.view.flush(); await f.work().confirmNoPriorFee(body); await f.view.flush();
+  assert.equal(f.calls.legacy.length, 1); assert.equal(f.calls.submit.length, 0); assert.equal(f.calls.preview.length, 0); assert.match(f.view.text(), /Read the saved batch|Request failed/);
+});
+
+test('billing basis and source scope are shown in approval and every new reason has English/French guidance', async t => {
+  const f = await mount(t, 'components/anchor-fees/PurchaseRecoveryPanels.js', { exportName: 'RecoveryApproval', props: { view: providerFixture(), allowed: false, confirmed: false, onConfirm: noop, onClose: noop, onSubmit: noop } });
+  assert.match(f.view.text(), /Anchor billing date/); assert.equal(f.view.nodes().find(node => node.type === 'provider-scope').props.scope.unmatchedDebits, 1);
+  const dictionary = (await copy).anchorFeeCopy;
+  for (const code of ['LEGACY_PRIOR_FEE_REVIEW_REQUIRED', 'PURCHASE_ALREADY_HAS_FEES', 'PRIOR_CUSTOMER_FEE_REQUIRES_RECONCILIATION', 'EXISTING_FEE_PROVIDER_COST_REVIEW', 'MULTIPLE_PROVIDER_FEES_REQUIRE_REVIEW', 'PROVIDER_FEE_CREDIT_REQUIRES_RECONCILIATION', 'PROVIDER_FEE_PAYMENT_NOT_IMPORTED', 'PROVIDER_FEE_IDENTITY_REQUIRED', 'PROVIDER_FEE_CARD_IDENTITY_CHANGED', 'PURCHASE_ACTIVITY_UNVERIFIED', 'PRICE_CHANGED', 'PAYMENT_OR_CARD_CHANGED', 'APPROVAL_OR_SETTINGS_CHANGED']) for (const locale of ['en', 'fr']) assert.ok(dictionary[locale][`recoveryReason_${code}`], `${locale}: ${code}`);
+});
+
+test('billing deep links load the saved basis and changed frozen-source amounts invalidate old approval consent', async t => {
+  const f = await workspace(t, { search: `?purchaseRecoveryBatchId=${batchId}`, initial: providerFixture() });
+  assert.equal(f.work().locator.dateBasis, 'PROVIDER_FEE_DATE'); assert.equal(f.calls.preview.length, 0);
+  const approval = await f.review(), updated = { ...f.work().view, providerFeeScope: { ...f.work().view.providerFeeScope, unmatchedAmountMinor: '240' } };
+  f.setState(updated); await f.work().refresh(); await f.view.flush();
+  assert.equal(f.view.nodes().find(node => node.type === 'approval').props.allowed, false);
+  approval.props.onSubmit(); await f.view.flush(); assert.equal(f.calls.submit.length, 0);
+});
+
+test('import status polling is bounded, pauses while hidden and never starts another import', async t => {
+  const previous = { setInterval: global.setInterval, clearInterval: global.clearInterval, document: global.document }, timers = new Map(); let serial = 0, reads = 0, writes = 0;
+  global.setInterval = (fn, delay) => { const id = ++serial; timers.set(id, { fn, delay }); return id; }; global.clearInterval = id => timers.delete(id); global.document = { hidden: false };
+  t.after(() => { global.setInterval = previous.setInterval; global.clearInterval = previous.clearInterval; global.document = previous.document; });
+  const f = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'ProviderFeeImport', props: { visible: true, disabled: false }, api: { anchorPurchaseRecovery: { providerFeeSyncStatus: async () => { reads++; return { next_page: 2, completed_scan_at: null, last_run_at: null, last_error: null, lease_until: null }; }, syncProviderFees: async () => { writes++; } } } });
+  const tick = async () => { [...timers.values()].find(timer => timer.delay === 10000).fn(); await f.view.flush(); };
+  global.document.hidden = true; await tick(); assert.equal(reads, 1); global.document.hidden = false;
+  for (let index = 0; index < 15; index++) await tick(); assert.equal(reads, 13); assert.equal(writes, 0);
+  await f.view.click('Refresh import status'); await tick(); assert.equal(reads, 15); assert.equal(writes, 0); f.view.unmount();
+});
+
+test('legacy review audit stays visible after confirmation with no collection or approval button', async t => {
+  const row = item(); Object.assign(row.item, { state: 'VERIFY', legacyReviewAdminId: 7, legacyReviewReference: 'legacy-ledger/CASE-123', legacyReviewedAt: new Date().toISOString() });
+  const work = { ready: true, fresh: true, rows: [row], view: providerFixture('BUILDING'), locator: {} };
+  const f = await mount(t, 'components/anchor-fees/ProviderFeeEvidence.js', { exportName: 'LegacyFeeReview', props: { work, item: row.item }, locale: 'fr' });
+  assert.match(f.view.text(), /legacy-ledger\/CASE-123/); assert.match(f.view.text(), /Administrateur ayant vérifié7/); assert.equal(f.view.nodes().filter(node => node.type === 'form').length, 0); assert.equal(f.view.nodes().filter(node => node.type === 'button').length, 0);
 });

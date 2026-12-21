@@ -11,6 +11,8 @@ const fees = Promise.all([compileComponent(path.join(root, 'lib/anchor-fee-colle
 const summary = { currency: 'USD', collectedAmount: '2.00', providerCostAmount: '1.00', fondekaRevenueAmount: '1.00', pendingAmount: '0.00', reviewAmount: '0.00' };
 const parent = { transactionId: 99, reference: 'PURCHASE-99', service: 'CARD', action: 'WITHDRAW_FROM_CARD', status: 'PROCESSING', amount: '50.00', currency: 'USD', cardFeeSummary: summary, cardFees: [{ transactionId: 41, reference: 'FEE-41', reason: 'Purchase fee', amount: '2.00', providerCostAmount: '1.00', fondekaFeeAmount: '1.00', recognizedRevenueAmount: '1.00', currency: 'USD', status: 'COMPLETED' }] };
 const fee = { transactionId: 41, reference: 'FEE-41', originTransactionId: 99, service: 'CARD', action: 'CARD_SERVICE_FEE', status: 'MANUAL_INTERVENTION_REQUIRED', amount: '2.00', grossAmount: '2.00', internalFeeAmount: '1.00', externalFeeAmount: '1.00', currency: 'USD' };
+const paymentPayload = { provider: 'ANCHOR', providerPaymentId: 'synthetic-payment', providerPaymentStatus: 'AUTHORIZED', authorizedAmount: '50.00', settledAmount: '0.00', reportingOnly: true, paymentReviewReason: null, paymentAmountBasis: 'AUTHORIZED', providerReportedFees: { interchange_fee: '1.00' } };
+const completedPurchase = { ...parent, action: 'CARD_ONLINE_PAYMENT', status: 'COMPLETED', amount: '50.00', grossAmount: '50.00', settlementAmount: '50.00', settlementNet: '50.00', receipt: { payload: paymentPayload } };
 const css = { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
 const walk = node => Array.isArray(node) ? node.flatMap(walk) : React.isValidElement(node) ? [node, ...walk(node.props.children)] : [];
 
@@ -26,6 +28,48 @@ test('major-unit reporting preserves decimal precision, trailing zeroes, zero an
   assert.equal(h.cardMoney('2.000000', 'USD'), '2.00 USD'); assert.equal(h.cardMoney('0', 'USD'), '0.00 USD');
   assert.equal(h.cardMoney('999999999999999.99', 'USD'), '999,999,999,999,999.99 USD'); assert.equal(h.cardMoney('1.1250', 'USD'), '1.125 USD');
   assert.equal(h.cardMoney('2E-2', 'USD', 'fr'), '0,02 USD'); assert.equal(h.cardMoney(null, 'USD'), '—'); assert.equal(h.cardMoney('2', undefined), '—');
+});
+test('payment reporting keeps local completion separate from provider authorization, settlement and fee data', async () => {
+  const h = await report, original = JSON.stringify(completedPurchase), result = h.cardPaymentReporting(completedPurchase);
+  assert.equal(result.completed, true); assert.equal(result.authorizedAmount, '50.00'); assert.equal(result.settledAmount, '0.00'); assert.equal(result.providerStatus, 'AUTHORIZED'); assert.equal(result.reportingOnly, true); assert.equal(result.providerReportedFees, paymentPayload.providerReportedFees);
+  for (const status of ['PROCESSING', 'MANUAL_INTERVENTION_REQUIRED', 'FAILED', 'CANCELED']) assert.equal(h.cardPaymentReporting({ ...completedPurchase, status }).completed, false);
+  for (const patch of [{ action: 'CARD_SERVICE_FEE' }, { currency: 'CDF' }]) assert.equal(h.cardPaymentReporting({ ...completedPurchase, ...patch }), null);
+  assert.equal(h.cardPaymentReporting(completedPurchase, { ...paymentPayload, provider: 'OTHER' }), null);
+  for (const patch of [{ authorizedAmount: null }, { settledAmount: null }, { authorizedAmount: 'bad' }, { settledAmount: '-1' }]) { const changed = h.cardPaymentReporting(completedPurchase, { ...paymentPayload, ...patch }); assert.equal(changed.completed, true); assert.ok(changed.authorizedAmount === null || changed.settledAmount === null); }
+  assert.equal(JSON.stringify(completedPurchase), original);
+});
+test('English and French completed purchase details stay successful through zero, partial and repeated settlements', async t => {
+  for (const locale of ['en', 'fr']) {
+    const props = { transaction: completedPurchase, payload: paymentPayload }, view = await panel(t, 'TransactionFees', props, 'CardPaymentDetails', locale);
+    for (const settledAmount of ['0.00', '25.00', '25.00', '50.00', '75.00']) {
+      props.payload = { ...paymentPayload, providerPaymentStatus: 'SETTLED', settledAmount, reportingOnly: settledAmount === '0.00' }; await view.flush();
+      assert.match(view.text(), locale === 'en' ? /Payment successful/ : /Paiement réussi/); assert.match(view.text(), locale === 'en' ? /50.00 USD/ : /50,00 USD/);
+      assert.equal(view.nodes().find(node => node.type?.name === 'CardFeeAccountingStatus').props.status, 'COMPLETED');
+      assert.match(view.text(), locale === 'en' ? /do not confirm customer fee collection or Fondeka revenue/ : /ne confirment ni le prélèvement des frais client ni les revenus Fondeka/);
+      assert.doesNotMatch(view.text(), /Final payment amount unconfirmed|Montant final du paiement non confirmé|waiting for confirmation of the final|insufficient_funds/);
+    }
+    assert.equal(props.transaction.amount, '50.00');
+  }
+});
+test('settlement fallback, zero checks and missing amounts remain provider metadata without repricing a saved purchase', async t => {
+  const h = await report, fallback = { ...completedPurchase, amount: '37.25', receipt: { payload: { ...paymentPayload, providerPaymentStatus: 'SETTLED', authorizedAmount: '0.00', settledAmount: '37.25', paymentAmountBasis: 'PROVIDER_REPORTED', reportingOnly: false } } };
+  const view = await panel(t, 'TransactionFees', { transaction: fallback }, 'CardPaymentDetails'); assert.match(view.text(), /Payment successful/); assert.match(view.text(), /37.25 USD/); assert.match(view.text(), /Provider-reported amount/); assert.equal(fallback.amount, '37.25');
+  const zero = h.cardPaymentReporting(completedPurchase, { ...paymentPayload, authorizedAmount: '0', settledAmount: '0' }); assert.equal(zero.completed, true); assert.equal(zero.authorizedAmount, '0');
+  const unknown = await panel(t, 'TransactionFees', { transaction: completedPurchase, payload: { ...paymentPayload, authorizedAmount: null, settledAmount: null, providerReportedFees: null, reportingOnly: null, paymentAmountBasis: null } }, 'CardPaymentDetails');
+  const values = unknown.nodes().filter(node => node.type === 'dd').map(node => node.props.children); assert.deepEqual(values, ['—', '—', 'AUTHORIZED', '—', '—']); assert.match(unknown.text(), /Payment successful/);
+});
+test('stale processing reports and genuine declines preserve the local status until refreshed by the backend', async t => {
+  for (const status of ['PROCESSING', 'MANUAL_INTERVENTION_REQUIRED', 'FAILED', 'CANCELED']) {
+    const tx = { ...completedPurchase, status }, view = await panel(t, 'TransactionFees', { transaction: tx }, 'CardPaymentDetails');
+    assert.doesNotMatch(view.text(), /Payment successful/); assert.equal(view.nodes().find(node => node.type?.name === 'CardFeeAccountingStatus').props.status, status); assert.equal(tx.status, status);
+  }
+});
+test('successful purchases keep their own status while service fees remain unpaid or failed and contribute zero revenue', async t => {
+  for (const feeStatus of ['PROCESSING', 'MANUAL_INTERVENTION_REQUIRED', 'FAILED']) {
+    const tx = { ...completedPurchase, cardFeeSummary: { ...summary, collectedAmount: '0.00', providerCostAmount: '0.00', fondekaRevenueAmount: '0.00', pendingAmount: feeStatus === 'PROCESSING' ? '2.00' : '0.00', reviewAmount: feeStatus === 'MANUAL_INTERVENTION_REQUIRED' ? '2.00' : '0.00' }, cardFees: [{ ...parent.cardFees[0], status: feeStatus, recognizedRevenueAmount: '0.00' }] };
+    const paymentView = await panel(t, 'TransactionFees', { transaction: tx }, 'CardPaymentDetails'), feeView = await panel(t, 'TransactionFees', { transaction: tx }, 'CardFeeSummary');
+    assert.match(paymentView.text(), /Payment successful/); assert.match(feeView.text(), /Collected Fondeka revenue0.00 USD/); assert.equal(tx.cardFees[0].status, feeStatus);
+  }
 });
 test('fee totals prefer the full debit and retain the API amount when gross is omitted', async () => {
   const h = await fees;
@@ -68,6 +112,12 @@ test('admin API preserves exact fee money, standalone rows, IDs and pagination m
   const value = await api.transactions.list({ reference: 'FEE-41', status: 'MANUAL_INTERVENTION_REQUIRED' }); assert.equal(value.content[0].transactionId, 41); assert.equal(value.content[0].originTransactionId, 99); assert.equal(value.content[0].amount, '2.00'); assert.equal(value.content[0].cardFeeSummary.collectedAmount, '999999999999999.99'); assert.equal(value.page.totalElements, 80);
   await api.transactions.get(41); await api.transactions.timeline(41); await api.cardActivities.list({ page: 0, size: 20 }); assert.ok(calls.every(call => call.init.cache === 'no-store' && call.init.headers.Authorization === 'Bearer synthetic-admin')); assert.ok(calls[2].url.endsWith('/transactions/41/timeline'));
 });
+test('transaction and receipt reads preserve exact authorization/settlement major units and the review metadata', async t => {
+  const previous = global.fetch;t.after(() => { global.fetch = previous; });const { api } = await load('lib/api.js');const calls = [];
+  global.fetch = async (url, init) => { calls.push({ url, init });return new Response('{"payload":{"authorizedAmount":999999999999999.99,"settledAmount":0.00,"reportingOnly":true,"paymentAmountBasis":"AUTHORIZED","paymentReviewReason":null}}', { headers: { 'content-type': 'application/json' } }); };
+  for (const read of [() => api.transactions.getReceipt(99), () => api.transactions.get(99)]) { const result = await read();assert.equal(result.payload.authorizedAmount, '999999999999999.99');assert.equal(result.payload.settledAmount, '0.00');assert.equal(result.payload.reportingOnly, true); }
+  assert.ok(calls.every(call => !call.init.method && call.init.cache === 'no-store'));
+});
 
 async function transactionPage(t, options = {}) {
   const state = { params: new URLSearchParams(options.query || ''), reads: [], timelines: [], receipts: [], listQueries: [], toasts: [] }, noop = async () => [];
@@ -94,6 +144,14 @@ test('transaction lists preserve fee rows and counts while detail links open the
   const f = await transactionPage(t, { query: 'transactionId=41&view=details' }); assert.equal(f.selected().transactionId, 41); assert.equal(f.selected().originTransactionId, 99); assert.ok(f.state.reads.every(id => id === '41')); assert.ok(f.state.receipts.every(id => id === '41'));
   const table = f.view.nodes().find(node => node.type === 'data-table').props; assert.deepEqual(table.rows.map(row => row.transactionId), [99, 41]); assert.equal(table.totalElements, 80); assert.equal(table.totalPages, 4);
   assert.equal(table.columns.find(column => column.key === 'amount').render(fee).props.children[0].props.transaction.transactionId, 41);
+});
+test('completed authorization details retain local status and saved principal with separate provider reporting', async t => {
+  const legacy = { ...completedPurchase, amount: '49.99' };
+  const f = await transactionPage(t, { query: 'transactionId=99&view=details', get: () => legacy });
+  const notice = f.view.nodes().find(node => node.type === 'card-payment-details'); assert.equal(notice.props.transaction.transactionId, 99); assert.equal(notice.props.payload, paymentPayload);
+  const grid = f.view.nodes().find(node => node.type?.name === 'DetailGrid' && node.props.rows.some(row => row.label === 'Transaction ID')); const values = Object.fromEntries(grid.props.rows.map(row => [row.label, row.value]));
+  assert.equal(values.Amount, '49.99 USD'); assert.equal(values.Status, 'COMPLETED'); assert.equal(values['Gross amount'], '50.00 USD'); assert.equal(values['Settlement amount'], '50.00 USD'); assert.equal(values['Merchant requested amount'], undefined);
+  assert.equal(f.selected().receipt.payload.authorizedAmount, '50.00'); assert.equal(f.selected().cardFeeSummary.collectedAmount, '2.00');
 });
 test('switching a detail link to its timeline opens the same fee timeline, then an explicit origin link opens the original', async t => {
   const f = await transactionPage(t, { query: 'transactionId=41&view=details' }); assert.equal(f.state.timelines.length, 0);

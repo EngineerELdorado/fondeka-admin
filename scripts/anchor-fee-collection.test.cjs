@@ -411,7 +411,8 @@ test('Anchor compatibility products participate in selectors and monthly price v
 test('purchase fee timing is explicitly saved with the current version and zero-purchase reporting is explained', async t => {
   const f = await configuration(t, { read: () => ({ ...settings, purchaseFeeTiming: 'SETTLEMENT' }) });
   assert.equal(f.field('purchaseFeeTiming').value, 'SETTLEMENT');
-  assert.ok(f.view.nodes().some(node => /Zero-amount purchases/.test(node.props?.hint || '')));
+  assert.ok(f.view.nodes().some(node => /Zero-value checks have no purchase fee/.test(node.props?.hint || '')));
+  assert.ok(f.view.nodes().some(node => /separately from payment completion/.test(node.props?.hint || '')));
   await f.change('purchaseFeeTiming', 'AUTHORIZATION'); assert.equal(f.state.puts.length, 0); await f.submit();
   assert.deepEqual(f.state.puts, [{ enabled: false, revenueAccountId: null, version: 4, purchaseFeeTiming: 'AUTHORIZATION' }]);
   assert.equal(f.field('purchaseFeeTiming').value, 'AUTHORIZATION');

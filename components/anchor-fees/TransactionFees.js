@@ -1,7 +1,7 @@
 'use client';
 
 import { feeAmountFields } from '@/lib/anchor-fee-collection';
-import { cardFeeHasAmount, cardMoney, hasCardFeeSummary } from '@/lib/card-fee-reporting';
+import { cardFeeHasAmount, cardMoney, cardPaymentReporting, hasCardFeeSummary } from '@/lib/card-fee-reporting';
 import { TransactionLink, useFeeText } from './Common';
 import styles from './anchor-fees.module.css';
 
@@ -13,6 +13,24 @@ export function CardFeeAccountingStatus({ status }) {
 export function CardFeeAmount({ transaction }) {
   const { locale } = useFeeText(), row = feeAmountFields(transaction);
   return <span className={styles.money}>{cardMoney(row?.amount, row?.currency, locale)}</span>;
+}
+export function CardPaymentDetails({ transaction, payload }) {
+  const { text, locale } = useFeeText(), report = cardPaymentReporting(transaction, payload);
+  if (!report) return null;
+  return <section className={styles.evidence} aria-label={text('paymentsReporting')}>
+    <div className={styles.sectionHead}><h3>{text(report.completed ? 'paymentsPurchaseComplete' : 'paymentsReporting')}</h3><CardFeeAccountingStatus status={transaction.status} /></div>
+    <p>{text(report.completed ? 'paymentsCompletedHelp' : 'paymentsLocalStatusHelp')}</p>
+    <dl className={styles.detailGrid}>
+      <div><dt>{text('paymentsAuthorized')}</dt><dd>{cardMoney(report.authorizedAmount, 'USD', locale)}</dd></div>
+      <div><dt>{text('paymentsReportedSettlement')}</dt><dd>{cardMoney(report.settledAmount, 'USD', locale)}</dd></div>
+      <div><dt>{text('paymentsProviderState')}</dt><dd>{report.providerStatus || '—'}</dd></div>
+      <div><dt>{text('paymentsAmountBasis')}</dt><dd>{report.amountBasis ? text(`paymentsBasis_${report.amountBasis}`) : '—'}</dd></div>
+      <div><dt>{text('paymentsPosting')}</dt><dd>{report.reportingOnly == null ? '—' : text(report.reportingOnly ? 'paymentsNotPosted' : 'paymentsPosted')}</dd></div>
+    </dl>
+    {report.reportingOnly ? <p className={styles.hint}>{text('paymentsReportingOnlyHelp')}</p> : null}
+    <details className={styles.advanced}><summary>{text('paymentsProviderReportedFees')}</summary><p className={styles.hint}>{text('paymentsProviderFeesHelp')}</p>{report.providerReportedFees == null ? <p>—</p> : <pre className={styles.snapshot}>{JSON.stringify(report.providerReportedFees, null, 2)}</pre>}</details>
+    <p className={styles.hint}>{text('paymentsSeparateStatus')}</p>
+  </section>;
 }
 export function CardFeeSummary({ transaction, compact = false }) {
   const { text, locale } = useFeeText();

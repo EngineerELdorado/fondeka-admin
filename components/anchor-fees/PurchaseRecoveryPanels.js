@@ -3,11 +3,13 @@
 import { ContentModal } from '@/components/ContentModal';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { formatFeeAmount } from '@/lib/anchor-fee-collection';
+import { recoveryDateBasis } from '@/lib/anchor-purchase-recovery';
+import { ProviderFeeProof, ProviderFeeScopeSummary } from './ProviderFeeEvidence';
 import { FeeStatus, Notice, TransactionLink, feeDate, useFeeText } from './Common';
 import styles from './anchor-fees.module.css';
 
 const reasons = new Set(['COLLECTION_DISABLED', 'REVENUE_ACCOUNT_REQUIRED', 'REVENUE_ACCOUNT_UNVERIFIED', 'PROVIDER_ACCESS_FORBIDDEN', 'PROVIDER_ACCESS_UNVERIFIED', 'ACCESS_CHECK_REQUIRED', 'PREVIEW_NOT_READY', 'PREVIEW_EXPIRED', 'SETTINGS_CHANGED', 'NO_NEW_ELIGIBLE_FEES', 'REVENUE_ACCOUNT_CHANGED', 'EXISTING_OBLIGATION', 'MULTIPLE_EXISTING_OBLIGATIONS', 'EXISTING_ASSESSMENT_REQUIRES_REVIEW', 'RULE_CHANGED', 'PRICE_CHANGED', 'PAYMENT_OR_CARD_CHANGED', 'APPROVING_ADMIN_UNAVAILABLE', 'PAYMENT_IDENTITY_UNVERIFIED', 'PAYMENT_NOT_AUTHORIZED_OR_SETTLED', 'PAYMENT_DATE_UNVERIFIED', 'OUTSIDE_APPROVED_PERIOD', 'ZERO_AUTHORIZATION', 'LOCAL_CARD_UNAVAILABLE', 'LOCAL_CARD_IDENTITY_UNVERIFIED', 'PROVIDER_CARD_IDENTITY_UNVERIFIED', 'CARD_NOT_ACTIVE', 'PURCHASE_ACTIVITY_UNVERIFIED', 'PURCHASE_ALREADY_HAS_FEES', 'NO_ENABLED_PURCHASE_RULE', 'PRIOR_CUSTOMER_COLLECTION_UNVERIFIED', 'PROVIDER_COST_ALREADY_REPORTED', 'NO_UNCOLLECTED_FEE', 'VERIFICATION_UNAVAILABLE', 'APPROVAL_OR_SETTINGS_CHANGED', 'WAITING_FOR_CARD_FUNDS', 'CARD_BALANCE_UNVERIFIED', 'CHARGE_API_FORBIDDEN', 'PROVIDER_ACCESS_UNCHECKED', 'SUBMISSION_OUTCOME_UNKNOWN']);
-export const recoveryReason = (code, text) => reasons.has(code) || ['SERVER_APPROVAL_REQUIRED', 'REVIEW_LOADING', 'REVIEW_REFRESH_REQUIRED', 'REVIEW_CHANGED', 'REVIEW_ACCESS_DENIED'].includes(code) ? text(`recoveryReason_${code}`) : `${text('recoveryOtherReason')} (${code})`;
+export const recoveryReason = (code, text) => reasons.has(code) || ['PROVIDER_BILLED_PRODUCT_PRICE_REQUIRED', 'LEGACY_PRIOR_FEE_REVIEW_REQUIRED', 'PRIOR_CUSTOMER_FEE_REQUIRES_RECONCILIATION', 'EXISTING_FEE_PROVIDER_COST_REVIEW', 'MULTIPLE_PROVIDER_FEES_REQUIRE_REVIEW', 'PROVIDER_FEE_CREDIT_REQUIRES_RECONCILIATION', 'PROVIDER_FEE_PAYMENT_NOT_IMPORTED', 'PROVIDER_FEE_IDENTITY_REQUIRED', 'PROVIDER_FEE_CARD_IDENTITY_CHANGED', 'PROVIDER_FEE_EVIDENCE_CHANGED', 'OUTSIDE_APPROVED_PROVIDER_FEE_PERIOD', 'PROVIDER_FEE_EVIDENCE_MISSING', 'PROVIDER_FEE_NOT_A_BILLABLE_PURCHASE', 'PROVIDER_FEE_PAYMENT_IDENTITY_UNVERIFIED', 'PROVIDER_FEE_WALLET_UNVERIFIED', 'SERVER_APPROVAL_REQUIRED', 'REVIEW_LOADING', 'REVIEW_REFRESH_REQUIRED', 'REVIEW_CHANGED', 'REVIEW_ACCESS_DENIED'].includes(code) ? text(`recoveryReason_${code}`) : `${text('recoveryOtherReason')} (${code})`;
 export function RecoveryMoney({ totals, collected = false }) {
   const { text, locale } = useFeeText();
   const fields = collected ? [['recoveryCollected', 'collectedTotalMinor'], ['batchRecovered', 'collectedProviderCostMinor'], ['batchRealized', 'realizedRevenueMinor']] : [['recoveryPlanned', 'plannedTotalMinor'], ['batchPlannedCost', 'plannedProviderCostMinor'], ['batchPlannedFee', 'plannedRevenueMinor']];
@@ -27,7 +29,9 @@ export function RecoveryApproval({ view, allowed, blockingReasons = [], confirme
   const { text, locale } = useFeeText();
   return <ContentModal title={text('recoveryReview')} closeLabel={text('close')} closeActionLabel={text('close')} onClose={onClose}>
     <div className={styles.editor}>
+      <strong>{text('recoveryDateBasis')}: {text(`recoveryBasis_${recoveryDateBasis(view.batch.dateBasis)}`)}</strong>
       <dl className={styles.detailGrid}>{[['recoveryFrom', view.batch.from], ['recoveryTo', view.batch.to], ['code', view.batch.feeCode], ['destination', view.batch.revenueAccountId], ['recoveryEligible', view.totals.eligible], ['batchExpires', feeDate(view.batch.expiresAt, locale)]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
+      <ProviderFeeScopeSummary scope={view.providerFeeScope} />
       <RecoveryMoney totals={view.totals} /><Notice>{text('recoveryApproveAll')}</Notice><p className={styles.hint}>{text('recoveryFundsHelp')}</p><p className={styles.hint}>{text('recoveryExistingHelp')}</p>
       <Notice error>{error}</Notice>
       {!allowed ? <div className={styles.batchBlockers} role="status"><strong>{text('recoveryApprovalUnavailable')}</strong><ul>{(blockingReasons.length ? blockingReasons : ['REVIEW_CHANGED']).map(code => <li key={code}>{recoveryReason(code, text)}</li>)}</ul><div className={styles.actions}>
@@ -47,7 +51,7 @@ export function RecoveryApproval({ view, allowed, blockingReasons = [], confirme
 }
 export function RecoveryAccess({ work, reference, setReference, confirmed, setConfirmed }) {
   const { text, locale } = useFeeText(), batch = work.view.batch;
-  const mutable = work.ready && work.fresh && work.rows && !work.rowsError && !work.loading && !work.operation && !work.denied && work.locator?.submissionVersion == null && !work.locator?.request;
+  const mutable = work.ready && work.fresh && work.rows && !work.rowsError && !work.sourcesError && !work.loading && !work.operation && !work.denied && work.locator?.submissionVersion == null && !work.locator?.request;
   const revenueFresh = batch.revenueVerified && Date.parse(batch.accessCheckedAt) >= work.now - 900000;
   return <div className={styles.paymentSync}>
     <div className={styles.sectionHead}><h3>{text('recoveryAccess')}</h3><span className={styles.badge} data-tone={revenueFresh ? 'success' : 'warning'}>{text(revenueFresh ? 'recoveryRevenueVerified' : 'recoveryRevenueUnverified')}</span></div>
@@ -66,7 +70,7 @@ export function RecoveryAccess({ work, reference, setReference, confirmed, setCo
     </details>
   </div>;
 }
-export function RecoveryItemDetails({ row, onClose, onCharge, chargeError }) {
+export function RecoveryItemDetails({ row, onClose, onCharge, chargeError, legacyControls }) {
   const { text, locale } = useFeeText(), item = row.item;
   const available = item.availableMinor == null ? null : String(item.availableMinor);
   const money = [['recoveryCustomerFee', formatFeeAmount(item.amountMinor, locale, true)], ['providerCost', formatFeeAmount(item.providerCostMinor, locale, true)], ['fondekaRevenue', formatFeeAmount((BigInt(item.amountMinor) - BigInt(item.providerCostMinor)).toString(), locale, true)]];
@@ -77,6 +81,8 @@ export function RecoveryItemDetails({ row, onClose, onCharge, chargeError }) {
     {row.chargeStatus ? <FeeStatus status={row.chargeStatus} /> : null}
     {row.chargeErrorCode ? <Notice>{recoveryReason(row.chargeErrorCode, text)} <code>{row.chargeErrorCode}</code></Notice> : null}
     <p className={styles.hint}>{text('recoverySeparateStatus')}</p>
+    <ProviderFeeProof proof={item.providerFeeProof} />
+    {legacyControls}
     {item.chargeReference ? <div className={styles.actions}><strong>{item.chargeReference}</strong><button className="btn-neutral" onClick={() => onCharge(item.chargeReference)}>{text('batchOpenCharge')}</button></div> : null}
     <Notice error>{chargeError}</Notice>
     {item.price || item.config ? <details className={styles.advanced}><summary>{text('batchPricingSnapshot')}</summary><pre className={styles.snapshot}>{JSON.stringify({ rule: item.config, resolvedPrice: item.price }, null, 2)}</pre></details> : null}

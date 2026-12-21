@@ -97,6 +97,19 @@ test('zero-value declines remain visible with their provider state and decline r
   const f = await panel(t, { list: () => [declined] });assert.match(f.view.text(), /declined-anc_pay/);assert.match(f.view.text(), /DECLINED/);assert.match(f.view.text(), /Decline reason: insufficient_funds/);assert.match(f.view.text(), /0.00 USD/);assert.equal(f.calls.scan, 0);assert.deepEqual(f.calls.reconcile, []);
   const h = await helpers;assert.throws(() => h.checkedAnchorPayments([{ ...declined, decline_reason: { code: 'insufficient_funds' } }]));
 });
+test('authorized and settled observations do not imply a pending purchase or invent a local status or fee result', async t => {
+  for (const provider_status of ['AUTHORIZED', 'SETTLED']) {
+  const observed = { ...payment, provider_status, authorized_minor: '5000', settled_minor: '0', financially_posted: false, decline_reason: 'insufficient_funds' };
+  const f = await panel(t, { list: () => [observed] });assert.match(f.view.text(), /Verified authorizations complete the purchase/);assert.doesNotMatch(f.view.text(), /insufficient_funds|Final payment amount unconfirmed|pending authorizations/);assert.equal(f.calls.scan, 0);assert.equal(f.calls.reconcile.length, 0);
+  const providerBadge = f.view.nodes().find(node => node.type === 'span' && node.props.children === provider_status); assert.equal(providerBadge.props['data-tone'], 'neutral');
+  await f.view.click('Details');assert.match(f.view.text(), /50.00 USD/);assert.match(f.view.text(), /completed purchase can have an unpaid, pending or failed service fee/);assert.equal(f.field('confirmPaymentRecovery').checked, false);assert.equal(f.calls.reconcile.length, 0);
+  const feeLink = f.view.nodes().find(node => node.type === 'a' && node.props.href.includes('action=CARD_SERVICE_FEE'));assert.ok(feeLink);assert.ok(!feeLink.props.href.includes('status='));assert.match(f.view.text(), /positive minimum-principal filter excludes them/);
+  }
+});
+test('genuine zero-value checks remain visible without an amount-review or decline warning', async t => {
+  const base = { ...payment, provider_status: 'SETTLED' };
+  const f = await panel(t, { locale: 'fr', list: () => [{ ...base, authorized_minor: '0', settled_minor: '0', fee_review_reason: null }] });assert.doesNotMatch(f.view.text(), /Montant final du paiement non confirmé/);assert.match(f.view.text(), /0,00 USD/);assert.equal(f.calls.scan, 0);
+});
 
 test('hidden payment tabs do no background reads; entering the tab loads current evidence', async t => {
   const f = await panel(t, { visible: false }); assert.equal(f.calls.list.length, 0); assert.equal(f.calls.status, 0);
