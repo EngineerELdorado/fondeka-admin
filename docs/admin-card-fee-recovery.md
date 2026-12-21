@@ -70,3 +70,10 @@ create a fee assessment by itself.
 Validation uses synthetic API responses only. This dashboard work does not run
 migrations, configure provider keys, charge/freeze cards, send notifications,
 record production refunds, commit, push or deploy anything.
+
+Approval controls now list their current locks beside the checkbox and final
+button, with the read error in the same section. Expired, conflicted or empty
+previews offer **Prepare a fresh preview** without creating it automatically.
+An uncertain saved approval cannot be discarded through that action. Missing
+fresh evidence offers a read-only refresh; review/risk confirmations are still
+required and no client lock bypasses server validation.

@@ -128,6 +128,17 @@ test('card and event pagination never changes approval scope or the whole-batch 
   const f = await app(t, { search: `?recoveryId=${id}` });f.work().setOffset(50);await f.view.flush();assert.deepEqual(f.calls.get.at(-1).query, { limit: 50, offset: 50 });assert.equal(f.work().view.summary[0].amount_minor, '200');assert.equal(f.calls.events.length, 0);
   f.work().setEventsOpen(true);await f.view.flush();assert.equal(f.calls.events.length, 1);assert.equal(f.calls.submit.length, 0);
 });
+
+test('unpaid-fee approval reports every relevant lock and only becomes available after review and fresh data', async () => {
+  const h = await helpers, work = { view: make(), storageReady: true, fresh: true, now: Date.now(), reviewed: false };
+  assert.deepEqual(h.recoveryApprovalBlockers(work), ['approvalConfirm']);assert.deepEqual(h.recoveryApprovalBlockers({ ...work, reviewed: true }), []);
+  for (const [patch, code] of [[{ fresh: false }, 'approvalRefresh'], [{ loading: true }, 'approvalLoading'], [{ storageReady: false }, 'storage'], [{ conflict: true }, 'conflict'], [{ now: Date.parse(work.view.expires_at) + 1 }, 'expired']]) assert.ok(h.recoveryApprovalBlockers({ ...work, ...patch }).includes(code));
+});
+
+test('expired unpaid-fee previews can return to preparation without approving, while uncertain approvals cannot be discarded', async t => {
+  const expired = make();expired.expires_at = '2026-01-01T00:00:00Z';const f = await app(t, { search: `?recoveryId=${id}`, data: expired });assert.equal(f.work().selectedId, id);f.work().startNew();await f.view.flush();assert.equal(f.work().selectedId, null);assert.equal(f.work().view, null);assert.equal(f.calls.preview.length, 0);assert.equal(f.calls.submit.length, 0);f.dispose();
+  const intent = { id, body: { previewHash: hash, acknowledgeDoubleCollectionRisk: false } }, storage = new Map([['admin-card-fee-recovery:1', JSON.stringify({ intent })]]), held = await app(t, { data: expired, storage });held.work().startNew();await held.view.flush();assert.equal(held.work().selectedId, id);assert.deepEqual(held.work().intent, intent);assert.equal(held.calls.preview.length, 0);
+});
 test('API paths, accepted submission status and integer-cent precision follow the backend contract', async t => {
   const previous = global.fetch;t.after(() => { global.fetch = previous; });const { api } = await load('lib/api.js');api.setAuthToken('synthetic-admin-token');const calls = [];
   global.fetch = async (url, init) => { calls.push({ url, init });if (url.endsWith('/record')) return new Response(null, { status: 200 });return new Response('{"amount_minor":9223372036854775807,"cards":[{"fees":[{"amount":200,"cost":100}]}]}', { status: url.endsWith('/submit') ? 202 : 200, headers: { 'content-type': 'application/json' } }); };

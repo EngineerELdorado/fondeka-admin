@@ -7,7 +7,7 @@ import { FeeStatus, Notice, TransactionLink, feeDate, useFeeText } from './Commo
 import styles from './anchor-fees.module.css';
 
 const reasons = new Set(['COLLECTION_DISABLED', 'REVENUE_ACCOUNT_REQUIRED', 'REVENUE_ACCOUNT_UNVERIFIED', 'PROVIDER_ACCESS_FORBIDDEN', 'PROVIDER_ACCESS_UNVERIFIED', 'ACCESS_CHECK_REQUIRED', 'PREVIEW_NOT_READY', 'PREVIEW_EXPIRED', 'SETTINGS_CHANGED', 'NO_NEW_ELIGIBLE_FEES', 'REVENUE_ACCOUNT_CHANGED', 'EXISTING_OBLIGATION', 'MULTIPLE_EXISTING_OBLIGATIONS', 'EXISTING_ASSESSMENT_REQUIRES_REVIEW', 'RULE_CHANGED', 'PRICE_CHANGED', 'PAYMENT_OR_CARD_CHANGED', 'APPROVING_ADMIN_UNAVAILABLE', 'PAYMENT_IDENTITY_UNVERIFIED', 'PAYMENT_NOT_AUTHORIZED_OR_SETTLED', 'PAYMENT_DATE_UNVERIFIED', 'OUTSIDE_APPROVED_PERIOD', 'ZERO_AUTHORIZATION', 'LOCAL_CARD_UNAVAILABLE', 'LOCAL_CARD_IDENTITY_UNVERIFIED', 'PROVIDER_CARD_IDENTITY_UNVERIFIED', 'CARD_NOT_ACTIVE', 'PURCHASE_ACTIVITY_UNVERIFIED', 'PURCHASE_ALREADY_HAS_FEES', 'NO_ENABLED_PURCHASE_RULE', 'PRIOR_CUSTOMER_COLLECTION_UNVERIFIED', 'PROVIDER_COST_ALREADY_REPORTED', 'NO_UNCOLLECTED_FEE', 'VERIFICATION_UNAVAILABLE', 'APPROVAL_OR_SETTINGS_CHANGED', 'WAITING_FOR_CARD_FUNDS', 'CARD_BALANCE_UNVERIFIED', 'CHARGE_API_FORBIDDEN', 'PROVIDER_ACCESS_UNCHECKED', 'SUBMISSION_OUTCOME_UNKNOWN']);
-export const recoveryReason = (code, text) => reasons.has(code) ? text(`recoveryReason_${code}`) : `${text('recoveryOtherReason')} (${code})`;
+export const recoveryReason = (code, text) => reasons.has(code) || ['SERVER_APPROVAL_REQUIRED', 'REVIEW_LOADING', 'REVIEW_REFRESH_REQUIRED', 'REVIEW_CHANGED', 'REVIEW_ACCESS_DENIED'].includes(code) ? text(`recoveryReason_${code}`) : `${text('recoveryOtherReason')} (${code})`;
 export function RecoveryMoney({ totals, collected = false }) {
   const { text, locale } = useFeeText();
   const fields = collected ? [['recoveryCollected', 'collectedTotalMinor'], ['batchRecovered', 'collectedProviderCostMinor'], ['batchRealized', 'realizedRevenueMinor']] : [['recoveryPlanned', 'plannedTotalMinor'], ['batchPlannedCost', 'plannedProviderCostMinor'], ['batchPlannedFee', 'plannedRevenueMinor']];
@@ -23,16 +23,26 @@ export function RecoveryProgress({ work }) {
     <button className="btn-neutral btn-sm" disabled={loading || Boolean(work.operation)} onClick={work.refresh}>{text('batchCheckProgress')}</button>
   </div>;
 }
-export function RecoveryApproval({ view, allowed, blockingReasons = [], confirmed, onConfirm, onSubmit, onClose, busy }) {
+export function RecoveryApproval({ view, allowed, blockingReasons = [], confirmed, onConfirm, onSubmit, onClose, busy, onRefresh, onReviewLatest, onNewPreview, accessControls, error }) {
   const { text, locale } = useFeeText();
   return <ContentModal title={text('recoveryReview')} closeLabel={text('close')} closeActionLabel={text('close')} onClose={onClose}>
-    <form className={styles.editor} onSubmit={event => { event.preventDefault(); if (allowed && confirmed && !busy) onSubmit(); }}>
+    <div className={styles.editor}>
       <dl className={styles.detailGrid}>{[['recoveryFrom', view.batch.from], ['recoveryTo', view.batch.to], ['code', view.batch.feeCode], ['destination', view.batch.revenueAccountId], ['recoveryEligible', view.totals.eligible], ['batchExpires', feeDate(view.batch.expiresAt, locale)]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value ?? '—'}</dd></div>)}</dl>
       <RecoveryMoney totals={view.totals} /><Notice>{text('recoveryApproveAll')}</Notice><p className={styles.hint}>{text('recoveryFundsHelp')}</p><p className={styles.hint}>{text('recoveryExistingHelp')}</p>
-      <label className={styles.switchRow}><input name="confirmPurchaseRecovery" type="checkbox" checked={confirmed} disabled={!allowed || busy} onChange={event => onConfirm(event.target.checked)} /><span>{text('recoveryApprovalConsent')}</span></label>
-      {!allowed ? <Notice error>{blockingReasons.length ? <><strong>{text('recoveryBlockers')}</strong><ul>{blockingReasons.map(code => <li key={code}>{recoveryReason(code, text)}</li>)}</ul><p>{text('recoveryReviewOnly')}</p></> : text('recoveryReviewChanged')}</Notice> : null}
-      <button type="submit" className="btn-primary" disabled={!allowed || !confirmed || busy}>{text(busy ? 'saving' : 'recoverySubmit')}</button>
-    </form>
+      <Notice error>{error}</Notice>
+      {!allowed ? <div className={styles.batchBlockers} role="status"><strong>{text('recoveryApprovalUnavailable')}</strong><ul>{(blockingReasons.length ? blockingReasons : ['REVIEW_CHANGED']).map(code => <li key={code}>{recoveryReason(code, text)}</li>)}</ul><div className={styles.actions}>
+        {onRefresh ? <button type="button" className="btn-neutral" disabled={busy} onClick={onRefresh}>{text('recoveryRefreshPlan')}</button> : null}
+        {onReviewLatest ? <button type="button" className="btn-primary" disabled={busy} onClick={onReviewLatest}>{text('recoveryReviewLatest')}</button> : null}
+        {onNewPreview ? <button type="button" className="btn-neutral" disabled={busy} onClick={onNewPreview}>{text('recoveryPrepareFresh')}</button> : null}
+        {blockingReasons.some(code => ['COLLECTION_DISABLED', 'REVENUE_ACCOUNT_REQUIRED', 'SETTINGS_CHANGED', 'REVENUE_ACCOUNT_CHANGED'].includes(code)) ? <Link className={styles.link} href="/dashboard/cards/anchor-fees#collection-settings" onClick={onClose}>{text('openSetup')} ↗</Link> : null}
+        {blockingReasons.includes('NO_NEW_ELIGIBLE_FEES') && view.totals.existing > 0 ? <Link className={styles.link} href="/dashboard/cards/fee-recoveries" onClick={onClose}>{text('recoverUnpaidFees')} ↗</Link> : null}
+      </div></div> : null}
+      {accessControls}
+      <form className={styles.editor} onSubmit={event => { event.preventDefault(); if (allowed && confirmed && !busy) onSubmit(); }}>
+        <label className={styles.switchRow}><input name="confirmPurchaseRecovery" type="checkbox" checked={confirmed} disabled={!allowed || busy} onChange={event => onConfirm(event.target.checked)} /><span>{text('recoveryApprovalConsent')}</span></label>
+        <button type="submit" className="btn-primary" disabled={!allowed || !confirmed || busy}>{text(busy ? 'saving' : 'recoverySubmit')}</button>
+      </form>
+    </div>
   </ContentModal>;
 }
 export function RecoveryAccess({ work, reference, setReference, confirmed, setConfirmed }) {

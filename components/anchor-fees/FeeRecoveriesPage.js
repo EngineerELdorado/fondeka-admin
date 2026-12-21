@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { anchorFeeAccess, formatFeeAmount } from '@/lib/anchor-fee-collection';
-import { defaultRecoveryStrategy, recoveryPending, recoveryStrategies, recoveryTotals } from '@/lib/admin-card-fee-recovery';
+import { defaultRecoveryStrategy, recoveryApprovalBlockers, recoveryPending, recoveryStrategies, recoveryTotals } from '@/lib/admin-card-fee-recovery';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { Field, Notice, TransactionLink, feeDate } from './Common';
 import { useFeeRecovery } from './useFeeRecovery';
@@ -63,7 +63,7 @@ export function FeeRecoveryWorkspace({ adminId }) {
 }
 export function FeeRecoveryReview({ work, text, locale, onCharge }) {
   const view = work.view, totals = recoveryTotals(view), eligible = recoveryTotals(view, 'ELIGIBLE'), expired = Date.parse(view.expires_at) <= work.now, busy = Boolean(work.operation) || work.loading;
-  const maySubmit = work.storageReady && work.fresh && !work.conflict && !busy && (!expired || work.intent) && view.status === 'PREVIEW' && eligible.cards > 0 && work.reviewed && (!view.force_unknown || work.acknowledged);
+  const blockers = recoveryApprovalBlockers(work), maySubmit = blockers.length === 0;
   const money = value => formatFeeAmount(value, locale, true);
   return <section className={`card ${styles.section}`} aria-busy={busy}>
     <div className={styles.sectionHead}><div><h2>{text('batch')}</h2><code className={styles.code}>{view.id}</code></div><div className={styles.actions}><span className={styles.badge}>{text(view.status)}</span><button className="btn-neutral" type="button" disabled={busy} onClick={work.load}>{text('refresh')}</button></div></div>
@@ -82,8 +82,13 @@ export function FeeRecoveryReview({ work, text, locale, onCharge }) {
     {view.status === 'PREVIEW' ? <form className={styles.editor} onSubmit={work.submit}>
       <p className={styles.notice}>{text('submissionPlan', { cards: eligible.cards, total: money(eligible.amount_minor), cost: money(eligible.provider_cost_minor), revenue: money(eligible.expected_fondeka_revenue_minor) })}</p>
       {expired ? <Notice error>{text(work.intent ? 'expiredApproval' : 'expired')}</Notice> : null}{work.conflict ? <Notice error>{text('conflict')}</Notice> : null}{eligible.cards === 0 ? <Notice>{text('noEligible')}</Notice> : null}
-      <label className={styles.switchRow}><input name="recoveryReviewed" type="checkbox" checked={work.reviewed} disabled={busy || expired && !work.intent || work.conflict} onChange={event => work.setReviewed(event.target.checked)} /><span>{text('reviewed')}</span></label>
-      {view.force_unknown ? <label className={styles.switchRow}><input name="recoveryRiskAcknowledged" type="checkbox" checked={work.acknowledged} disabled={busy || expired && !work.intent || work.conflict} onChange={event => work.setAcknowledged(event.target.checked)} /><span>{text('riskConfirm')}</span></label> : null}
+      <Notice error>{work.error ? recoveryFailure(work.error, text) : null}</Notice>
+      {blockers.length ? <div className={styles.evidence} role="status"><strong>{text('approvalUnavailable')}</strong><ul>{blockers.map(code => <li key={code}>{text(code)}</li>)}</ul><div className={styles.actions}>
+        {!busy ? <button type="button" className="btn-neutral" onClick={work.load}>{text('refresh')}</button> : null}
+        {!work.intent && !work.previewUnknown && work.storageReady && (expired || work.conflict || eligible.cards === 0) ? <button type="button" className="btn-neutral" disabled={busy} onClick={work.startNew}>{text('prepareFresh')}</button> : null}
+      </div></div> : null}
+      <label className={styles.switchRow}><input name="recoveryReviewed" type="checkbox" checked={work.reviewed} disabled={busy || !work.storageReady || expired && !work.intent || work.conflict} onChange={event => work.setReviewed(event.target.checked)} /><span>{text('reviewed')}</span></label>
+      {view.force_unknown ? <label className={styles.switchRow}><input name="recoveryRiskAcknowledged" type="checkbox" checked={work.acknowledged} disabled={busy || !work.storageReady || expired && !work.intent || work.conflict} onChange={event => work.setAcknowledged(event.target.checked)} /><span>{text('riskConfirm')}</span></label> : null}
       <button type="submit" className="btn-primary" disabled={!maySubmit}>{text(work.intent ? 'retryApproval' : 'submit')}</button>
     </form> : <p className={styles.hint}>{text(view.status === 'FINISHED' ? 'finishedHelp' : work.fresh && recoveryPending(view) ? 'wait' : 'paused')}</p>}
     <details className={styles.advanced} open={work.eventsOpen} onToggle={event => { if (event.currentTarget.open !== work.eventsOpen) work.setEventsOpen(event.currentTarget.open); }}><summary>{text('events')}</summary><Notice error>{work.eventError ? recoveryFailure(work.eventError, text) : null}</Notice>{work.eventsOpen ? <><div className={styles.tableWrap}><table className={styles.table}><thead><tr><th>{text('time')}</th><th>{text('event')}</th><th>{text('eventDetails')}</th></tr></thead><tbody>{work.events?.map(event => <tr key={event.id}><td>{feeDate(event.created_at, locale)}</td><td><code>{event.event}</code></td><td><pre className={styles.code}>{JSON.stringify(event.details, null, 2)}</pre></td></tr>)}</tbody></table></div><RecoveryPager offset={work.eventOffset} setOffset={work.setEventOffset} loading={busy} hasMore={work.events?.length === 50} text={text} /></> : null}</details>

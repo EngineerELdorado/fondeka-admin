@@ -39,11 +39,12 @@ export function PurchaseRecoveryWorkspace({ actor, visible = true, onChargesChan
   const { text, locale } = useFeeText(), work = usePurchaseRecovery({ actor, visible, onChargesChanged });
   const [review, setReview] = useState(null), [confirmed, setConfirmed] = useState(false), [reference, setReference] = useState(''), [providerConfirmed, setProviderConfirmed] = useState(false);
   const [selected, setSelected] = useState(null), [charge, setCharge] = useState(null), [chargeError, setChargeError] = useState(null), [chargeLoading, setChargeLoading] = useState(false);
-  const alive = useRef(true), chargeSequence = useRef(0);
+  const alive = useRef(true), chargeSequence = useRef(0), section = useRef(null);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   useEffect(() => { onAttention?.(Boolean(work.locator?.request || work.locator?.submissionVersion != null || !work.ready && work.error)); }, [work.locator, work.ready, work.error, onAttention]);
   useEffect(() => { setProviderConfirmed(false); }, [work.view?.batch.id, work.view?.batch.version]);
   useEffect(() => { setReference(''); }, [work.view?.batch.id]);
+  useEffect(() => { if (review && recoveryApproved(work.view)) { setReview(null); setConfirmed(false); } }, [work.view, review]);
   const locked = !work.ready || work.denied || work.loading || Boolean(work.operation), pending = Boolean(work.locator?.request || work.locator?.submissionVersion != null);
   const canOpenReview = !locked && work.fresh && work.rows != null && !work.rowsError && !pending;
   const canReview = canOpenReview && recoveryMaySubmit(work.view, work.now);
@@ -59,8 +60,12 @@ export function PurchaseRecoveryWorkspace({ actor, visible = true, onChargesChan
   };
   const view = work.view, totals = view?.totals;
   const reviewBlockers = view && !recoveryApproved(view) ? recoveryReviewBlockers(view, work.now) : view?.blockingReasons || [];
+  const changedReview = Boolean(review && view && recoveryReviewKey(view) !== recoveryReviewKey(review));
+  const approvalBlockers = [...new Set([...reviewBlockers, ...(!canOpenReview ? [work.denied ? 'REVIEW_ACCESS_DENIED' : work.loading || work.operation ? 'REVIEW_LOADING' : 'REVIEW_REFRESH_REQUIRED'] : []), ...(changedReview ? ['REVIEW_CHANGED'] : [])])];
+  const accessBlocked = approvalBlockers.some(code => ['REVENUE_ACCOUNT_UNVERIFIED', 'PROVIDER_ACCESS_FORBIDDEN', 'PROVIDER_ACCESS_UNVERIFIED', 'ACCESS_CHECK_REQUIRED'].includes(code));
+  const needsNewPreview = approvalBlockers.some(code => ['PREVIEW_EXPIRED', 'SETTINGS_CHANGED', 'REVENUE_ACCOUNT_CHANGED', 'RULE_CHANGED', 'PRICE_CHANGED', 'PAYMENT_OR_CARD_CHANGED'].includes(code));
   const selectedRow = work.rows?.find(row => row.item.paymentId === selected?.item.paymentId) || selected;
-  return <section id="purchase-fee-recovery" className={`card ${styles.section}`} aria-busy={work.loading || Boolean(work.operation)}>
+  return <section ref={section} id="purchase-fee-recovery" className={`card ${styles.section}`} aria-busy={work.loading || Boolean(work.operation)}>
     <div className={styles.sectionHead}><div><h2>{text('recoveryTitle')}</h2><p>{text('recoveryHelp')}</p></div>{work.locator && !pending ? <button className="btn-neutral" disabled={locked} onClick={() => { work.reset(); setReview(null); setSelected(null); }}>{text('recoveryNew')}</button> : null}</div>
     <Notice error>{work.error ? feeFailure(work.error, text) : null}</Notice><Notice>{work.message ? text(work.message) : null}</Notice>
     {work.operation ? <div className={styles.actions} role="status"><span className={styles.batchSpinner} aria-hidden="true" />{text(`recoveryWorking_${work.operation}`)}</div> : null}
@@ -102,7 +107,13 @@ export function PurchaseRecoveryWorkspace({ actor, visible = true, onChargesChan
       {work.locator?.submissionVersion == null && !recoveryApproved(view) ? <><button type="button" className="btn-primary" disabled={!canOpenReview} onClick={() => { if (canOpenReview) { setReview(view); setConfirmed(false); } }}>{text('recoveryReview')}</button>{canOpenReview && !canReview ? <p className={styles.hint}>{text('recoveryReviewOnly')}</p> : null}</> : null}
     </> : null}
     <RecoveryBatches visible={visible} disabled={locked || pending} onOpen={work.open} refreshVersion={view?.batch.version} />
-    {visible && review ? <RecoveryApproval view={review} allowed={reviewAllowed} blockingReasons={reviewBlockers} confirmed={confirmed} onConfirm={setConfirmed} busy={Boolean(work.operation)} onClose={() => { if (!work.operation) setReview(null); }} onSubmit={() => { if (reviewAllowed && confirmed) { work.submit(recoveryReviewKey(review)); setReview(null); } }} /> : null}
+    {visible && review ? <RecoveryApproval view={review} allowed={reviewAllowed} blockingReasons={approvalBlockers} confirmed={confirmed} onConfirm={setConfirmed} busy={work.loading || Boolean(work.operation)}
+      error={work.error ? feeFailure(work.error, text) : work.rowsError ? feeFailure(work.rowsError, text) : null}
+      onRefresh={!locked && !work.denied ? work.refresh : null}
+      onReviewLatest={changedReview && canOpenReview ? () => { setReview(view); setConfirmed(false); } : null}
+      onNewPreview={needsNewPreview && !locked && !pending ? () => { setReview(null); setConfirmed(false); work.reset(); section.current?.scrollIntoView?.({ block: 'start' }); } : null}
+      accessControls={accessBlocked && view ? <RecoveryAccess work={work} reference={reference} setReference={setReference} confirmed={providerConfirmed} setConfirmed={setProviderConfirmed} /> : null}
+      onClose={() => { if (!work.operation) setReview(null); }} onSubmit={() => { if (reviewAllowed && confirmed) { work.submit(recoveryReviewKey(review)); setReview(null); } }} /> : null}
     {visible && selectedRow ? <RecoveryItemDetails row={selectedRow} onClose={() => setSelected(null)} onCharge={loadCharge} chargeError={chargeError ? feeFailure(chargeError, text) : null} /> : null}
     {visible && charge ? <ChargeDetails charge={charge} rules={[]} settings={null} onClose={() => setCharge(null)} onRefresh={async () => { await loadCharge(charge.reference); await work.refresh(); onChargesChanged?.(); }} /> : null}
   </section>;

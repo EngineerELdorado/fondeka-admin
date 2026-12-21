@@ -96,3 +96,11 @@ covers progress, exclusions, blockers, funds/access waits and accounting.
 precision, frozen-intent recovery, role/scope guards, explicit approval/access,
 stale versions, bounded paging/polling and separate financial outcomes. No
 production data, settings or provider charges are changed by these checks.
+
+The final approval dialog now includes its own refresh, provider-access/revenue
+verification and re-review controls. A changed snapshot requires **Review updated
+plan**, which displays the new saved values and clears consent before approval.
+Expired/settings-changed plans offer a fresh preparation action; this does not
+create or submit a preview. Existing-only fees link to the separate unpaid-fee
+recovery page. Backend blockers and read errors remain visible beside the final
+checkbox; no action bypasses approval eligibility or automatically submits fees.

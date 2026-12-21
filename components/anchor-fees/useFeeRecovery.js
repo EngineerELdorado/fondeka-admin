@@ -123,5 +123,12 @@ export function useFeeRecovery(adminId) {
     } finally { lock.current = false; if (alive.current) { setOperation(null); if (!stopped.current) await load(); } }
   };
   const inspectedHistory = () => { if (!listLoading && history && !saved.current.intent && save({ previewUnknown: false })) { setPreviewUnknown(false); setTab('prepare'); setError(null); } };
-  return { tab, setTab, draft, setDraft, view, selectedId, select, fresh, loading, operation, error, listError, eventError, message, denied, storageReady, previewUnknown, intent, conflict: conflictId === selectedId, foreground, now, reviewed, setReviewed, acknowledged, setAcknowledged, offset, setOffset, history, historyOffset, setHistoryOffset, reimbursements, refundOffset, setRefundOffset, listLoading, eventsOpen, setEventsOpen, events, eventOffset, setEventOffset, preview, submit, load, loadList, inspectedHistory, handleError };
+  const startNew = () => {
+    if (!alive.current || lock.current || stopped.current || !storageReady || previewUnknown || saved.current.intent) return;
+    if (!save({ selectedId: null })) return;
+    detailSequence.current++; setSelectedId(null); setView(null); setFresh(false); setLoading(false); setReviewed(false); setAcknowledged(false); setError(null); setMessage(null); setEventsOpen(false); setEvents(null); setOffset(0); setEventOffset(0); setTab('prepare');
+    const query = new URLSearchParams(window.location.search); query.delete('recoveryId');
+    window.history?.replaceState(null, '', `${window.location.pathname}${query.size ? `?${query}` : ''}`);
+  };
+  return { tab, setTab, draft, setDraft, view, selectedId, select, startNew, fresh, loading, operation, error, listError, eventError, message, denied, storageReady, previewUnknown, intent, conflict: conflictId === selectedId, foreground, now, reviewed, setReviewed, acknowledged, setAcknowledged, offset, setOffset, history, historyOffset, setHistoryOffset, reimbursements, refundOffset, setRefundOffset, listLoading, eventsOpen, setEventsOpen, events, eventOffset, setEventOffset, preview, submit, load, loadList, inspectedHistory, handleError };
 }
