@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { anchorFeeCopy } from '@/lib/anchor-fee-copy';
 import { anchorCardRiskCopy } from '@/lib/anchor-card-risk-copy';
+import { anchorFeeEvidenceCopy } from '@/lib/anchor-fee-evidence-copy';
 import { deploymentCopy } from '@/lib/deployment-copy';
 import { adminFeeRecoveryCopy } from '@/lib/admin-card-fee-recovery-copy';
 
@@ -1212,6 +1213,7 @@ const LocaleContext = createContext(undefined);
 for (const language of ['en', 'fr']) {
   Object.entries(anchorFeeCopy[language]).forEach(([key, value]) => { messages[language][`anchorFees.${key}`] = value; });
   Object.entries(anchorCardRiskCopy[language]).forEach(([key, value]) => { messages[language][`anchorFees.${key}`] = value; });
+  Object.entries(anchorFeeEvidenceCopy[language]).forEach(([key, value]) => { messages[language][`anchorFees.${key}`] = value; });
   Object.entries(deploymentCopy[language]).forEach(([key, value]) => { messages[language][`deployments.${key}`] = value; });
   Object.entries(adminFeeRecoveryCopy[language]).forEach(([key, value]) => { messages[language][`feeRecovery.${key}`] = value; });
   messages[language]['layout.nav.deployments'] = deploymentCopy[language].title;

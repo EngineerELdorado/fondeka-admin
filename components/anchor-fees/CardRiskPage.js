@@ -10,6 +10,7 @@ import { Field, Notice, TransactionLink, feeDate, feeFailure, useFeeText } from 
 import RiskPolicies from './RiskPolicies';
 import RiskDebtReview, { RiskState, RiskProtection } from './RiskDebtReview';
 import RiskWalletRepayment from './RiskWalletRepayment';
+import { HistoricalDeclineAssessment, ProviderDeclineEvidence } from './DeclineFeeEvidence';
 import styles from './anchor-fees.module.css';
 
 export default function CardRiskPage() {
@@ -22,10 +23,13 @@ export function CardRiskWorkspace({ adminId }) {
   const [offset, setOffset] = useState(0), [rows, setRows] = useState(null), [exposure, setExposure] = useState(null), [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true), [error, setError] = useState(null), [overviewError, setOverviewError] = useState(null), [selected, setSelected] = useState(null);
   const alive = useRef(true), sequence = useRef(0);
+  const [assessmentIds, setAssessmentIds] = useState([]);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search), value = params.get('accountId');
     if (riskId(value)) { setAccount(value); setFilter(value); }
     if (window.location.hash === '#product-enrollment') setActive('policies');
+    if (window.location.hash === '#fee-evidence') setActive('evidence');
+    if (window.location.hash === '#decline-assessment' || params.has('declineAssessmentId')) setActive('assessments');
   }, []);
   const refresh = useCallback(async () => {
     const id = ++sequence.current; setLoading(true); setError(null); setOverviewError(null);
@@ -50,8 +54,8 @@ export function CardRiskWorkspace({ adminId }) {
       {[['outstanding_minor', 'riskOutstanding'], ['unrecovered_cost_minor', 'riskUnrecovered'], ['waived_provider_cost_minor', 'riskWaived'], ['collected_fondeka_fee_minor', 'riskCollected']].map(([key, label]) => <div key={key} className="card"><span>{text(label)}</span><strong>{exposure ? formatFeeAmount(exposure[key], locale, true) : '—'}</strong></div>)}
     </section>
     <div className={styles.riskCaption}><span>{text('riskExposureHelp')}</span>{exposure ? <strong>{text('riskCounts', { fees: String(exposure.outstanding_fees), freezes: String(exposure.unconfirmed_freezes) })}</strong> : null}</div>
-    <div className={styles.actions}>{['debts', 'policies'].map(value => <button type="button" className={active === value ? 'btn-primary' : 'btn-neutral'} aria-pressed={active === value} key={value} onClick={() => { setActive(value); window.history?.replaceState(null, '', `${riskHref(filter)}${value === 'policies' ? '#product-enrollment' : ''}`); }}>{text(value === 'debts' ? 'riskDebts' : 'riskPolicies')}</button>)}</div>
-    {active === 'policies' ? <RiskPolicies settings={settings} onSettingsChanged={refresh} /> : <>
+    <div className={styles.actions}>{['debts', 'policies', 'evidence', 'assessments'].map(value => <button type="button" className={active === value ? 'btn-primary' : 'btn-neutral'} aria-pressed={active === value} key={value} onClick={() => { setActive(value); window.history?.replaceState(null, '', `${riskHref(filter)}${({ policies: '#product-enrollment', evidence: '#fee-evidence', assessments: '#decline-assessment' })[value] || ''}`); }}>{text(({ debts: 'riskDebts', policies: 'riskPolicies', evidence: 'evidenceTitle', assessments: 'assessmentTitle' })[value])}</button>)}</div>
+    {active === 'evidence' ? <ProviderDeclineEvidence onAssess={ids => { setAssessmentIds(ids); setActive('assessments'); window.history?.replaceState(null, '', `${riskHref(filter)}#decline-assessment`); }} /> : active === 'assessments' ? <HistoricalDeclineAssessment adminId={adminId} initialIds={assessmentIds} /> : active === 'policies' ? <RiskPolicies settings={settings} onSettingsChanged={refresh} /> : <>
       <section className={`card ${styles.section}`} aria-busy={loading}>
         <div className={styles.sectionHead}><div><h2>{text('riskDebts')}</h2><p>{text('riskPageHelp')}</p></div><button className="btn-neutral btn-sm" type="button" disabled={loading} onClick={refresh}>{text(loading ? 'loading' : 'riskRefresh')}</button></div>
         <form className={styles.actions} onSubmit={applyFilter}><Field label={text('riskAccount')}><input name="riskAccountFilter" inputMode="numeric" placeholder={text('riskAllAccounts')} value={account} onChange={event => setAccount(event.target.value)} /></Field><button type="submit" className="btn-neutral" disabled={loading}>{text('riskFilter')}</button></form>

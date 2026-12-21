@@ -8,6 +8,7 @@ import TransactionStatusBadge from '@/components/TransactionStatusBadge';
 import ProviderEndpoint from '@/components/transactions/ProviderEndpoint';
 import AnchorFeeTimelineEvent from '@/components/anchor-fees/TimelineEvent';
 import CardFeeRecovery from '@/components/anchor-fees/CardFeeRecovery';
+import WithdrawalDispatchCheck from '@/components/cards/WithdrawalDispatchCheck';
 import TransactionFees, { CardPaymentDetails, CardFeeAmount, CardFeeSummary, OriginalCardTransaction } from '@/components/anchor-fees/TransactionFees';
 import { feeAmountFields, feeTransactionTarget } from '@/lib/anchor-fee-collection';
 import { cardFeeTransactionRevenue, cardMoney } from '@/lib/card-fee-reporting';
@@ -2839,6 +2840,12 @@ export default function TransactionsPage() {
               if (showInvestigation) void loadInvestigationTimeline(resource);
             }} />
             <CardFundingCheck transaction={selected} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
+            <WithdrawalDispatchCheck transaction={selected} onChanged={async () => {
+              const id = selected?.transactionId || selected?.id, resource = await api.transactions.get(id);
+              if (String(resource?.transactionId || resource?.id) !== String(id) || resource.action !== 'WITHDRAW_FROM_CARD') throw new Error(feeText('reportWrongTransaction'));
+              setSelected(previous => String(previous?.transactionId || previous?.id) === String(id) ? resource : previous);
+              if (showInvestigation) await loadInvestigationTimeline(resource);
+            }} />
             <NonRegulatorContent><CardPaymentDetails transaction={selected} payload={receiptPayloadData} /></NonRegulatorContent>
             <NonRegulatorContent><CardFeeRecovery transaction={selected} /></NonRegulatorContent>
             <NonRegulatorContent><TransactionFees transaction={selected} payload={receiptPayloadData} /></NonRegulatorContent>

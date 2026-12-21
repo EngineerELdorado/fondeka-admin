@@ -18,6 +18,10 @@ Choose **Ask the customer to pay** when native charge access is unavailable, or
 Existing previews keep their saved strategy. Reading charges successfully does
 not prove permission to debit cards or successful collection.
 
+For confirmed provider-billed historical declines without an existing debt, use
+[historical decline assessment](admin-anchor-fee-evidence.md) first. Its preview
+and approval are separate from recovering these already approved obligations.
+
 ## Automatic customer-payment fallback
 
 Deploy `20270205_automatic_card_fee_recovery.sql` with the updated web and

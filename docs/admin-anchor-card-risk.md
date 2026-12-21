@@ -26,7 +26,12 @@ The exact account, UUID and amount are persisted in admin-scoped browser session
 
 Use **Product enrollment** to select an exact local BridgeCard/Anchor USD card-product-provider mapping. Explicitly confirm that it belongs to `ANCHOR_USD_5000_2026`. The tier label is not interpreted as a card limit. No product is inferred from its daily limit, and no product is automatically enrolled.
 
-Enter an explicit Fondeka decline fee in USD. The preview adds the profile's USD 0.50 provider cost, so USD 0.50 Fondeka fee gives one combined USD 1.00 fee per confirmed billable insufficient-funds decline. Use only confirmed provider reason codes. Saving a disabled policy prepares configuration without enabling collection. Enabling protection requires the existing global collector and assigned revenue account.
+Enter an explicit Fondeka decline fee in USD. The preview adds the profile's USD 0.50 provider cost, so USD 0.50 Fondeka fee gives one combined USD 1.00 fee per confirmed provider-billed insufficient-funds decline. A decline alone never creates debt: tolerated attempts and unattributed costs remain outside customer recovery. No local attempt counter is used. Use only confirmed provider reason codes. Saving a disabled policy prepares configuration without enabling collection. Enabling protection requires the existing global collector and assigned revenue account.
+
+The **Provider fee evidence** and **Historical decline assessment** tabs implement
+the confirmed-billing monitoring/import and reviewed historical assessment flow.
+See [confirmed provider fees and original withdrawal dispatch](admin-anchor-fee-evidence.md)
+for the migration, scan disclosure, frozen preview approval and recovery behavior.
 
 Advanced choices are off by default:
 

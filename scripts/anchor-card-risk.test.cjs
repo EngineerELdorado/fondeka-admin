@@ -31,7 +31,7 @@ async function panel(t, file, options = {}) {
       '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' },
       './Charges': { ChargeDetails: 'charge-details' }, './RiskPolicies': { __esModule: true, default: 'risk-policies' },
       './RiskDebtReview': { __esModule: true, default: 'debt-review', RiskState: 'risk-state', RiskProtection: 'risk-protection' },
-      './RiskWalletRepayment': { __esModule: true, default: 'wallet-repayment' },
+      './DeclineFeeEvidence': { HistoricalDeclineAssessment: 'decline-assessment', ProviderDeclineEvidence: 'fee-evidence' }, './RiskWalletRepayment': { __esModule: true, default: 'wallet-repayment' },
       './anchor-fees.module.css': { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) }
     }; return { ...modules, './Common': common(hooks, modules) };
   } });
