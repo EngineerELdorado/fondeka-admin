@@ -68,6 +68,14 @@ provider collection opens a separate excess-review notice and reimbursement
 queue link. See [completed recovery-paid fees](admin-card-fee-recovery.md#completed-fees-paid-through-recovery)
 and its `20270206` backend rollout requirement.
 
+For standalone card-fee/recovery income, transaction details use
+`recognizedCardFeeRevenueUsd`, with nullable persisted recognition amount/revenue
+shown separately. Internal fee/commission quotes remain audit fields. Processing
+fees and FX retain their independent accounting. Missing recognition never falls
+back to those quotes. Portfolio totals and generated reports use backend results;
+purchase fee rollups are not added a second time. Saved reports are unchanged
+by recognition backfill; generate a new report to include repaired figures.
+
 A verified Anchor authorization completes the merchant purchase, independently of whether a separate fee is collected. Review, pending, failed and canceled fees are not presented as collected revenue. A standalone fee's detail panel shows its own accounting status and provider/Fondeka allocation, plus explicit links to the original purchase when `originTransactionId` is supplied.
 
 Transaction links use `transactionId` with an explicit `view=details` or `view=timeline`. The page loads that exact resource and rejects a different returned ID; it does not redirect an attached fee to its parent. Plain transaction-ID filters retain their list behavior. Stale detail, receipt and timeline responses cannot replace a different selected transaction.

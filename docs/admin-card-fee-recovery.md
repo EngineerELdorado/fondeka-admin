@@ -98,6 +98,36 @@ option. Unknown outcomes are held unless the advanced forced-recovery option is
 selected. A forced preview shows the full eligible unknown amount and the
 double-collection/reimbursement warning; its acknowledgement starts unchecked.
 
+## Revenue across collection methods
+
+The backend assigns one persisted revenue owner per assessed fee key, across
+native charges/retries, customer recovery and legacy USD-wallet repayment. The
+first verified collection owns its immutable amount/cost snapshot; later physical
+collections are excess for reimbursement review, not additional fee income.
+
+Transaction details use `recognizedCardFeeRevenueUsd` for the card-fee income
+component. For `CARD_SERVICE_FEE`, it replaces the quoted internal-fee revenue;
+for `CARD_FEE_RECOVERY`, it replaces the quoted commission revenue. Collection
+processing fees, consolidated FX and other independent income stay separate.
+Quoted internal fee/commission fields remain visible as quotes, and are not
+silently changed or used as a fallback if recognized revenue is unavailable.
+The card-fee breakdown sums decimal USD values exactly, preserving explicit zero.
+
+The recognition panel shows the effective backend revenue plus nullable persisted
+`cardFeeRecognizedAmountUsd` and `cardFeeRecognizedRevenueUsd`. Missing persisted
+snapshots remain unavailable while bounded backend backfill proceeds; they are
+not inferred from a price quote or another fee's fields. The browser does not
+perform recognition, reassign an owner or start backfill.
+
+A USD 6.69 collection with USD 3.65 provider recovery and USD 3.04 Fondeka fee
+recognizes USD 3.04 once. Its completed original/duplicate representations can
+show USD 0 recognized revenue even though their original quote remains USD 3.04.
+`cardFees` and `cardFeeSummary` attribute that same collection to the purchase;
+they are never added to standalone transaction income or portfolio totals.
+Dashboard totals and report financial data remain backend-owned. Saved report
+snapshots do not change; explicitly generate a new report after backfill to
+include repaired recognition. No report is automatically replaced or regenerated.
+
 Review the saved strategy, exact fee items, original card status and eligible
 card/amount/cost/revenue plan. Submission sends only the saved preview hash and
 deliberate risk acknowledgement. Review-only cards do not prevent approval of

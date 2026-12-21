@@ -10,6 +10,7 @@ import AnchorFeeTimelineEvent from '@/components/anchor-fees/TimelineEvent';
 import CardFeeRecovery from '@/components/anchor-fees/CardFeeRecovery';
 import TransactionFees, { CardPaymentDetails, CardFeeAmount, CardFeeSummary, OriginalCardTransaction } from '@/components/anchor-fees/TransactionFees';
 import { feeAmountFields, feeTransactionTarget } from '@/lib/anchor-fee-collection';
+import { cardFeeTransactionRevenue, cardMoney } from '@/lib/card-fee-reporting';
 import { useFeeText } from '@/components/anchor-fees/Common';
 
 import { CatalogSelect } from '@/components/CatalogSelect';
@@ -715,7 +716,7 @@ const resolvePageContent = (res) => {
 };
 
 export default function TransactionsPage() {
-  const { text: feeText } = useFeeText();
+  const { text: feeText, locale: feeLocale } = useFeeText();
   const router = useRouter();
   const searchParams = useSearchParams();
   const { session, enableRegulatorMode } = useAuth();
@@ -995,6 +996,8 @@ export default function TransactionsPage() {
   }, [getFxMarginBreakdown]);
 
   const getRevenueBreakdownUsd = useCallback((row) => {
+    const recognized = cardFeeTransactionRevenue(row);
+    if (recognized) return recognized;
     const internalFeeRevenueUsd = Number(row?.usdInternalFeeAmount ?? 0) || 0;
     const commissionRevenueUsd = Number(row?.usdCommissionAmount ?? 0) || 0;
     const fxRevenueUsd = getFxRevenueUsd(row);
@@ -2453,6 +2456,7 @@ export default function TransactionsPage() {
   };
 
   const selectedRevenueBreakdown = getRevenueBreakdownUsd(selected);
+  const formatRevenueUsd = value => selectedRevenueBreakdown.cardFee ? cardMoney(value, 'USD', feeLocale) : formatUsdAmount(value);
   const selectedFxMarginBreakdown = getFxMarginBreakdown(selected);
   const selectedFxMarginLegs = Array.isArray(selectedFxMarginBreakdown?.legs) ? selectedFxMarginBreakdown.legs : [];
   const selectedShowsFxMargin = hasPositiveUsdFxMargin(selected);
@@ -2871,11 +2875,11 @@ export default function TransactionsPage() {
                 { label: 'Account balance', value: accountLoading ? 'Loading…' : accountSummary?.balance ?? '—' },
                 { label: 'Gross amount', value: formatLocalAndUsd(selected, 'grossAmount', 'currency', 'usdGrossAmount') },
                 { label: 'External fee', value: formatLocalAndUsd(selected, 'externalFeeAmount', 'currency', 'usdExternalFeeAmount') },
-                { label: 'Internal fee', value: formatLocalAndUsd(selected, 'internalFeeAmount', 'currency', 'usdInternalFeeAmount') },
+                { label: selectedRevenueBreakdown.cardFee ? feeText('quotedInternalFee') : 'Internal fee', value: formatLocalAndUsd(selected, 'internalFeeAmount', 'currency', 'usdInternalFeeAmount') },
                 { label: 'Other fees', value: formatMoneyWithCurrency(selected?.otherFeesAmount, selected?.currency) },
                 { label: 'Tax fee', value: formatMoneyWithCurrency(selected?.taxFeeAmount, selected?.currency) },
                 { label: 'All fees', value: formatLocalAndUsd(selected, 'allFees', 'currency', 'usdAllFees') },
-                { label: 'Commission amount', value: formatLocalAndUsd(selected, 'commissionAmount', 'currency', 'usdCommissionAmount') },
+                { label: selectedRevenueBreakdown.cardFee ? feeText('quotedCommission') : 'Commission amount', value: formatLocalAndUsd(selected, 'commissionAmount', 'currency', 'usdCommissionAmount') },
                 { label: 'FX margin', value: formatFxMargin(selected) },
                 { label: 'Loan interest revenue', value: formatLocalAndUsd(selected, 'loanInterestRevenueAmount', 'loanInterestRevenueCurrency', 'usdLoanInterestRevenueAmount') },
                 { label: 'Loan interest revenue source', value: selected?.loanInterestRevenueSource || '—' },
@@ -2970,16 +2974,16 @@ export default function TransactionsPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
                 <div style={{ fontWeight: 800 }}>Revenue</div>
                 <NonRegulatorContent><div style={{ color: 'var(--muted)', fontSize: '13px' }}>
-                  Uses top-level USD fields only: usdInternalFeeAmount + usdCommissionAmount + usdFxMarginAmount + usdLoanInterestRevenueAmount. The dashboard does not calculate loan interest locally.
+                  {selectedRevenueBreakdown.cardFee ? feeText('cardFeeRevenueBreakdownHelp') : 'Uses top-level USD fields only: usdInternalFeeAmount + usdCommissionAmount + usdFxMarginAmount + usdLoanInterestRevenueAmount. The dashboard does not calculate loan interest locally.'}
                 </div></NonRegulatorContent>
               </div>
               <DetailGrid
                 rows={[
-                  { label: 'Internal fee revenue', value: formatUsdAmount(selectedRevenueBreakdown.internalFeeRevenueUsd) },
-                  { label: 'Commission revenue', value: formatUsdAmount(selectedRevenueBreakdown.commissionRevenueUsd) },
-                  { label: 'FX margin revenue', value: formatUsdAmount(selectedRevenueBreakdown.fxRevenueUsd) },
-                  { label: 'Loan interest revenue', value: formatUsdAmount(selectedRevenueBreakdown.loanInterestRevenueUsd) },
-                  { label: 'Total revenue', value: formatUsdAmount(selectedRevenueBreakdown.totalRevenueUsd) }
+                  { label: selected?.action === 'CARD_SERVICE_FEE' ? feeText('recognizedCardFeeRevenue') : selected?.action === 'CARD_FEE_RECOVERY' ? feeText('collectionProcessingRevenue') : 'Internal fee revenue', value: formatRevenueUsd(selectedRevenueBreakdown.internalFeeRevenueUsd) },
+                  { label: selected?.action === 'CARD_FEE_RECOVERY' ? feeText('recognizedCardFeeRevenue') : 'Commission revenue', value: formatRevenueUsd(selectedRevenueBreakdown.commissionRevenueUsd) },
+                  { label: 'FX margin revenue', value: formatRevenueUsd(selectedRevenueBreakdown.fxRevenueUsd) },
+                  { label: 'Loan interest revenue', value: formatRevenueUsd(selectedRevenueBreakdown.loanInterestRevenueUsd) },
+                  { label: 'Total revenue', value: formatRevenueUsd(selectedRevenueBreakdown.totalRevenueUsd) }
                 ]}
               />
               {selectedShowsFxMargin ? (

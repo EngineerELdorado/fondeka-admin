@@ -1,7 +1,7 @@
 'use client';
 
 import { feeAmountFields } from '@/lib/anchor-fee-collection';
-import { cardFeeHasAmount, cardFeeRecoveryPayment, cardMoney, cardPaymentReporting, hasCardFeeSummary } from '@/lib/card-fee-reporting';
+import { cardFeeHasAmount, cardFeeRecoveryPayment, cardFeeRevenueReporting, cardMoney, cardPaymentReporting, hasCardFeeSummary } from '@/lib/card-fee-reporting';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { Notice, TransactionLink, useFeeText } from './Common';
 import styles from './anchor-fees.module.css';
@@ -14,6 +14,16 @@ export function CardFeeAccountingStatus({ status }) {
 export function CardFeeAmount({ transaction }) {
   const { locale } = useFeeText(), row = feeAmountFields(transaction);
   return <span className={styles.money}>{cardMoney(row?.amount, row?.currency, locale)}</span>;
+}
+export function CardFeeRevenue({ transaction }) {
+  const { text, locale } = useFeeText(), recognition = cardFeeRevenueReporting(transaction);
+  if (!recognition) return null;
+  return <div className={styles.evidence}>
+    <h3>{text('recognizedCardFeeRevenue')}</h3>
+    <dl className={styles.detailGrid}>{[['revenueUsd', 'recognizedCardFeeRevenue'], ['persistedAmountUsd', 'cardFeeRecognizedAmount'], ['persistedRevenueUsd', 'cardFeeRecognizedRevenue']].map(([key, label]) => <div key={key}><dt>{text(label)}</dt><dd>{cardMoney(recognition[key], 'USD', locale)}</dd></div>)}</dl>
+    <p className={styles.hint}>{text('cardFeeRecognitionHelp')}</p>
+    {recognition.persistedAmountUsd == null || recognition.persistedRevenueUsd == null ? <p className={styles.hint}>{text('cardFeeRecognitionSnapshotMissing')}</p> : null}
+  </div>;
 }
 export function CardPaymentDetails({ transaction, payload }) {
   const { text, locale } = useFeeText(), report = cardPaymentReporting(transaction, payload);
@@ -73,7 +83,7 @@ export function CardFeeRecoveryPayment({ fee, payload, compact = false }) {
 }
 export default function TransactionFees({ transaction, payload }) {
   const { text, locale } = useFeeText(), fee = transaction?.action === 'CARD_SERVICE_FEE', related = Array.isArray(transaction?.cardFees) ? transaction.cardFees : [];
-  if (!fee && !hasCardFeeSummary(transaction) && !related.length) return null;
+  if (!fee && !hasCardFeeSummary(transaction) && !related.length && !cardFeeRevenueReporting(transaction)) return null;
   return <section className={`card ${styles.section}`} aria-label={text('reportCardFees')}>
     {fee ? <>
       <div className={styles.sectionHead}><div><h2>{text('reportFeeDebit')}</h2><strong className={styles.chargeAmount}><CardFeeAmount transaction={transaction} /></strong></div><CardFeeAccountingStatus status={transaction.status} /></div>
@@ -81,6 +91,7 @@ export default function TransactionFees({ transaction, payload }) {
       <dl className={styles.detailGrid}>{[['externalFeeAmount', 'reportCostAllocation'], ['internalFeeAmount', 'reportOwnAllocation']].map(([key, label]) => <div key={key}><dt>{text(label)}</dt><dd>{cardMoney(transaction[key], transaction.currency, locale)}</dd></div>)}</dl>
       <p className={styles.hint}>{text('reportAllocationHelp')}</p><OriginalCardTransaction transaction={transaction} />
     </> : <CardFeeSummary transaction={transaction} />}
+    <CardFeeRevenue transaction={transaction} />
     {related.length ? <div className={styles.editor}><h3>{text('reportRelated')}</h3><p className={styles.hint}>{text('reportRelatedHelp')}</p>
       <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['reportReference', 'reportFeeDebit', 'reportCostAllocation', 'reportOwnAllocation', 'reportRecognized', 'reportStatus'].map(key => <th key={key}>{text(key)}</th>)}</tr></thead><tbody>
         {related.map((row, index) => <tr key={row.transactionId || row.reference || index}>

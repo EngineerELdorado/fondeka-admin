@@ -233,3 +233,61 @@ test('admin transaction, timeline and receipt reads preserve recovery IDs withou
   }
   assert.ok(calls.every(call => !call.init.method && call.init.cache === 'no-store'));
 });
+
+test('card-fee revenue uses backend recognition and keeps nullable persisted results separate from the quote', async () => {
+  const h = await report, tx = { ...recoveredFee, internalFeeAmount: '3.04', usdInternalFeeAmount: '3.04', recognizedCardFeeRevenueUsd: '0.00', cardFeeRecognizedAmountUsd: '0.00', cardFeeRecognizedRevenueUsd: '0.00' }, original = JSON.stringify(tx);
+  assert.deepEqual(h.cardFeeRevenueReporting(tx), { revenueUsd: '0.00', persistedAmountUsd: '0.00', persistedRevenueUsd: '0.00' }); assert.equal(h.cardFeeTransactionRevenue(tx).internalFeeRevenueUsd, '0.00'); assert.equal(h.cardFeeTransactionRevenue(tx).totalRevenueUsd, '0.00');
+  assert.deepEqual(h.cardFeeRevenueReporting({ ...tx, recognizedCardFeeRevenueUsd: '3.04', cardFeeRecognizedAmountUsd: null, cardFeeRecognizedRevenueUsd: undefined }), { revenueUsd: '3.04', persistedAmountUsd: null, persistedRevenueUsd: null });
+  assert.equal(h.cardFeeRevenueReporting({ ...tx, action: 'FUND_CARD' }), null); assert.equal(h.cardFeeTransactionRevenue({ ...tx, action: 'FUND_CARD' }), null); assert.equal(JSON.stringify(tx), original);
+});
+
+test('one recovery owns revenue while the completed original, later duplicate and pending attempts contribute no additional card-fee income', async () => {
+  const h = await report, owned = { action: 'CARD_FEE_RECOVERY', status: 'COMPLETED', recognizedCardFeeRevenueUsd: '3.04', cardFeeRecognizedAmountUsd: '6.69', cardFeeRecognizedRevenueUsd: '3.04', commissionAmount: '3.04', usdCommissionAmount: '3.04' };
+  const duplicate = { action: 'CARD_SERVICE_FEE', status: 'COMPLETED', recognizedCardFeeRevenueUsd: '0', cardFeeRecognizedAmountUsd: '0', cardFeeRecognizedRevenueUsd: '0', usdInternalFeeAmount: '3.04', grossAmount: '6.69', cardFees: [{ recognizedRevenueAmount: '500' }], cardFeeSummary: { fondekaRevenueAmount: '500' } };
+  assert.equal(h.cardFeeTransactionRevenue(owned).commissionRevenueUsd, '3.04'); assert.equal(h.cardFeeTransactionRevenue(owned).totalRevenueUsd, '3.04'); assert.equal(h.cardFeeTransactionRevenue(duplicate).totalRevenueUsd, '0.00');
+  for (const status of ['PROCESSING', 'FAILED', 'MANUAL_INTERVENTION_REQUIRED']) assert.equal(h.cardFeeTransactionRevenue({ ...duplicate, status }).internalFeeRevenueUsd, '0');
+  assert.equal(duplicate.usdInternalFeeAmount, '3.04'); assert.equal(owned.usdCommissionAmount, '3.04');
+});
+
+test('customer recovery preserves processing fees and consolidated FX as separate income using exact USD sums', async () => {
+  const h = await report, row = { action: 'CARD_FEE_RECOVERY', recognizedCardFeeRevenueUsd: '3.04', usdInternalFeeAmount: '0.10', usdCommissionAmount: '9.99', usdFxMarginAmount: '99', fxMarginBreakdown: { consolidatedUsdMarginAmount: '0.20' }, usdLoanInterestRevenueAmount: '0.01' };
+  const result = h.cardFeeTransactionRevenue(row); assert.equal(result.internalFeeRevenueUsd, '0.10'); assert.equal(result.commissionRevenueUsd, '3.04'); assert.equal(result.fxRevenueUsd, '0.20'); assert.equal(result.totalRevenueUsd, '3.35');
+  assert.equal(h.cardFeeTransactionRevenue({ ...row, recognizedCardFeeRevenueUsd: '999999999999999.99', usdInternalFeeAmount: '0.01', fxMarginBreakdown: null, usdFxMarginAmount: '0', usdLoanInterestRevenueAmount: '0' }).totalRevenueUsd, '1000000000000000.00');
+});
+
+test('missing or malformed recognition never falls back to original fees or commissions and leaves totals unavailable', async () => {
+  const h = await report;
+  for (const action of ['CARD_SERVICE_FEE', 'CARD_FEE_RECOVERY']) for (const value of [undefined, null, '', 'bad', '-1.00', [3.04], true, Number.MAX_SAFE_INTEGER + 2]) {
+    const tx = { action, recognizedCardFeeRevenueUsd: value, usdInternalFeeAmount: '999', usdCommissionAmount: '999', usdFxMarginAmount: '1' };
+    assert.equal(h.cardFeeRevenueReporting(tx).revenueUsd, null); assert.equal(h.cardFeeTransactionRevenue(tx).totalRevenueUsd, null);
+  }
+});
+
+test('recognized revenue and persisted snapshots display USD major units with English/French explanations', async t => {
+  for (const locale of ['en', 'fr']) {
+    const tx = { ...fee, status: 'COMPLETED', recognizedCardFeeRevenueUsd: '3.04', cardFeeRecognizedAmountUsd: '6.69', cardFeeRecognizedRevenueUsd: '3.04' }, props = { transaction: tx };
+    const view = await panel(t, 'TransactionFees', props, 'CardFeeRevenue', locale); assert.match(view.text(), locale === 'en' ? /3.04 USD/ : /3,04 USD/); assert.match(view.text(), locale === 'en' ? /6.69 USD/ : /6,69 USD/);
+    props.transaction = { ...tx, recognizedCardFeeRevenueUsd: '0.00', cardFeeRecognizedAmountUsd: null, cardFeeRecognizedRevenueUsd: null }; await view.flush(); assert.match(view.text(), locale === 'en' ? /0.00 USD/ : /0,00 USD/); assert.match(view.text(), locale === 'en' ? /Persisted recognition is not available/ : /comptabilisation enregistrée est indisponible/);
+    assert.equal(view.nodes().filter(node => node.type === 'button' || node.type === 'form').length, 0);
+  }
+});
+
+test('transaction revenue details replace fee quotes with recognized income and retain original pricing labels', async t => {
+  const tx = { ...fee, status: 'COMPLETED', amount: '6.69', grossAmount: '6.69', internalFeeAmount: '3.04', usdInternalFeeAmount: '3.04', recognizedCardFeeRevenueUsd: '0.00', cardFeeRecognizedAmountUsd: '0.00', cardFeeRecognizedRevenueUsd: '0.00' };
+  const f = await transactionPage(t, { query: 'transactionId=41&view=details', get: () => tx });
+  const grids = f.view.nodes().filter(node => node.type?.name === 'DetailGrid'); const revenue = grids.find(node => node.props.rows.some(row => row.label === 'Recognized card-fee revenue (USD)')); const values = Object.fromEntries(revenue.props.rows.map(row => [row.label, row.value]));
+  assert.equal(values['Recognized card-fee revenue (USD)'], '0.00 USD'); assert.equal(values['Total revenue'], '0.00 USD');
+  const quote = grids.find(node => node.props.rows.some(row => row.label === 'Transaction ID')); assert.equal(quote.props.rows.find(row => row.label === 'Quoted internal fee').value, '3.04 USD'); assert.equal(f.selected().internalFeeAmount, '3.04');
+});
+
+test('customer recovery detail revenue retains collection processing fees without adding the quoted card-fee commission twice', async t => {
+  const tx = { ...fee, action: 'CARD_FEE_RECOVERY', status: 'COMPLETED', usdInternalFeeAmount: '0.25', usdCommissionAmount: '30.40', usdFxMarginAmount: '0.10', recognizedCardFeeRevenueUsd: '3.04' };
+  const f = await transactionPage(t, { query: 'transactionId=41&view=details', get: () => tx }); const grid = f.view.nodes().find(node => node.type?.name === 'DetailGrid' && node.props.rows.some(row => row.label === 'Collection processing fee revenue'));
+  const values = Object.fromEntries(grid.props.rows.map(row => [row.label, row.value])); assert.equal(values['Recognized card-fee revenue (USD)'], '3.04 USD'); assert.equal(values['Collection processing fee revenue'], '0.25 USD'); assert.equal(values['Total revenue'], '3.39 USD');
+});
+
+test('recognition API fields preserve large exact decimals, nullable snapshots and explicit zeros', async t => {
+  const original = global.fetch; t.after(() => { global.fetch = original; }); const { api } = await load('lib/api.js'); api.setAuthToken('synthetic-admin-token');
+  global.fetch = async () => new Response('{"recognizedCardFeeRevenueUsd":999999999999999.99,"cardFeeRecognizedAmountUsd":null,"cardFeeRecognizedRevenueUsd":0.00,"usdCommissionAmount":3.04,"usdFxMarginAmount":0.10}', { headers: { 'content-type': 'application/json' } });
+  const row = await api.transactions.get(41); assert.equal(row.recognizedCardFeeRevenueUsd, '999999999999999.99'); assert.equal(row.cardFeeRecognizedAmountUsd, null); assert.equal(row.cardFeeRecognizedRevenueUsd, '0.00'); assert.equal(row.usdCommissionAmount, '3.04'); assert.equal(row.usdFxMarginAmount, '0.10');
+});
