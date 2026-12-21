@@ -59,6 +59,15 @@ Admin transaction lists and card activities retain standalone `CARD_SERVICE_FEE`
 
 Purchases show the server's `cardFeeSummary`: collected fees, recovered provider cost, collected Fondeka revenue, pending fees and fees requiring review. These are USD major units, preserved as decimal strings. The related-fees table shows each saved allocation and recognized revenue, with links to that fee's own details and timeline. Missing money values remain unavailable. The dashboard never adds related rows to the summary: they describe the same accounting entries.
 
+Completed fees with `recoveryTransactionId` are labeled **Paid through recovery**
+and link to the collecting payment. Their recognized revenue stays the supplied
+zero because collection is accounted for on that payment. The fee receipt and
+`CARD_FEE_COMPLETED_BY_RECOVERY` timeline expose the recovery evidence. A pending
+or later failed native attempt does not downgrade the paid fee. A later extra
+provider collection opens a separate excess-review notice and reimbursement
+queue link. See [completed recovery-paid fees](admin-card-fee-recovery.md#completed-fees-paid-through-recovery)
+and its `20270206` backend rollout requirement.
+
 A verified Anchor authorization completes the merchant purchase, independently of whether a separate fee is collected. Review, pending, failed and canceled fees are not presented as collected revenue. A standalone fee's detail panel shows its own accounting status and provider/Fondeka allocation, plus explicit links to the original purchase when `originTransactionId` is supplied.
 
 Transaction links use `transactionId` with an explicit `view=details` or `view=timeline`. The page loads that exact resource and rejects a different returned ID; it does not redirect an attached fee to its parent. Plain transaction-ID filters retain their list behavior. Stale detail, receipt and timeline responses cannot replace a different selected transaction.

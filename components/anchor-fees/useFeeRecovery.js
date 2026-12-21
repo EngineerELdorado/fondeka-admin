@@ -35,6 +35,7 @@ export function useFeeRecovery(adminId) {
       saved.current = stored; setIntent(stored.intent || null); setPreviewUnknown(stored.previewUnknown === true);
       const id = stored.intent?.id || new URLSearchParams(window.location.search).get('recoveryId') || stored.selectedId;
       if (recoveryUuid(id)) { saved.current = { ...stored, selectedId: id }; setSelectedId(id); }
+      if (new URLSearchParams(window.location.search).get('tab') === 'reimbursements') setTab('reimbursements');
       setStorageReady(true);
     } catch { setError({ code: 'storage' }); }
     const visibility = () => setForeground(!document.hidden);

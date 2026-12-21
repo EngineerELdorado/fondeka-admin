@@ -2837,7 +2837,7 @@ export default function TransactionsPage() {
             <CardFundingCheck transaction={selected} onTransaction={refreshFundingTransaction} onInvestigated={() => refreshFundingInvestigation(selected?.transactionId || selected?.id)} />
             <NonRegulatorContent><CardPaymentDetails transaction={selected} payload={receiptPayloadData} /></NonRegulatorContent>
             <NonRegulatorContent><CardFeeRecovery transaction={selected} /></NonRegulatorContent>
-            <NonRegulatorContent><TransactionFees transaction={selected} /></NonRegulatorContent>
+            <NonRegulatorContent><TransactionFees transaction={selected} payload={receiptPayloadData} /></NonRegulatorContent>
             <DetailGrid
               rows={[
                 { label: 'Transaction ID', value: selected?.transactionId || selected?.id },

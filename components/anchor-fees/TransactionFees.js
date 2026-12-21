@@ -1,8 +1,9 @@
 'use client';
 
 import { feeAmountFields } from '@/lib/anchor-fee-collection';
-import { cardFeeHasAmount, cardMoney, cardPaymentReporting, hasCardFeeSummary } from '@/lib/card-fee-reporting';
-import { TransactionLink, useFeeText } from './Common';
+import { cardFeeHasAmount, cardFeeRecoveryPayment, cardMoney, cardPaymentReporting, hasCardFeeSummary } from '@/lib/card-fee-reporting';
+import { PresentationLink as Link } from '@/components/RegulatorPresentation';
+import { Notice, TransactionLink, useFeeText } from './Common';
 import styles from './anchor-fees.module.css';
 
 export function CardFeeAccountingStatus({ status }) {
@@ -54,12 +55,29 @@ export function OriginalCardTransaction({ transaction }) {
     <p className={styles.hint}>{text('reportProviderOnOriginal')}</p>
   </div>;
 }
-export default function TransactionFees({ transaction }) {
+export function CardFeeRecoveryPayment({ fee, payload, compact = false }) {
+  const { text } = useFeeText(), proof = cardFeeRecoveryPayment(fee, payload);
+  if (!proof) return null;
+  const link = <TransactionLink id={proof.transactionId} label={proof.reference || text('recoveryCollectingPayment')} />;
+  if (compact) return <span className={styles.sub}><strong>{text('paidThroughRecovery')}</strong><span className={styles.sub}>{link}</span></span>;
+  return <div className={styles.evidence}>
+    <h3>{text('paidThroughRecovery')}</h3>{link}<p className={styles.hint}>{text('recoveryAccountingHelp')}</p>
+    <dl className={styles.detailGrid}>
+      {proof.paymentId ? <div><dt>{text('customerRecoveryPaymentId')}</dt><dd>{proof.paymentId}</dd></div> : null}
+      {proof.accountingTransactionId ? <div><dt>{text('recoveryAccountingEntry')}</dt><dd><TransactionLink id={proof.accountingTransactionId} label={`#${proof.accountingTransactionId}`} /></dd></div> : null}
+      {proof.providerStatus ? <div><dt>{text('recoveryNativeAttemptStatus')}</dt><dd>{proof.providerStatus}</dd></div> : null}
+    </dl>
+    {proof.providerOutcomePending ? <Notice>{text('recoveryProviderStillPending')}</Notice> : null}
+    {proof.additionalProviderCollectionRequiresReview ? <Notice error><strong>{text('recoveryAdditionalCollection')}</strong><p>{text('recoveryAdditionalCollectionHelp')}</p><Link className={styles.link} href="/dashboard/cards/fee-recoveries?tab=reimbursements">{text('recoveryOpenExcess')} ↗</Link></Notice> : null}
+  </div>;
+}
+export default function TransactionFees({ transaction, payload }) {
   const { text, locale } = useFeeText(), fee = transaction?.action === 'CARD_SERVICE_FEE', related = Array.isArray(transaction?.cardFees) ? transaction.cardFees : [];
   if (!fee && !hasCardFeeSummary(transaction) && !related.length) return null;
   return <section className={`card ${styles.section}`} aria-label={text('reportCardFees')}>
     {fee ? <>
       <div className={styles.sectionHead}><div><h2>{text('reportFeeDebit')}</h2><strong className={styles.chargeAmount}><CardFeeAmount transaction={transaction} /></strong></div><CardFeeAccountingStatus status={transaction.status} /></div>
+      <CardFeeRecoveryPayment fee={transaction} payload={payload} />
       <dl className={styles.detailGrid}>{[['externalFeeAmount', 'reportCostAllocation'], ['internalFeeAmount', 'reportOwnAllocation']].map(([key, label]) => <div key={key}><dt>{text(label)}</dt><dd>{cardMoney(transaction[key], transaction.currency, locale)}</dd></div>)}</dl>
       <p className={styles.hint}>{text('reportAllocationHelp')}</p><OriginalCardTransaction transaction={transaction} />
     </> : <CardFeeSummary transaction={transaction} />}
@@ -68,7 +86,7 @@ export default function TransactionFees({ transaction }) {
         {related.map((row, index) => <tr key={row.transactionId || row.reference || index}>
           <td>{row.transactionId ? <TransactionLink id={row.transactionId} label={row.reference || `#${row.transactionId}`} /> : <strong>{row.reference || '—'}</strong>}<span className={styles.sub}>{row.reason}</span><span className={styles.sub}>{row.transactionId ? <TransactionLink id={row.transactionId} timeline label={text('reportTimeline')} /> : text('reportNotAccounted')}</span></td>
           {['amount', 'providerCostAmount', 'fondekaFeeAmount', 'recognizedRevenueAmount'].map(key => <td key={key} className={styles.money}>{cardMoney(row[key], row.currency, locale)}</td>)}
-          <td><CardFeeAccountingStatus status={row.status} /></td>
+          <td><CardFeeAccountingStatus status={row.status} /><CardFeeRecoveryPayment fee={row} compact /></td>
         </tr>)}
       </tbody></table></div>
     </div> : null}

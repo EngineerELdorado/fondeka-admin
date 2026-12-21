@@ -1,7 +1,7 @@
 'use client';
 
 import { feeChargeSplit, feeErrorKey, formatFeeAmount } from '@/lib/anchor-fee-collection';
-import { cardTimelineOrigin } from '@/lib/card-fee-reporting';
+import { cardRecoveryTransactionId, cardTimelineOrigin } from '@/lib/card-fee-reporting';
 import { FeeStatus, TransactionLink, useFeeText } from './Common';
 
 export default function AnchorFeeTimelineEvent({ event }) {
@@ -9,6 +9,15 @@ export default function AnchorFeeTimelineEvent({ event }) {
   if (event?.type === 'RELATED_CARD_TRANSACTION' || event?.operation === 'RELATED_CARD_TRANSACTION') return <div style={{ display: 'grid', gap: '.5rem', fontSize: '.85rem' }}>
     <strong>{text('reportOriginal')}</strong><span>{text('reportProviderOnOriginal')}</span><TransactionLink id={cardTimelineOrigin(event)} timeline label={text('reportOriginalTimeline')} />
   </div>;
+  if (event?.providerName === 'FONDEKA' && event.operation === 'CARD_FEE_COMPLETED_BY_RECOVERY' && event.status === 'COMPLETED') {
+    const proof = event.payload || {};
+    return <div style={{ display: 'grid', gap: '.5rem', fontSize: '.85rem' }}>
+      <strong>{text('paidThroughRecovery')}</strong><span>{text('recoveryAccountingHelp')}</span>
+      <TransactionLink id={cardRecoveryTransactionId(proof.recoveryTransactionId)} label={proof.recoveryTransactionReference || text('recoveryCollectingPayment')} />
+      {proof.recoveryPaymentId ? <span>{text('customerRecoveryPaymentId')}: {proof.recoveryPaymentId}</span> : null}
+      {proof.providerOutcomePending === true ? <span>{text('recoveryProviderStillPending')}</span> : null}
+    </div>;
+  }
   const walletRepayment = event?.providerName === 'FONDEKA' && event.operation === 'CARD_FEE_WALLET_REPAID';
   if (event?.providerName !== 'ANCHOR' && !walletRepayment) return null;
   const payload = event.payload && typeof event.payload === 'object' ? event.payload : {};

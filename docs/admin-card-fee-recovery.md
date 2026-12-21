@@ -56,6 +56,39 @@ are shown as opaque evidence only when returned; the current charge DTO may
 omit them. The dashboard does not guess a transaction or batch link from such
 an ID. Collection and revenue remain the server's confirmed recovery totals.
 
+## Completed fees paid through recovery
+
+Deploy `20270206_paid_card_fee_completion.sql` with the matching web/worker.
+Confirmed `CARD_FEE_RECOVERY` payments complete the original fee transaction and
+receipt, including fees previously in manual intervention or definitively
+failed. Historical repair is idempotent and creates no further collection.
+The original native charge's cancellation/status is a separate provider attempt;
+it is never used by the dashboard to downgrade a completed fee transaction.
+
+Purchase details label completed `cardFees` with a `recoveryTransactionId` as
+**Paid through recovery**, linking to the transaction that collected them. The
+fee's own details use receipt `collectionMethod: CUSTOMER_RECOVERY` and show the
+recovery payment/reference, accounting transaction, provider outcome pending
+state and latest supplied native attempt status. Separately fetched receipts
+feed this view as well as embedded receipts. Missing or unsafe IDs never become
+guessed links. The original amount and provider/Fondeka allocation remain intact.
+
+The linked fee's supplied `recognizedRevenueAmount` remains zero: the recovery
+payment already accounts for the collection. Parent summaries remain the server's
+rollups; the browser adds no linked fee amounts or revenue to them. Fee detail
+copy distinguishes saved allocations from recognized income. A completed fee
+remains paid while an unknown native outcome is reconciled, or after a later
+provider failure.
+
+The `FONDEKA / CARD_FEE_COMPLETED_BY_RECOVERY` timeline entry links to the same
+collecting payment and explains any pending provider verification. It is not
+rendered as an Anchor HTTP exchange. A receipt with
+`additionalProviderCollectionRequiresReview: true` shows a separate review notice
+and opens the existing excess-collection queue directly. That queue still requires
+an independently executed/verified refund before recording reimbursement; opening
+the link makes GET requests only. No dashboard completion, debit or refund action
+is added by this integration.
+
 ## Reviewed admin recovery
 
 Choose an explicit card list, or explicitly select all unpaid cards (up to 1,000

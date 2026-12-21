@@ -256,3 +256,7 @@ test('automatic audit money remains exact cents and system actors remain null th
   global.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"automatic":true,"created_by":null,"submitted_by":null,"details":{"amountMinor":9223372036854775807,"providerCostMinor":120,"fondekaFeeMinor":100}}'); };
   const response = await api.cardFeeRecoveries.events(id, { limit: 50, offset: 0 }); assert.equal(response.automatic, true); assert.equal(response.created_by, null); assert.equal(response.submitted_by, null); assert.equal(response.details.amountMinor, '9223372036854775807'); assert.equal(response.details.providerCostMinor, '120'); assert.equal(calls[0].init.method, undefined); assert.equal(calls[0].init.cache, 'no-store');
 });
+
+test('the extra-collection review link opens the existing reimbursement queue with GET-only reads', async t => {
+  const f = await app(t, { search: '?tab=reimbursements' }); assert.equal(f.work().tab, 'reimbursements'); assert.equal(f.calls.refunds.length, 1); assert.equal(f.calls.preview.length, 0); assert.equal(f.calls.submit.length, 0); assert.equal(f.calls.record.length, 0);
+});

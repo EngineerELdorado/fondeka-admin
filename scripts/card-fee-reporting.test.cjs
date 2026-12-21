@@ -13,6 +13,8 @@ const parent = { transactionId: 99, reference: 'PURCHASE-99', service: 'CARD', a
 const fee = { transactionId: 41, reference: 'FEE-41', originTransactionId: 99, service: 'CARD', action: 'CARD_SERVICE_FEE', status: 'MANUAL_INTERVENTION_REQUIRED', amount: '2.00', grossAmount: '2.00', internalFeeAmount: '1.00', externalFeeAmount: '1.00', currency: 'USD' };
 const paymentPayload = { provider: 'ANCHOR', providerPaymentId: 'synthetic-payment', providerPaymentStatus: 'AUTHORIZED', authorizedAmount: '50.00', settledAmount: '0.00', reportingOnly: true, paymentReviewReason: null, paymentAmountBasis: 'AUTHORIZED', providerReportedFees: { interchange_fee: '1.00' } };
 const completedPurchase = { ...parent, action: 'CARD_ONLINE_PAYMENT', status: 'COMPLETED', amount: '50.00', grossAmount: '50.00', settlementAmount: '50.00', settlementNet: '50.00', receipt: { payload: paymentPayload } };
+const recoveryPayload = { collectionMethod: 'CUSTOMER_RECOVERY', recoveryPaymentId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', recoveryTransactionId: 700, recoveryTransactionReference: 'RECOVERY-700', accountingTransactionId: 700, providerOutcomePending: true, providerChargeStatus: 'REVIEW_REQUIRED' };
+const recoveredFee = { ...fee, status: 'COMPLETED', receipt: { status: 'COMPLETED', payload: recoveryPayload } };
 const css = { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
 const walk = node => Array.isArray(node) ? node.flatMap(walk) : React.isValidElement(node) ? [node, ...walk(node.props.children)] : [];
 
@@ -125,7 +127,7 @@ async function transactionPage(t, options = {}) {
     list: async query => { state.listQueries.push(new URLSearchParams(query)); return { content: [parent, fee], page: { totalElements: 80, totalPages: 4 } }; },
     get: async id => { state.reads.push(String(id)); return options.get ? options.get(String(id)) : { ...(String(id) === '99' ? parent : fee) }; },
     timeline: async id => { state.timelines.push(String(id)); return { transactionId: Number(id), reference: String(id) === '99' ? parent.reference : fee.reference, originTransactionId: String(id) === '41' ? 99 : null, timeline: [{ type: 'RELATED_CARD_TRANSACTION', payload: { originTransactionId: 99 } }] }; },
-    getReceipt: async id => { state.receipts.push(String(id)); return null; }
+    getReceipt: async id => { state.receipts.push(String(id)); return options.receipt ? options.receipt(String(id)) : null; }
   }, accounts: { list: noop }, auditLogs: { list: noop }, paymentMethods: { options: noop }, paymentProviders: { list: noop }, paymentMethodPaymentProviders: { options: noop }, billProducts: { options: noop }, billProviders: { list: noop } };
   const components = Object.fromEntries(['ResponsiveTable', 'TransactionStatusBadge', 'transactions/ProviderEndpoint', 'TableCell', 'resellers/TransactionInspector', 'osmose/TransactionPanel'].map(name => ['@/components/' + name, { __esModule: true, default: name, TableCellLines: 'lines' }]));
   const dict = (await copy).anchorFeeCopy.en;
@@ -171,4 +173,63 @@ test('card activities expose their own fee amount/status and separate links whil
 test('French fee reporting labels all new fields and keeps status and money meanings', async t => {
   const view = await panel(t, 'TransactionFees', { transaction: parent }, 'CardFeeSummary', 'fr'); assert.match(view.text(), /Frais de carte encaissés2,00 USD/);
   const dictionaries = (await copy).anchorFeeCopy; for (const key of Object.keys(dictionaries.en).filter(key => key.startsWith('report'))) assert.ok(dictionaries.fr[key], key);
+});
+
+test('completed fee recovery evidence links the collecting payment without overriding local status or its original allocation', async () => {
+  const h = await report, original = JSON.stringify(recoveredFee), result = h.cardFeeRecoveryPayment(recoveredFee);
+  assert.equal(result.transactionId, 700); assert.equal(result.accountingTransactionId, 700); assert.equal(result.providerOutcomePending, true); assert.equal(result.providerStatus, 'REVIEW_REQUIRED');
+  const row = { ...parent.cardFees[0], recoveryTransactionId: 700, recognizedRevenueAmount: '0.00' }; assert.equal(h.cardFeeRecoveryPayment(row).transactionId, 700);
+  for (const status of ['MANUAL_INTERVENTION_REQUIRED', 'PROCESSING', 'FAILED', 'CANCELED']) assert.equal(h.cardFeeRecoveryPayment({ ...recoveredFee, status }), null);
+  assert.equal(h.cardFeeRecoveryPayment({ ...recoveredFee, action: 'CARD_FEE_RECOVERY' }), null); assert.equal(h.cardFeeRecoveryPayment({ ...recoveredFee, currency: 'CDF' }), null);
+  assert.equal(h.cardFeeRecoveryPayment({ ...recoveredFee, recoveryTransactionId: 701 }), null); assert.equal(h.cardFeeRecoveryPayment({ ...row, recoveryTransactionId: 9007199254740992 }), null);
+  for (const value of [0, -1, null, 'TX700', '700?amount=2', '9223372036854775807']) assert.equal(h.cardRecoveryTransactionId(value), null);
+  assert.equal(JSON.stringify(recoveredFee), original);
+});
+
+test('English and French recovery details distinguish a completed fee from its pending native attempt', async t => {
+  for (const locale of ['en', 'fr']) {
+    const view = await panel(t, 'TransactionFees', { fee: recoveredFee }, 'CardFeeRecoveryPayment', locale);
+    assert.match(view.text(), locale === 'en' ? /Paid through recovery/ : /Payé par recouvrement/); assert.match(view.text(), locale === 'en' ? /already paid; do not collect it again/ : /déjà payés ; ne les prélevez pas à nouveau/);
+    const links = view.nodes().filter(node => node.type?.name === 'TransactionLink'); assert.deepEqual(links.map(node => node.props.id), [700, 700]); assert.equal(links[0].props.label, 'RECOVERY-700');
+    assert.match(view.text(), locale === 'en' ? /not additional revenue/ : /pas un revenu supplémentaire/); assert.equal(view.nodes().filter(node => node.type === 'form').length, 0);
+  }
+});
+
+test('late native success or failure never changes the paid fee status and only extra collection exposes reimbursement review', async t => {
+  const props = { fee: recoveredFee, payload: { ...recoveryPayload, providerOutcomePending: false, providerChargeStatus: 'COMPLETED', additionalProviderCollectionRequiresReview: true } };
+  const view = await panel(t, 'TransactionFees', props, 'CardFeeRecoveryPayment'); assert.match(view.text(), /This fee remains paid/);
+  assert.ok(view.nodes().some(node => node.type === 'a' && node.props.href === '/dashboard/cards/fee-recoveries?tab=reimbursements')); assert.equal(view.nodes().filter(node => node.type === 'button' || node.type === 'form').length, 0);
+  props.payload = { ...recoveryPayload, providerOutcomePending: false, providerChargeStatus: 'FAILED' }; await view.flush(); assert.match(view.text(), /Paid through recovery/); assert.doesNotMatch(view.text(), /Additional provider collection needs review/); assert.equal(props.fee.status, 'COMPLETED');
+  const feeView = await panel(t, 'TransactionFees', { transaction: recoveredFee, payload: props.payload }); assert.equal(feeView.nodes().find(node => node.type?.name === 'CardFeeAccountingStatus').props.status, 'COMPLETED');
+});
+
+test('parent fee tables retain zero recognized revenue for recovery-paid entries and use the server rollup once', async t => {
+  const row = { ...parent.cardFees[0], recoveryTransactionId: 700, recognizedRevenueAmount: '0.00' }, tx = { ...parent, cardFees: [row] };
+  const view = await panel(t, 'TransactionFees', { transaction: tx }); assert.equal(view.nodes().find(node => node.type?.name === 'CardFeeRecoveryPayment').props.fee, row);
+  const cells = view.nodes().filter(node => node.type === 'td'); assert.equal(cells[4].props.children, '0.00 USD'); assert.equal(view.nodes().find(node => node.type?.name === 'CardFeeSummary').props.transaction.cardFeeSummary, summary);
+  const compact = await panel(t, 'TransactionFees', { fee: row, compact: true }, 'CardFeeRecoveryPayment'); assert.match(compact.text(), /Paid through recovery/); assert.equal(compact.nodes().find(node => node.type?.name === 'TransactionLink').props.id, 700);
+  assert.equal(tx.cardFeeSummary.collectedAmount, '2.00'); assert.equal(tx.cardFeeSummary.fondekaRevenueAmount, '1.00'); assert.equal(row.amount, '2.00'); assert.equal(row.providerCostAmount, '1.00');
+});
+
+test('fee details consume the separately loaded recovery receipt and retain their own completed transaction and gross amount', async t => {
+  const f = await transactionPage(t, { query: 'transactionId=41&view=details', get: () => ({ ...fee, status: 'COMPLETED' }), receipt: () => recoveredFee.receipt });
+  const feePanel = f.view.nodes().find(node => node.type === 'transaction-fees'); assert.equal(feePanel.props.transaction.transactionId, 41); assert.equal(feePanel.props.transaction.status, 'COMPLETED'); assert.equal(feePanel.props.payload, recoveryPayload);
+  const grid = f.view.nodes().find(node => node.type?.name === 'DetailGrid' && node.props.rows.some(row => row.label === 'Transaction ID')); const values = Object.fromEntries(grid.props.rows.map(row => [row.label, row.value])); assert.equal(values.Status, 'COMPLETED'); assert.equal(values['Fee amount'], '2.00 USD'); assert.equal(f.selected().internalFeeAmount, '1.00');
+});
+
+test('the recovery-completion timeline links the actual collecting transaction and creates no provider exchange or collection action', async t => {
+  const event = { providerName: 'FONDEKA', operation: 'CARD_FEE_COMPLETED_BY_RECOVERY', status: 'COMPLETED', payload: recoveryPayload };
+  for (const locale of ['en', 'fr']) {
+    const view = await panel(t, 'TimelineEvent', { event }, 'default', locale); assert.match(view.text(), locale === 'en' ? /Paid through recovery/ : /Payé par recouvrement/); assert.equal(view.nodes().find(node => node.type?.name === 'TransactionLink').props.id, 700); assert.equal(view.nodes().filter(node => node.type === 'button' || node.type === 'form').length, 0);
+  }
+  const unrelated = await panel(t, 'TimelineEvent', { event: { ...event, providerName: 'ANCHOR' } }); assert.equal(unrelated.nodes().length, 0);
+});
+
+test('admin transaction, timeline and receipt reads preserve recovery IDs without rounding or inferring another ledger entry', async t => {
+  const original = global.fetch; t.after(() => { global.fetch = original; }); const { api } = await load('lib/api.js'); api.setAuthToken('synthetic-admin-token'); const calls = [];
+  global.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"status":"COMPLETED","recoveryTransactionId":9223372036854775807,"payload":{"collectionMethod":"CUSTOMER_RECOVERY","recoveryTransactionId":700,"accountingTransactionId":700,"providerOutcomePending":true,"additionalProviderCollectionRequiresReview":true}}', { headers: { 'content-type': 'application/json' } }); };
+  for (const read of [() => api.transactions.get(41), () => api.transactions.timeline(41), () => api.transactions.getReceipt(41)]) {
+    const row = await read(); assert.equal(row.recoveryTransactionId, '9223372036854775807'); assert.equal(row.payload.recoveryTransactionId, '700'); assert.equal(row.payload.accountingTransactionId, '700'); assert.equal(row.status, 'COMPLETED'); assert.equal(row.payload.providerOutcomePending, true);
+  }
+  assert.ok(calls.every(call => !call.init.method && call.init.cache === 'no-store'));
 });
