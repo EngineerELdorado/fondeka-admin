@@ -18,6 +18,46 @@ Choose **Ask the customer to pay** when native charge access is unavailable, or
 Existing previews keep their saved strategy. Reading charges successfully does
 not prove permission to debit cards or successful collection.
 
+## Automatic customer-payment fallback
+
+Deploy `20270205_automatic_card_fee_recovery.sql` with the updated web and
+worker. With collection and `CARD_RECOVERY` enabled, the collector can route
+existing approved queued fees to customer payment when verified available USD
+card funds cannot cover them. It creates no additional assessment. The browser
+does not start this fallback or ask the worker to freeze a card on page entry.
+
+Saved recoveries and details label `automatic: true` as **Automatic recovery**.
+Null `created_by` and `submitted_by` remain system-origin evidence: no admin ID
+is invented. The page shows the automatic collector and explains that admin
+approval is not applicable. Automatic batches have `CUSTOMER_PAYMENT` strategy,
+cannot force unknown outcomes or submit native charges, and have no preview
+approval checkbox/button. Client validation rejects incompatible automatic
+metadata. Older batches without the new flag keep their existing manual flow.
+Human-created previews retain deliberate review and submission.
+
+Collection is reserved before provider freezing. Existing fees cannot also be
+submitted natively while customer recovery is pending. Local restriction,
+pending/confirmed provider freeze, errors, remaining fees and confirmed outcomes
+remain separate. `FINISHED` still means the worker pass ended, not that the
+customer paid. Failed customer payments leave recovery outstanding; paying does
+not bypass other fee/loan/account restrictions or erase a prior user freeze.
+
+`CARD_BALANCE_UNVERIFIED` and `CUSTOMER_RECOVERY_REQUIRES_REVIEW` show localized
+investigation guidance and the original diagnostic code. Neither is presented
+as confirmed insufficient funds or successful collection. The audit timeline
+labels `AUTOMATIC_CUSTOMER_RECOVERY_STARTED` and preserves its recorded details.
+
+After confirmed customer payment, original native charges can be `CANCELED`
+with `CUSTOMER_FEE_RECOVERY`. Charge history/details identify this as **Paid
+through recovery**, rather than a waiver or unpaid cancellation, and offer no
+native resubmission. Reserved but unpaid `CUSTOMER_PAYMENT_RECOVERY` rows remain
+unpaid. Original statuses and saved amounts are preserved. Recovery payment IDs
+are shown as opaque evidence only when returned; the current charge DTO may
+omit them. The dashboard does not guess a transaction or batch link from such
+an ID. Collection and revenue remain the server's confirmed recovery totals.
+
+## Reviewed admin recovery
+
 Choose an explicit card list, or explicitly select all unpaid cards (up to 1,000
 per preview). Preparing a preview creates an audit but no charge or freeze.
 HTTP 403 refusals without charge IDs require the separate reviewed-refusal
@@ -67,9 +107,8 @@ names; use its original transaction link for that detail. If `merchant_name` is
 supplied by a later backend, payment details can display it. Import/sync does not
 create a fee assessment by itself.
 
-Validation uses synthetic API responses only. This dashboard work does not run
-migrations, configure provider keys, charge/freeze cards, send notifications,
-record production refunds, commit, push or deploy anything.
+Validation uses synthetic API responses only. It runs no migrations, provider
+charges/freezes, customer notifications, production refunds or deployments.
 
 Approval controls now list their current locks beside the checkbox and final
 button, with the read error in the same section. Expired, conflicted or empty

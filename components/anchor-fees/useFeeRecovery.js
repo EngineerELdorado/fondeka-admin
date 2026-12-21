@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
-import { defaultRecoveryStrategy, recoveryTotals, checkedFeeRecovery, checkedFeeRecoveryList, checkedRecoveryEvents, checkedReimbursements, checkedRecoveryIntent, recoveryPending, recoveryPreviewBody, recoveryStorageKey, recoverySubmitBody, recoveryUuid } from '@/lib/admin-card-fee-recovery';
+import { automaticFeeRecovery, defaultRecoveryStrategy, recoveryTotals, checkedFeeRecovery, checkedFeeRecoveryList, checkedRecoveryEvents, checkedReimbursements, checkedRecoveryIntent, recoveryPending, recoveryPreviewBody, recoveryStorageKey, recoverySubmitBody, recoveryUuid } from '@/lib/admin-card-fee-recovery';
 
 export function useFeeRecovery(adminId) {
   const { refreshAdminProfile } = useAuth();
@@ -61,7 +61,7 @@ export function useFeeRecovery(adminId) {
       results.forEach(result => { if (result.status === 'rejected') handleError(result.reason); }); setLoading(false); return false;
     }
     if (results[0].status === 'fulfilled') {
-      const next = results[0].value, proof = `${next.id}:${next.preview_hash}:${next.status}`;
+      const next = results[0].value, proof = `${next.id}:${next.preview_hash}:${next.status}:${automaticFeeRecovery(next)}`;
       if (lastProof.current !== proof) { setReviewed(false); setAcknowledged(false); lastProof.current = proof; }
       if (saved.current.intent && (saved.current.intent.id !== next.id || saved.current.intent.body.previewHash !== next.preview_hash)) { setError({ code: 'conflict' }); setConflictId(next.id); }
       else { setFresh(true); if (next.status !== 'PREVIEW' && saved.current.intent) { if (save({ intent: null })) setIntent(null); setMessage('submitted'); } }
@@ -100,7 +100,7 @@ export function useFeeRecovery(adminId) {
     lock.current = true; setOperation('preview'); setError(null); setMessage(null); setReviewed(false); setAcknowledged(false);
     try {
       const next = checkedFeeRecovery(await api.cardFeeRecoveries.preview(body));
-      if (next.strategy !== body.strategy || next.force_unknown !== body.forceUnknownOutcomes || next.reason !== body.reason || next.status !== 'PREVIEW' || next.include_rejected != null && next.include_rejected !== body.includeRejectedCharges || body.cardIds && (recoveryTotals(next).cards > body.cardIds.length || next.cards.some(card => !body.cardIds.includes(Number(card.card_id))))) throw Object.assign(new Error(), { code: 'invalid' });
+      if (automaticFeeRecovery(next) || next.strategy !== body.strategy || next.force_unknown !== body.forceUnknownOutcomes || next.reason !== body.reason || next.status !== 'PREVIEW' || next.include_rejected != null && next.include_rejected !== body.includeRejectedCharges || body.cardIds && (recoveryTotals(next).cards > body.cardIds.length || next.cards.some(card => !body.cardIds.includes(Number(card.card_id))))) throw Object.assign(new Error(), { code: 'invalid' });
       if (alive.current && !stopped.current) { lock.current = false; select(next.id); setView(next); setFresh(false); }
     } catch (failure) { if (alive.current) { handleError(failure); setError(failure); const unknown = !failure.status || failure.status >= 500 || failure.status === 408; setPreviewUnknown(unknown); if (!unknown && !stopped.current) save({ previewUnknown: false }); } }
     finally { lock.current = false; if (alive.current) setOperation(null); }

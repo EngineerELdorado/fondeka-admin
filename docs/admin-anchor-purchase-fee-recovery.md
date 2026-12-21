@@ -123,6 +123,12 @@ for ready, paused, blocked, review or terminal outcomes. **Check progress**
 refreshes and resumes the bounded checks. No timer invokes a POST.
 
 Queued `WAITING_FOR_CARD_FUNDS` and `CARD_BALANCE_UNVERIFIED` rows remain visible.
+With the automatic-fallback backend, eligible low-balance queued fees are routed
+to customer payment instead of indefinite fund retries. Inspect **Recover unpaid
+fees → Saved recoveries** for system-origin batches. Unverified balances and
+`CUSTOMER_RECOVERY_REQUIRES_REVIEW` need investigation. A native charge canceled
+with `CUSTOMER_FEE_RECOVERY` was paid through confirmed customer recovery, not
+waived; do not create a replacement purchase fee. See the [recovery guide](admin-card-fee-recovery.md).
 Provider-completed charges awaiting accounting remain in progress. Collected
 amounts and realised revenue use only the server's new-recovery, completed and
 accounted totals. Existing charges stay separate. A completed purchase can have an unpaid,

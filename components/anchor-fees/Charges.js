@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { canReconcileFee, checkedFeeCharges, feeChargeSplit, feeErrorKey, feePrimaryTransaction, feeStatuses, formatFeeAmount } from '@/lib/anchor-fee-collection';
+import { canReconcileFee, checkedFeeCharges, feeChargeSplit, feeErrorKey, feePaidThroughRecovery, feePrimaryTransaction, feeRecoveryPaymentId, feeStatuses, formatFeeAmount } from '@/lib/anchor-fee-collection';
 import { ContentModal } from '@/components/ContentModal';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { Field, Notice, FeeStatus, TransactionLink, feeDate, feeFailure, useFeeText } from './Common';
@@ -20,13 +20,14 @@ export function ChargeDetails({ charge, rules, settings, onRefresh, onClose }) {
     catch (failure) { if (alive.current) { setError(failure); setSubmitted(true); if (!failure.status || failure.status >= 500 || failure.status === 408) setMessage('checkUnknown'); } }
     finally { if (alive.current) { await onRefresh(); if (alive.current) setBusy(false); } lock.current = false; }
   };
-  const rule = rules.find(row => row.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules), split = feeChargeSplit(charge);
+  const rule = rules.find(row => row.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules), split = feeChargeSplit(charge), recovered = feePaidThroughRecovery(charge), recoveryPayment = feeRecoveryPaymentId(charge);
   const rows = [
     [text('code'), charge.manualRequest ? text('manual') : rule?.code || charge.ruleId], [text('trigger'), rule ? text(rule.trigger) : '—'], [text('description'), charge.description],
     [text('providerCost'), formatFeeAmount(split.provider, locale, true)], [text('fondekaRevenue'), formatFeeAmount(split.revenue, locale, true)],
     ...(charge.manualRequest ? [[text('requestId'), charge.manualRequest.requestId], [text('manual'), `#${charge.manualRequest.adminId}`]] : []),
     [text('created'), feeDate(charge.createdAt, locale)], [text('card'), charge.cardId ? <Link className={styles.link} href={`/dashboard/cards/cards?cardId=${encodeURIComponent(charge.cardId)}`}>#{charge.cardId} ↗</Link> : null],
     [text('sourceCard'), charge.sourceId], [text('origin'), charge.originReference], [text('chargeId'), charge.chargeId],
+    ...(recoveryPayment ? [[text('customerRecoveryPaymentId'), recoveryPayment]] : []),
     [text('destination'), charge.revenueAccountId], [text('currentDestination'), settings?.revenueAccountId || text('notSet')],
     ...(charge.maintenanceBatchId ? [[text('batchApproval'), <Link key="batch" className={styles.link} href={`/dashboard/cards/anchor-fees?maintenanceBatchId=${encodeURIComponent(charge.maintenanceBatchId)}#maintenance-batches`}>{charge.maintenanceBatchId} ↗</Link>]] : []),
     [text('originalTransaction'), <TransactionLink key="origin" id={charge.originTransactionId} label={charge.originTransactionId ? `#${charge.originTransactionId}` : ''} />],
@@ -36,10 +37,11 @@ export function ChargeDetails({ charge, rules, settings, onRefresh, onClose }) {
     <div className={styles.editor}>
       <div className={styles.sectionHead}><strong className={styles.chargeAmount}>{formatFeeAmount(charge.amountMinor, locale, true)}</strong><FeeStatus status={charge.status} /></div>
       <p className={styles.hint}>{text('separateStatus')}</p>
+      {recovered ? <Notice><strong>{text('paidThroughRecovery')}</strong><p>{text('paidThroughRecoveryHelp')}</p><Link className={styles.link} href="/dashboard/cards/fee-recoveries">{text('recoverUnpaidFees')} ↗</Link></Notice> : null}
       {primary ? <TransactionLink id={primary.id} label={text(primary.kind)} /> : null}
       <dl className={styles.detailGrid}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
       {settings && charge.revenueAccountId !== settings.revenueAccountId ? <Notice>{text('destinationChanged')}</Notice> : null}
-      {charge.errorCode ? <Notice error><strong>{text('diagnostic')}: {charge.errorCode}</strong><div>{text(feeErrorKey(charge.errorCode))}</div></Notice> : null}
+      {charge.errorCode ? <Notice error={!recovered}><strong>{text('diagnostic')}: {charge.errorCode}</strong>{!recovered ? <div>{text(feeErrorKey(charge.errorCode))}</div> : null}</Notice> : null}
       <Notice error>{error ? feeFailure(error, text) : null}</Notice><Notice>{message ? <>{text(message)}{message === 'queued' ? <div>{text('checkQueuedHelp')}</div> : null}</> : null}</Notice>
       {canReconcileFee(charge) ? <form onSubmit={check} className={styles.inquiry}>
         <h3>{text('check')}</h3><p className={styles.hint}>{text('checkHelp')}</p>
@@ -75,7 +77,7 @@ export default function Charges({ rules, settings, refreshVersion = 0, children 
       {rows.map(charge => { const rule = rules.find(item => item.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules); return <tr key={charge.reference}>
         <td><button className={styles.referenceButton} onClick={() => setSelected(charge)}>{charge.reference}</button><button className={styles.copy} aria-label={`${text('copy')} ${charge.reference}`} title={text('copy')} onClick={() => copy(charge.reference)}>⧉</button><small className={styles.sub}>{charge.description}</small></td>
         <td><strong>{charge.manualRequest ? text('manual') : rule ? text(rule.trigger) : charge.ruleId}</strong>{rule ? <small className={`${styles.sub} ${styles.code}`}>{rule.code}</small> : null}</td>
-        <td className={styles.money}>{formatFeeAmount(charge.amountMinor, locale, true)}</td><td><FeeStatus status={charge.status} /></td><td>{feeDate(charge.createdAt, locale)}</td>
+        <td className={styles.money}>{formatFeeAmount(charge.amountMinor, locale, true)}</td><td><FeeStatus status={charge.status} />{feePaidThroughRecovery(charge) ? <span className={styles.sub}>{text('paidThroughRecovery')}</span> : null}</td><td>{feeDate(charge.createdAt, locale)}</td>
         <td>{primary ? <TransactionLink id={primary.id} label={text(primary.kind)} /> : <small className={styles.hint}>{text('missingOrigin')}</small>}</td>
         <td><button className="btn-neutral btn-sm" onClick={() => setSelected(charge)}>{text('details')}</button></td>
       </tr>; })}

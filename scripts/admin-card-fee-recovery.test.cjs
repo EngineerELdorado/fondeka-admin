@@ -16,6 +16,7 @@ const make = (state = 'ELIGIBLE', status = 'PREVIEW', forced = false) => ({
   cards: [{ id: itemId, card_id: 7, account_id: 9, card_reference: 'synthetic-card', card_status: 'ACTIVE', state, last_error: null, amount_minor: '200', provider_cost_minor: '100', expected_fondeka_revenue_minor: '100', unknown_outcome_minor: forced ? '200' : '0', collected_minor: '0', recovered_cost_minor: '0', realized_revenue_minor: '0', excess_collected_minor: '0', outstanding_minor: '200', freeze_confirmed: false, active_reference: null, fees: [{ key: 'charge:synthetic-fee', chargeReference: 'synthetic-fee', debtId: null, amount: '200', cost: '100', origin: 123, held: false, kind: 'CHARGE' }] }],
   reimbursementLiability: { items: 0, amount_minor: '0' }
 });
+const automatic = (state = 'QUEUED', status = 'SUBMITTED') => ({ ...make(state, status), automatic: true, strategy: 'CUSTOMER_PAYMENT', created_by: null, submitted_by: null, expires_at: '2026-01-01T00:00:00Z' });
 const reimbursement = { recovery_item_id: itemId, item_key: 'charge:synthetic-fee', card_id: 7, account_id: 9, amount_minor: '200', provider_cost_minor: '100', reimbursed_minor: '0', outstanding_reimbursement_minor: '200', fondeka_revenue_adjustment_minor: '100', status: 'REVIEW_REQUIRED', evidence: [{ source: 'NATIVE', reference: 'synthetic-provider-charge', amount_minor: '400', transaction_id: 123 }] };
 const failure = (status, message = 'Request unavailable') => Object.assign(new Error(message), { status });
 const css = { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
@@ -195,4 +196,63 @@ test('the review warning and eligible approval amounts use complete summary tota
     '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': {}, '@/lib/anchor-fee-collection': { formatFeeAmount: money }, '@/lib/admin-card-fee-recovery': h, '@/components/RegulatorPresentation': { PresentationLink: 'a' }, './Common': { Field: 'field', Notice: 'notice', TransactionLink: 'transaction-link', feeDate: value => value }, './useFeeRecovery': {}, './FeeRecoveryReimbursements': {}, './RecoveryCharge': {}, './anchor-fees.module.css': css
   } });t.after(() => view.unmount());await view.flush();assert.match(view.text(), /unknown provider outcomes: 200.00 USD/);assert.match(view.text(), /100 eligible cards: 200.00 USD/);assert.equal(view.button('Submit reviewed recovery').disabled, true);
   work.acknowledged = true;await view.flush();assert.equal(view.button('Submit reviewed recovery').disabled, false);work.now = Date.parse(data.expires_at) + 1;await view.flush();assert.equal(view.button('Submit reviewed recovery').disabled, true);
+});
+
+test('automatic batches accept null actors but reject native collection, forced outcomes, admin impersonation and previews', async () => {
+  const h = await helpers, view = automatic(); assert.equal(h.checkedFeeRecovery(view), view); assert.equal(h.automaticFeeRecovery(view), true);
+  assert.equal(h.checkedFeeRecovery(make()).automatic, undefined); assert.equal(h.automaticFeeRecovery({ created_by: null }), false);
+  for (const patch of [{ automatic: 'true' }, { automatic: null }, { strategy: 'CHARGE_CARD' }, { strategy: 'CHARGE_THEN_CUSTOMER_PAYMENT' }, { force_unknown: true }, { include_rejected: true }, { created_by: 7 }, { submitted_by: 7 }, { status: 'PREVIEW' }]) assert.throws(() => h.checkedFeeRecoveryList([{ ...view, ...patch }]));
+  assert.throws(() => h.recoverySubmitBody(view, true, true), error => error.code === 'automaticReadOnly');
+  assert.deepEqual(h.recoveryApprovalBlockers({ view, now: Date.now() }), ['automaticReadOnly']);
+});
+
+test('opening or refreshing an automatic recovery only GETs its existing batch and cannot submit an approval', async t => {
+  const f = await app(t, { search: `?recoveryId=${id}`, data: automatic() }); assert.equal(f.calls.get.length, 1); assert.equal(f.work().view.automatic, true); assert.equal(f.work().view.created_by, null);
+  f.work().setReviewed(true); await f.view.flush(); await f.work().submit(); await f.view.flush(); assert.equal(f.calls.submit.length, 0); assert.equal(f.calls.preview.length, 0);
+  await f.work().load(); await f.view.flush(); assert.equal(f.calls.get.length, 2); assert.equal(f.calls.submit.length, 0); assert.equal(f.work().view.strategy, 'CUSTOMER_PAYMENT');
+});
+
+test('automatic recovery history displays its origin in English and French without inventing an admin', async t => {
+  for (const locale of ['en', 'fr']) {
+    const f = await app(t, { data: automatic(), locale }); f.work().setTab('history'); await f.view.flush();
+    assert.match(f.view.text(), locale === 'en' ? /Automatic recovery/ : /Recouvrement automatique/); assert.match(f.view.text(), locale === 'en' ? /Automatic fee collector/ : /Collecteur automatique des frais/);
+    assert.doesNotMatch(f.view.text(), /Admin #null|Admin #undefined|n°null|n°undefined/); assert.equal(f.calls.preview.length, 0); assert.equal(f.calls.submit.length, 0); assert.equal(f.calls.list[0].limit, 50); f.dispose();
+  }
+});
+
+async function reviewPanel(t, work, locale = 'en') {
+  const dictionary = (await copy).adminFeeRecoveryCopy[locale], text = (key, vars) => (dictionary[key] || key).replace(/\{\{(\w+)\}\}/g, (_, key) => vars?.[key]);
+  const view = await mountComponent(path.join(root, 'components/anchor-fees/FeeRecoveriesPage.js'), { exportName: 'FeeRecoveryReview', props: { work, text, locale, onCharge() {} }, modules: {
+    '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': {}, '@/lib/anchor-fee-collection': { formatFeeAmount: money }, '@/lib/admin-card-fee-recovery': await helpers, '@/components/RegulatorPresentation': { PresentationLink: 'a' }, './Common': { Field: 'field', Notice: 'notice', TransactionLink: 'transaction-link', feeDate: value => value }, './useFeeRecovery': {}, './FeeRecoveryReimbursements': {}, './RecoveryCharge': {}, './anchor-fees.module.css': css
+  } }); t.after(() => view.unmount()); await view.flush(); return view;
+}
+test('automatic details show system origin, pending freeze and audited events without preview expiry or approval controls', async t => {
+  for (const locale of ['en', 'fr']) {
+    const data = automatic('FREEZING'), work = { view: data, now: Date.now(), fresh: true, storageReady: true, offset: 0, eventsOpen: true, events: [{ id: 1, recovery_id: id, created_at: data.created_at, event: 'AUTOMATIC_CUSTOMER_RECOVERY_STARTED', details: { reason: 'INSUFFICIENT_CARD_FUNDS', amountMinor: '200', providerCostMinor: '100' } }] };
+    const view = await reviewPanel(t, work, locale); assert.equal(view.nodes().filter(node => node.type === 'form').length, 0); assert.equal(view.nodes().filter(node => node.type === 'input' && node.props.type === 'checkbox').length, 0);
+    assert.match(view.text(), locale === 'en' ? /Automatic recovery/ : /Recouvrement automatique/); assert.match(view.text(), /AUTOMATIC_CUSTOMER_RECOVERY_STARTED/); assert.match(view.text(), locale === 'en' ? /Provider freeze not confirmed/ : /Blocage fournisseur non confirmé/);
+    assert.doesNotMatch(view.text(), /Preview expires|Expiration de l’aperçu/); assert.doesNotMatch(view.text(), /Admin #null|n°null/);
+  }
+});
+
+test('automatic finished batches preserve outstanding fees until actual customer payment is confirmed', async t => {
+  const data = automatic('CUSTOMER_PAYMENT_REQUIRED', 'FINISHED'); data.cards[0].freeze_confirmed = true;
+  const view = await reviewPanel(t, { view: data, now: Date.now(), fresh: true, offset: 0, eventsOpen: false }); assert.match(view.text(), /Customers may still owe fees/); assert.match(view.text(), /Provider freeze confirmed/);
+  const h = await helpers; assert.equal(h.recoveryTotals(data).amount_minor, '200'); assert.equal(h.recoveryTotals(data).outstanding_minor, '200'); assert.equal(h.recoveryTotals(data).realized_fondeka_revenue_minor, '0');
+  data.cards[0].state = 'COLLECTED'; Object.assign(data.cards[0], { outstanding_minor: '0', collected_minor: '200', recovered_cost_minor: '100', realized_revenue_minor: '100' });
+  Object.assign(data.summary[0], { state: 'COLLECTED', outstanding_minor: '0', collected_minor: '200', recovered_provider_cost_minor: '100', realized_fondeka_revenue_minor: '100' });
+  assert.equal(h.checkedFeeRecovery(data), data); assert.equal(h.recoveryTotals(data).amount_minor, '200'); assert.equal(h.recoveryTotals(data).outstanding_minor, '0'); assert.equal(h.recoveryTotals(data).realized_fondeka_revenue_minor, '100');
+});
+
+test('unverified balances and customer-recovery review reasons are explained without assuming insufficient funds or payment', async t => {
+  for (const code of ['CARD_BALANCE_UNVERIFIED', 'CUSTOMER_RECOVERY_REQUIRES_REVIEW']) {
+    const data = automatic('REVIEW_REQUIRED', 'FINISHED'); data.cards[0].last_error = code;
+    const view = await reviewPanel(t, { view: data, now: Date.now(), offset: 0, fresh: true, eventsOpen: false }); assert.match(view.text(), new RegExp(code)); assert.match(view.text(), code === 'CARD_BALANCE_UNVERIFIED' ? /not confirmed insufficient funds/ : /Reconcile held attempts/); assert.equal(data.summary[0].collected_minor, '0');
+  }
+});
+
+test('automatic audit money remains exact cents and system actors remain null through the API', async t => {
+  const original = global.fetch; t.after(() => { global.fetch = original; }); const { api } = await load('lib/api.js'); api.setAuthToken('synthetic-admin-token'); const calls = [];
+  global.fetch = async (url, init) => { calls.push({ url, init }); return new Response('{"automatic":true,"created_by":null,"submitted_by":null,"details":{"amountMinor":9223372036854775807,"providerCostMinor":120,"fondekaFeeMinor":100}}'); };
+  const response = await api.cardFeeRecoveries.events(id, { limit: 50, offset: 0 }); assert.equal(response.automatic, true); assert.equal(response.created_by, null); assert.equal(response.submitted_by, null); assert.equal(response.details.amountMinor, '9223372036854775807'); assert.equal(response.details.providerCostMinor, '120'); assert.equal(calls[0].init.method, undefined); assert.equal(calls[0].init.cache, 'no-store');
 });

@@ -48,6 +48,30 @@ test('charges link to their original transaction; monthly fees link to their own
   assert.throws(() => h.checkedFeeCharges({ content: [charge] })); assert.throws(() => h.checkedFeeSettings({ ...settings, version: undefined }));
 });
 
+test('only canceled customer-recovery originals are labeled paid through recovery; reservations and failed attempts remain unpaid', async () => {
+  const h = await helpers, recovered = { ...charge, status: 'CANCELED', errorCode: 'CUSTOMER_FEE_RECOVERY' };
+  assert.equal(h.feePaidThroughRecovery(recovered), true); assert.equal(h.canReconcileFee(recovered), false);
+  for (const patch of [{ status: 'QUEUED' }, { status: 'FAILED' }, { errorCode: 'CUSTOMER_PAYMENT_RECOVERY' }, { errorCode: null }]) assert.equal(h.feePaidThroughRecovery({ ...recovered, ...patch }), false);
+  for (const key of ['recoveryPaymentId', 'recovery_payment_id']) assert.equal(h.feeRecoveryPaymentId({ [key]: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }), 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  assert.equal(h.feeRecoveryPaymentId({ recovery_payment_id: 123 }), null); assert.equal(h.feeRecoveryPaymentId(recovered), null);
+  assert.equal(h.feeErrorKey('CARD_BALANCE_UNVERIFIED'), 'errorBalanceUnverified'); assert.equal(h.feeErrorKey('CUSTOMER_RECOVERY_REQUIRES_REVIEW'), 'errorCustomerRecoveryReview'); assert.equal(h.feeErrorKey('CUSTOMER_PAYMENT_RECOVERY'), 'errorCustomerRecoveryReserved');
+});
+
+test('recovery-paid charge details retain canceled native status and explain payment rather than waiver without a debit action', async t => {
+  for (const locale of ['en', 'fr']) {
+    const f = await panel(t, 'components/anchor-fees/Charges.js', { locale, exportName: 'ChargeDetails', props: { charge: { ...charge, status: 'CANCELED', errorCode: 'CUSTOMER_FEE_RECOVERY', recovery_payment_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }, rules: [rule], settings, onClose: noop, onRefresh: noop } });
+    assert.match(f.view.text(), locale === 'en' ? /Paid through recovery/ : /Payé par recouvrement/); assert.match(f.view.text(), locale === 'en' ? /not waived/ : /pas abandonnés/); assert.match(f.view.text(), /aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/); assert.equal(f.view.nodes().filter(node => node.type === 'form').length, 0);
+    assert.equal(f.view.nodes().find(node => node.type?.name === 'FeeStatus').props.status, 'CANCELED'); assert.ok(f.view.nodes().some(node => node.type === 'a' && node.props.href === '/dashboard/cards/fee-recoveries'));
+  }
+});
+
+test('pending recovery reservations remain distinct from paid cancellation in charge details and history', async t => {
+  const queued = { ...charge, status: 'QUEUED', errorCode: 'CUSTOMER_PAYMENT_RECOVERY' };
+  const details = await panel(t, 'components/anchor-fees/Charges.js', { exportName: 'ChargeDetails', props: { charge: queued, rules: [rule], settings, onClose: noop, onRefresh: noop } }); assert.match(details.view.text(), /reserved for customer payment recovery/); assert.match(details.view.text(), /Payment is not yet confirmed/); assert.doesNotMatch(details.view.text(), /Paid through recovery/);
+  const rows = [queued, { ...charge, reference: 'RECOVERED', status: 'CANCELED', errorCode: 'CUSTOMER_FEE_RECOVERY' }, { ...charge, reference: 'CANCELED', status: 'CANCELED', errorCode: null }];
+  const history = await panel(t, 'components/anchor-fees/Charges.js', { props: { rules: [rule], settings }, api: { anchorCharges: { list: async () => rows } } }); assert.equal((history.view.text().match(/Paid through recovery/g) || []).length, 1); assert.equal(rows[1].amountMinor, '125'); assert.equal(rows[1].status, 'CANCELED');
+});
+
 test('Anchor API preserves decimal JSON lexemes and uses no-store authenticated settings/rule/inquiry contracts', async t => {
   const savedFetch = global.fetch; t.after(() => { global.fetch = savedFetch; });
   const { api } = await load('lib/api.js'); api.setAuthToken('synthetic-admin-token'); const calls = [];
