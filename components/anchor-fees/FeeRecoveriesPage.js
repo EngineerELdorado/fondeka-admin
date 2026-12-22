@@ -31,12 +31,14 @@ export function FeeRecoveryWorkspace({ adminId }) {
     <header className={styles.header}><div><h1>{text('title')}</h1><p>{text('help')}</p></div><Link className="btn-neutral btn-sm" href="/dashboard/cards/anchor-fees">← {text('back')}</Link></header>
     <p className={styles.hint}>{text('scope')}</p>
     <p className={styles.hint}>{text('automaticFallback')}</p>
+    <details className={styles.advanced}><summary>{text('reactivationHelp')}</summary><p>{text('customerRepaymentHelp')}</p><p>{text('historicalMarkerHelp')}</p><p>{text('independentRestrictionsHelp')}</p></details>
     <div className={styles.actions}>{['prepare', 'history', 'reimbursements'].map(tab => <button type="button" className={work.tab === tab ? 'btn-primary' : 'btn-neutral'} aria-pressed={work.tab === tab} disabled={busy} key={tab} onClick={() => work.setTab(tab)}>{text(tab)}</button>)}</div>
     <Notice error>{work.error ? recoveryFailure(work.error, text) : null}</Notice><Notice>{work.message ? text(work.message) : null}</Notice>
     {work.intent ? <Notice><p>{text('pendingApproval')}</p><button type="button" className="btn-neutral" disabled={busy} onClick={() => work.select(work.intent.id)}>{work.intent.id}</button></Notice> : null}
     {work.previewUnknown ? <Notice error><p>{text('previewUnknown')}</p><button type="button" className="btn-neutral" disabled={busy} onClick={() => work.setTab('history')}>{text('history')}</button></Notice> : null}
     {work.tab === 'prepare' ? <>
       <section className={`card ${styles.section}`}>
+        <p className={styles.hint}>{text('unassessedHelp')} <Link className={styles.link} href="/dashboard/cards/fee-protection#fee-evidence">{text('assessConfirmedFees')} ↗</Link></p>
         <details className={styles.advanced} open={!work.selectedId}><summary>{text('prepare')}</summary>
         <form className={styles.editor} onSubmit={work.preview}>
           <fieldset className={styles.fieldset} disabled={busy || !work.storageReady || Boolean(work.intent) || work.previewUnknown}>

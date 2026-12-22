@@ -12,7 +12,7 @@ Open **Review fee** for the original transaction, immutable assessment snapshot,
 - **Waive unpaid fee** records the company decision to absorb the unpaid cost. Submitted, uncertain or completed charges must be reconciled first. Waived provider cost remains visible as a loss.
 - **Open existing charge** uses the existing GET-only charge reconciliation flow; there is no replacement debit or submission-fence reset.
 
-An unconfirmed action is not automatically repeated. Refresh the debt/attempt evidence before another action. Payment or waiver does not reactivate the card or clear independent restrictions. Pending protection must finish before the normal unblock flow.
+An unconfirmed action is not automatically repeated. Refresh the debt/attempt evidence before another action. Payment or waiver alone does not confirm reactivation or clear independent restrictions. Pending protection and all fee, loan and account checks must resolve. Customer recovery verifies reactivation separately; a failed unfreeze does not require repayment again, and a prior user freeze is preserved.
 
 ## Repay from an account's own USD wallet
 

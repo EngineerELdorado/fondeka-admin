@@ -122,7 +122,7 @@ test('debt action needs a reason and deliberate confirmation; a lost response ne
 
 test('debt details show pending freeze separately and disable replacement for uncertain collection', async t => {
   const h = await panel(t, 'RiskDebtReview', { props: { debt: { ...debt, provider_freeze_state: 'PENDING', attempts: [{ reference: 'fee-1', status: 'PENDING', errorCode: 'TECHNICAL_REVIEW' }] }, settings, onChanged: async () => {}, onClose() {} } });
-  assert.equal(h.view.button('Request another collection attempt').disabled, true); assert.equal(h.view.button('Waive unpaid fee').disabled, true); assert.match(h.view.text(), /does not reactivate/); assert.ok(h.view.nodes().some(node => node.props.state === 'PENDING'));
+  assert.equal(h.view.button('Request another collection attempt').disabled, true); assert.equal(h.view.button('Waive unpaid fee').disabled, true); assert.match(h.view.text(), /not confirmation of reactivation/); assert.ok(h.view.nodes().some(node => node.props.state === 'PENDING'));
 });
 
 test('wallet repayment persists exact approved account/amount/UUID before POST and recovers after reload without another intent', async t => {

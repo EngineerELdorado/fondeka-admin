@@ -21,6 +21,8 @@ not prove permission to debit cards or successful collection.
 For confirmed provider-billed historical declines without an existing debt, use
 [historical decline assessment](admin-anchor-fee-evidence.md) first. Its preview
 and approval are separate from recovering these already approved obligations.
+The preparation section links directly to **Provider fee evidence**. Tolerated
+declines do not create debt from their status or a local attempt counter.
 
 ## Automatic customer-payment fallback
 
@@ -29,6 +31,20 @@ worker. With collection and `CARD_RECOVERY` enabled, the collector can route
 existing approved queued fees to customer payment when verified available USD
 card funds cannot cover them. It creates no additional assessment. The browser
 does not start this fallback or ask the worker to freeze a card on page entry.
+
+The **Repayment and card reactivation** disclosure explains that a historical
+`CARD_DELETED_BY_PROVIDER` borrowing-risk marker alone does not require support
+to recover another issued card blocked for `CARD_FEE_ARREARS`. The marker remains
+for loan eligibility; no marker deletion or production cleanup is needed.
+Blacklist entries, linked refund restrictions, explicit manual/security blocks
+and unknown/specific provider restrictions still apply. The dashboard does not
+reinterpret a held card as eligible from its marker or override server decisions.
+
+Customers receive localized in-app payment instructions. Reactivation follows
+confirmed obligations and the remaining account/card checks; a failed provider
+unfreeze does not require another payment. A prior user freeze remains preserved.
+Fee-protection guidance likewise distinguishes payment from verified reactivation
+without implying every customer recovery requires a manual unblock.
 
 Saved recoveries and details label `automatic: true` as **Automatic recovery**.
 Null `created_by` and `submitted_by` remain system-origin evidence: no admin ID
