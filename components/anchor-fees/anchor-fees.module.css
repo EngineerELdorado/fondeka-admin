@@ -88,6 +88,12 @@
 @media (max-width: 680px) { .formGrid > *, .settingsGrid > *, .detailGrid > div { flex-basis: 100%; }.sectionHead { align-items: flex-start; }.header > a { font-size: .8rem; }.table { min-width: 780px; }.sections { gap: .2rem; }.sections a { padding: .5rem .6rem; font-size: .75rem; } }
 
 .feeSummaryCompact { display: grid; gap: .25rem; margin-top: .4rem; color: var(--muted); font-size: .7rem; line-height: 1.5; }
+.customerPaymentPreview { min-width: 0; padding: .8rem 1rem; border: 1px solid var(--border); border-radius: .7rem; }
+.customerPaymentPreview summary { cursor: pointer; font-size: .83rem; font-weight: 650; overflow-wrap: anywhere; }
+.customerPaymentPreview[open] > * + * { margin-top: .8rem; }
+.customerMessage { min-width: 0; }
+.customerMessage h4 { margin: 0 0 .4rem; font-size: .8rem; }
+.customerMessage p { margin: .4rem 0 0; font-size: .83rem; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
 .feeSummaryCompact strong { font-weight: 650; color: var(--text); }
 .feeSummaryGrid { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: .75rem; margin: 0; }
 .feeSummaryGrid > div { min-width: 0; padding: .8rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }

@@ -24,6 +24,30 @@ and approval are separate from recovering these already approved obligations.
 The preparation section links directly to **Provider fee evidence**. Tolerated
 declines do not create debt from their status or a local attempt counter.
 
+## Customer-message preview on fee transactions
+
+Open a **Card service fee** transaction to see **Customer-payment preview**.
+It shows the backend's `customerPaymentRecoveryPreview.feeItem.explanation`
+and the fallback notification subject/message, with the original assessed
+amount and the customer's language. Original purchases also show a separate,
+expandable preview for each attached `cardFees[]` entry below the fee table.
+The dashboard labels `INITIATED` fees as **Awaiting collection**.
+
+Customer text is displayed exactly as returned, including merchant/date context
+and reactivation instructions. Its language comes from the customer account,
+independently of the dashboard language. Only the surrounding labels are
+translated by the dashboard. No fallback text, merchant or date is invented.
+A missing notification body is marked unavailable; a missing or unsupported
+preview is omitted. This requires the matching backend that exposes
+`customerPaymentRecoveryPreview` on fee details and attached fees.
+
+The preview describes what the customer would see if customer payment were
+requested now. It does not prove that the card was paused or the message was
+delivered. It is also shown on completed fees as a hypothetical preview, without
+changing their collection status or recognized revenue. Opening it makes no
+charge, freeze, recovery or notification request. Existing regulator-mode
+restrictions also hide these previews.
+
 ## Automatic customer-payment fallback
 
 Deploy `20270205_automatic_card_fee_recovery.sql` with the updated web and

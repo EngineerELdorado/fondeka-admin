@@ -8,7 +8,7 @@ import styles from './anchor-fees.module.css';
 
 export function CardFeeAccountingStatus({ status }) {
   const { text } = useFeeText();
-  const known = ['PROCESSING', 'MANUAL_INTERVENTION_REQUIRED', 'COMPLETED', 'FAILED', 'CANCELED', 'CANCELLED', 'QUEUED', 'SUBMITTING', 'PENDING', 'REVIEW_REQUIRED', 'AUTHORIZED'];
+  const known = ['INITIATED', 'PROCESSING', 'MANUAL_INTERVENTION_REQUIRED', 'COMPLETED', 'FAILED', 'CANCELED', 'CANCELLED', 'QUEUED', 'SUBMITTING', 'PENDING', 'REVIEW_REQUIRED', 'AUTHORIZED'];
   return <span className={styles.badge} data-tone={status === 'COMPLETED' ? 'success' : ['MANUAL_INTERVENTION_REQUIRED', 'REVIEW_REQUIRED', 'FAILED'].includes(status) ? 'warning' : 'neutral'}>{known.includes(status) ? text(`reportStatus_${status}`) : status || '—'}</span>;
 }
 export function CardFeeAmount({ transaction }) {
@@ -81,6 +81,30 @@ export function CardFeeRecoveryPayment({ fee, payload, compact = false }) {
     {proof.additionalProviderCollectionRequiresReview ? <Notice error><strong>{text('recoveryAdditionalCollection')}</strong><p>{text('recoveryAdditionalCollectionHelp')}</p><Link className={styles.link} href="/dashboard/cards/fee-recoveries?tab=reimbursements">{text('recoveryOpenExcess')} ↗</Link></Notice> : null}
   </div>;
 }
+export function CardFeeCustomerPaymentPreview({ fee, compact = false }) {
+  const { text, locale } = useFeeText(), preview = fee?.customerPaymentRecoveryPreview;
+  if (fee?.action != null && fee.action !== 'CARD_SERVICE_FEE' || preview?.hypothetical !== true || typeof preview.feeItem?.explanation !== 'string' || !preview.feeItem.explanation.trim()) return null;
+  const language = typeof preview.locale === 'string' && preview.locale.trim() ? preview.locale : undefined;
+  const subject = typeof preview.notificationSubject === 'string' && preview.notificationSubject.trim() ? preview.notificationSubject : null;
+  const message = typeof preview.notificationMessage === 'string' && preview.notificationMessage.trim() ? preview.notificationMessage : null;
+  const content = <>
+    <p className={styles.hint}>{text('customerPaymentPreviewHelp')}</p>
+    <dl className={styles.feeSummaryGrid}>
+      <div><dt>{text('customerPaymentPreviewLanguage')}</dt><dd>{language || '—'}</dd></div>
+      <div><dt>{text('customerPaymentPreviewAmount')}</dt><dd>{cardMoney(preview.feeItem.amount, preview.feeItem.currency, locale)}</dd></div>
+    </dl>
+    <div className={styles.customerMessage}><h4>{text('customerPaymentPreviewExplanation')}</h4><p lang={language}>{preview.feeItem.explanation}</p></div>
+    <div className={styles.customerMessage}>
+      <h4>{text('customerPaymentPreviewNotification')}</h4>
+      {subject ? <p lang={language}><strong>{subject}</strong></p> : null}
+      {message ? <p lang={language}>{message}</p> : <p className={styles.hint}>{text('customerPaymentPreviewNotificationUnavailable')}</p>}
+    </div>
+  </>;
+  if (compact) return <details className={styles.customerPaymentPreview}>
+    <summary>{text('customerPaymentPreviewTitle')}{fee.reference ? ` · ${fee.reference}` : null}</summary>{content}
+  </details>;
+  return <section className={styles.evidence} aria-label={text('customerPaymentPreviewTitle')}><h3>{text('customerPaymentPreviewTitle')}</h3>{content}</section>;
+}
 export default function TransactionFees({ transaction, payload }) {
   const { text, locale } = useFeeText(), fee = transaction?.action === 'CARD_SERVICE_FEE', related = Array.isArray(transaction?.cardFees) ? transaction.cardFees : [];
   if (!fee && !hasCardFeeSummary(transaction) && !related.length && !cardFeeRevenueReporting(transaction)) return null;
@@ -88,6 +112,7 @@ export default function TransactionFees({ transaction, payload }) {
     {fee ? <>
       <div className={styles.sectionHead}><div><h2>{text('reportFeeDebit')}</h2><strong className={styles.chargeAmount}><CardFeeAmount transaction={transaction} /></strong></div><CardFeeAccountingStatus status={transaction.status} /></div>
       <CardFeeRecoveryPayment fee={transaction} payload={payload} />
+      <CardFeeCustomerPaymentPreview fee={transaction} />
       <dl className={styles.detailGrid}>{[['externalFeeAmount', 'reportCostAllocation'], ['internalFeeAmount', 'reportOwnAllocation']].map(([key, label]) => <div key={key}><dt>{text(label)}</dt><dd>{cardMoney(transaction[key], transaction.currency, locale)}</dd></div>)}</dl>
       <p className={styles.hint}>{text('reportAllocationHelp')}</p><OriginalCardTransaction transaction={transaction} />
     </> : <CardFeeSummary transaction={transaction} />}
@@ -100,6 +125,7 @@ export default function TransactionFees({ transaction, payload }) {
           <td><CardFeeAccountingStatus status={row.status} /><CardFeeRecoveryPayment fee={row} compact /></td>
         </tr>)}
       </tbody></table></div>
+      {related.map((row, index) => <CardFeeCustomerPaymentPreview key={row.transactionId || row.reference || index} fee={row} compact />)}
     </div> : null}
     <p className={styles.hint}>{text('reportSeparate')}</p>
   </section>;
