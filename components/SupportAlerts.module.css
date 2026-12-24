@@ -4,12 +4,15 @@
   color: var(--text); background: var(--surface); cursor: pointer; margin-right: .25rem;
 }
 .bell:hover, .bell:focus-visible, .list a:hover, .list a:focus-visible { color: var(--accent); background: var(--accent-soft); }
+.shortcut { position: relative; display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
 .badge {
   display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
   color: white; background: #b42342; border-radius: 999px; padding: 0 .32rem; margin-left: .35rem;
   font-size: .7rem; font-weight: 750; line-height: 1.15rem; min-width: 1.15rem; font-variant-numeric: tabular-nums;
 }
-.bell .badge { position: absolute; top: -.25rem; right: -.4rem; box-shadow: 0 0 0 2px var(--surface); }
+.bell .badge, .shortcut .badge { position: absolute; margin-left: 0; box-shadow: 0 0 0 2px var(--surface); }
+.bell .badge { top: -.25rem; right: -.4rem; }
+.shortcut .badge { top: -.55rem; right: 0; }
 .settings { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; background: var(--bg); padding: .85rem; border-radius: .75rem; font-size: .85rem; line-height: 1.5; }
 .settings span { flex: 1 1 12rem; }
 .summary, .list a { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; font-size: .85rem; }

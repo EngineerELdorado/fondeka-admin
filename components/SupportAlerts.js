@@ -53,6 +53,8 @@ export function SupportAlertsProvider({ owner, enabled, suspended, locale, child
   const stream = useRef(null), push = useRef(null);
   const allowed = enabled && !denied;
   const text = locale?.startsWith('fr') ? labels.fr : labels.en;
+  const unreadLabel = allowed && !suspended && feed?.unreadConversations
+    ? `${text.conversations} ${feed.unreadConversations}` : '';
   const invalidate = useCallback(() => setRevision(n => n + 1), []);
   const refresh = useCallback(() => {
     invalidate();
@@ -88,7 +90,7 @@ export function SupportAlertsProvider({ owner, enabled, suspended, locale, child
   }, [allowed, owner, locale, refresh, deny]);
 
   const close = () => setOpen(false);
-  return <Alerts.Provider value={{ allowed, suspended, feed, refresh, revision, text, dialogOpen, open: () => setOpen(true) }}>
+  return <Alerts.Provider value={{ allowed, suspended, feed, refresh, revision, text, unreadLabel, dialogOpen, open: () => setOpen(true) }}>
     {children}
     {allowed && !suspended && dialogOpen &&
       <ContentModal title={text.title} closeLabel={text.close} closeActionLabel={text.close}
@@ -123,15 +125,15 @@ export function SupportAlertsProvider({ owner, enabled, suspended, locale, child
 }
 
 export function SupportBadge() {
-  const { allowed, suspended, feed, text } = useSupportAlerts();
-  if (!allowed || suspended || !feed?.unreadConversations) return null;
-  return <span className={styles.badge} aria-label={text.conversations + ' ' + feed.unreadConversations}>{feed.unreadConversations}</span>;
+  const { feed, unreadLabel } = useSupportAlerts();
+  if (!unreadLabel) return null;
+  return <span className={styles.badge} aria-label={unreadLabel}>{feed.unreadConversations}</span>;
 }
 
 export function SupportBell() {
-  const { allowed, suspended, feed, text, open, dialogOpen } = useSupportAlerts();
+  const { allowed, suspended, text, unreadLabel, open, dialogOpen } = useSupportAlerts();
   if (!allowed || suspended) return null;
-  const label = text.title + (feed?.unreadConversations ? ' · ' + text.conversations + ' ' + feed.unreadConversations : '');
+  const label = unreadLabel ? `${text.title} · ${unreadLabel}` : text.title;
   return <button type="button" className={styles.bell} title={label} aria-label={label}
     aria-haspopup="dialog" aria-expanded={dialogOpen} onClick={open}>
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"

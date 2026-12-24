@@ -275,10 +275,19 @@ export default function DashboardLayout({ children }) {
           overflow: 'hidden'
         }}
       >
-        <div style={{ fontWeight: 900, letterSpacing: 0.6, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+        <header className={navStyles.menuHeader}>
           <img src="/icon.svg" alt="Fondeka" width={34} height={34} style={{ borderRadius: '10px' }} />
-          {t('layout.appName')}
-        </div>
+          <span className={navStyles.appName}>{t('layout.appName')}</span>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-9 12a7 7 0 0 1 10 0"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+          <span className={navStyles.userLabel}>{userLabel}</span>
+        </header>
         <nav className="dashboard-nav-links" style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', overflowY: 'auto', minHeight: 0, paddingRight: '0.15rem' }}>
           {renderedNavItems.map((item) => (
             item.children ? <div key={item.href} className={navStyles.group}>
@@ -383,20 +392,7 @@ export default function DashboardLayout({ children }) {
               <span>{t('layout.appName')}</span>
             </Link>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <SupportBell />
-            <span style={{ color: 'var(--muted)', display: 'inline-flex' }} aria-hidden="true">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-9 12a7 7 0 0 1 10 0"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
-            </span>
-            <span style={{ fontWeight: 600 }}>{userLabel}</span>
-          </div>
+          <SupportBell />
         </header>}
         <main className="dashboard-main" style={{ padding: '1rem 1.25rem', flex: 1 }}>
           {presentationBlocked ? <div style={{ position: 'sticky', top: '84px', height: 0, display: 'flow-root', zIndex: 20 }}>
