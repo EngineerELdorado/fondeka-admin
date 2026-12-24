@@ -108,11 +108,11 @@ test('support inbox keeps messenger label settings out of the conversation works
   let view;
   t.after(() => { view?.unmount(); global.document = previous; });
   view = await mountComponent(path.join(root, 'components/SupportInbox.js'), {
-    exportName: 'SupportInboxView', props: { session: {} },
+    exportName: 'SupportInboxView', props: { permissions: { canRead: true, canReply: true, canManage: true }, alerts: { allowed: true } },
     modules: {
       'next/link': { __esModule: true, default: 'link' }, '@/lib/api': { api: { support: { list: async () => ({ content: [], totalElements: 0 }), counts: async () => ({}) } } },
       '@/components/ContentModal': { ContentModal: 'modal' }, './useSupportViewport': { useSupportViewport() {}, useSupportComposer() {} }, '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' },
-      '@/lib/customer-service-visibility': { visibilityPermissions: () => ({ canRead: true, canWrite: true }) }, '@/lib/support.mjs': {}, './SupportInbox.module.css': { __esModule: true, default: {} }
+      './SupportAlerts': { SupportBell: 'support-bell' }, '@/lib/support.mjs': await import('../lib/support.mjs'), './SupportInbox.module.css': { __esModule: true, default: {} }
     }
   });
   await view.flush(); assert.doesNotMatch(view.text(), /Messenger labels/);

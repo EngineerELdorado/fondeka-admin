@@ -10,6 +10,8 @@ test('Reports submenu is limited to report roles, expands on report routes, and 
   for (const role of ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER']) {
     const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/layout.js'), {
       props: { children: null }, modules: {
+      '@/components/SupportAlerts': { SupportAlertsProvider: 'support-provider', SupportBadge: 'support-badge', SupportBell: 'support-bell' },
+      '@/lib/support.mjs': await import('../lib/support.mjs'),
         'next/link': { __esModule: true, default: 'a' },
         'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard/reports/expenses' },
         '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: { tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } }, adminProfile: { role, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },

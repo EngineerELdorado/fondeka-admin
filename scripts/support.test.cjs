@@ -11,13 +11,13 @@ async function inbox(t, locale = 'en') {
   let view;
   t.after(() => { view?.unmount(); global.document = previous; });
   view = await mountComponent(path.join(__dirname, '../components/SupportInbox.js'), {
-    exportName: 'SupportInboxView', props: { session: {} }, modules: {
+    exportName: 'SupportInboxView', props: { permissions: { canRead: true, canReply: true, canManage: true }, alerts: { allowed: true } }, modules: {
       'next/link': { __esModule: true, default: 'link' }, '@/lib/api': { api: { support: {
         list: async query => { calls.push(query); return { content: [], totalElements: 100 }; },
         counts: async () => ({ open: 30, pending: 50, resolved: 20, unread: 2 })
       } } },
       '@/components/ContentModal': { ContentModal: 'modal' }, './useSupportViewport': { useSupportViewport() {}, useSupportComposer() {} }, '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' },
-      '@/lib/customer-service-visibility': { visibilityPermissions: () => ({ canRead: true, canWrite: true }) }, '@/lib/support.mjs': {},
+      './SupportAlerts': { SupportBell: 'support-bell' }, '@/lib/support.mjs': await import('../lib/support.mjs'),
       './SupportInbox.module.css': { __esModule: true, default: {} }
     }
   });

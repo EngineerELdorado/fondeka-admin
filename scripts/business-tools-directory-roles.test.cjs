@@ -14,6 +14,8 @@ test('Business Tools customers stays in the menu for every admin role without op
   for (const role of roles) {
     const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/layout.js'), {
       props: { children: null }, modules: {
+      '@/components/SupportAlerts': { SupportAlertsProvider: 'support-provider', SupportBadge: 'support-badge', SupportBell: 'support-bell' },
+      '@/lib/support.mjs': await import('../lib/support.mjs'),
         'next/link': { __esModule: true, default: 'a' },
         'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard' },
         '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: session(role), adminProfile: { enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },

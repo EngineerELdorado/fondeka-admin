@@ -13,6 +13,8 @@ async function layout(t, options = {}) {
   const router = { replace: url => redirects.push(url) };
   const session = { tokens: { accessToken: { payload: { 'cognito:groups': ['ADMIN'] } } } };
   const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/layout.js'), { props: { children: 'private-page-content' }, modules: {
+      '@/components/SupportAlerts': { SupportAlertsProvider: 'support-provider', SupportBadge: 'support-badge', SupportBell: 'support-bell' },
+      '@/lib/support.mjs': await import('../lib/support.mjs'),
     'next/link': { __esModule: true, default: 'a' }, 'next/navigation': { usePathname: () => state.path, useRouter: () => router },
     '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession() {}, logout() {}, adminProfile: state.profile, enableRegulatorMode: false, session }) },
     '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: key => key }) },

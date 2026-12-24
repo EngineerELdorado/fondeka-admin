@@ -64,18 +64,18 @@ async function thread(t, options = {}) {
   const dispose = () => { if (disposed) return; disposed = true; view?.unmount(); global.document = previous.document; global.window = previous.window; Object.defineProperty(global, 'crypto', { configurable: true, value: previous.crypto }); };
   t.after(dispose);
   const support = await import('../lib/support.mjs');
-  const calls = { events: 0, sends: [], updates: [], resolved: 0 }, drafts = new Map();
-  const current = { id: 1, version: 3, customerName: 'Amina Kabasele', customerAccountId: 9, customerEmail: 'synthetic@example.test', countryCode: 'CD', subject: 'Finding my receipt', status: 'OPEN', assignedAdminId: null, lastMessageId: 0 };
+  const calls = { events: 0, sends: [], updates: [], reads: [], resolved: 0, refreshes: 0 }, drafts = options.drafts || new Map();
+  const current = { id: 1, version: 3, customerName: 'Amina Kabasele', customerAccountId: 9, customerEmail: 'synthetic@example.test', countryCode: 'CD', subject: 'Finding my receipt', status: 'OPEN', assignedAdminId: null, lastMessageId: options.lastMessageId || 0 };
   const api = { support: {
     configuration: async () => ({ mediaEnabled: true, maxAttachmentBytes: 2000000 }), agents: async () => [{ id: 5, name: 'Support agent' }], get: async () => current,
-    messages: async () => ({ content: options.messages ? options.messages() : [], hasMore: false }), read: async () => {},
+    messages: async () => ({ content: options.messages ? options.messages() : [], hasMore: false }), read: async (_, id) => { calls.reads.push(id); return options.read?.(id); },
     events: async () => { calls.events++; return []; }, update: async (_id, body) => { calls.updates.push(body); if (options.update) return options.update(body); return { ...current, ...body }; },
     send: async (_id, body) => { calls.sends.push(body); if (options.send) return options.send(body, calls.sends.length); return { id: 1, body: body.body, visibility: body.internalNote ? 'INTERNAL' : 'CUSTOMER', authorType: 'ADMIN', authorName: 'Support agent', createdAt: new Date().toISOString(), attachments: [] }; }
   } };
   const viewportFactory = await compileComponent(viewportSource), factory = await compileComponent(source);
-  const baseModules = { 'next/link': { __esModule: true, default: 'a' }, '@/lib/api': { api }, '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' }, '@/components/ContentModal': { ContentModal: 'modal' }, '@/lib/customer-service-visibility': {}, '@/lib/support.mjs': support, './SupportInbox.module.css': { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) } };
+  const baseModules = { 'next/link': { __esModule: true, default: 'a' }, '@/lib/api': { api }, '@/contexts/AuthContext': {}, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) }, '@/contexts/DashboardNavigationContext': { DashboardMenuButton: 'menu-button' }, '@/components/ContentModal': { ContentModal: 'modal' }, './SupportAlerts': { SupportBell: 'support-bell' }, '@/lib/support.mjs': support, './SupportInbox.module.css': { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) } };
   const copy = factory(React, { ...baseModules, './useSupportViewport': {} }).supportCopy[options.locale || 'en'];
-  const props = { id: 1, drafts, canWrite: options.canWrite ?? true, text: copy, locale: options.locale || 'en', onChange: noop, onBack: noop, onResolved: () => { calls.resolved++; } };
+  const props = { id: 1, drafts, canReply: options.canReply ?? true, canManage: options.canManage ?? true, staff: options.staff, text: copy, locale: options.locale || 'en', onChange: () => { calls.refreshes++; }, onBack: noop, onResolved: () => { calls.resolved++; } };
   view = await mountComponent(source, { exportName: 'SupportThread', props, modules: hooks => ({ ...baseModules, './useSupportViewport': viewportFactory(hooks, {}) }) });
   await view.flush();
   const button = name => view.nodes().find(node => node.type === 'button' && node.props['aria-label'] === name).props;
@@ -100,7 +100,7 @@ test('a lost send keeps the same message intent and does not allow switching a f
   await f.send(); assert.deepEqual(f.calls.sends[1], f.calls.sends[0]); assert.equal(f.calls.sends[1].internalNote, true); assert.equal(f.drafts.get(1).retry, null);
 });
 test('read-only support keeps the conversation and details available without a composer', async t => {
-  const f = await thread(t, { canWrite: false }); assert.equal(f.view.nodes().some(node => node.type === 'form'), false); assert.match(f.view.text(), /read-only/); f.button('Conversation details').onClick(); await f.view.flush(); assert.ok(f.view.nodes().some(node => node.type === 'modal'));
+  const f = await thread(t, { canReply: false, canManage: false }); assert.equal(f.view.nodes().some(node => node.type === 'form'), false); assert.match(f.view.text(), /read-only/); f.button('Conversation details').onClick(); await f.view.flush(); assert.ok(f.view.nodes().some(node => node.type === 'modal'));
 });
 test('French mobile controls retain their full labels for assistive technology', async t => {
   const f = await thread(t, { locale: 'fr' }); assert.equal(f.button('Retour à la messagerie').type, 'button'); assert.equal(f.button('Répondre au client')['aria-pressed'], true); f.button('Détails de la conversation').onClick(); await f.view.flush(); assert.equal(f.view.nodes().find(node => node.type === 'modal').props.closeLabel, 'Fermer');
@@ -133,18 +133,18 @@ test('new incoming messages offer an explicit jump while older history stays in 
   const incoming = [{ id: 1, authorType: 'CUSTOMER', visibility: 'CUSTOMER', body: 'First', createdAt: new Date().toISOString() }];
   const f = await thread(t, { messages: () => [...incoming].reverse() });
   const pane = f.view.nodes().find(node => node.props['aria-label'] === 'Messages'); const positions = [];
-  pane.ref.current = { scrollHeight: 1800, scrollTop: 200, clientHeight: 400, scrollTo: value => positions.push(value) };
+  pane.ref.current = { scrollHeight: 1800, scrollTop: 200, clientHeight: 400, addEventListener: noop, removeEventListener: noop, scrollTo: value => positions.push(value) };
   pane.props.onScroll({ currentTarget: pane.ref.current }); await f.view.flush();
   incoming.push({ ...incoming[0], id: 2, body: 'Another question' }); await tick(); await f.view.flush();
   assert.equal(positions.length, 0); assert.equal(f.button('Jump to latest messages').type, 'button'); f.button('Jump to latest messages').onClick(); await f.view.flush(); assert.equal(positions.length, 1); assert.equal(positions[0].top, 1800);
 });
 
 async function threadDetails(t, clipboard, locale = 'en') {
-  const f = await thread(t, { canWrite: false, locale });
+  const f = await thread(t, { canReply: false, canManage: false, locale });
   const navigatorDescriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
   Object.defineProperty(global, 'navigator', { configurable: true, value: { clipboard } });
   t.after(() => { if (navigatorDescriptor) Object.defineProperty(global, 'navigator', navigatorDescriptor); else delete global.navigator; });
-  const props = { thread: { ...f.current }, id: 1, text: f.copy, agents: [], canWrite: false, busy: false, onUpdate: () => { throw new Error('Copy must not update a conversation'); } };
+  const props = { thread: { ...f.current }, id: 1, text: f.copy, agents: [], canReply: false, canManage: false, busy: false, onUpdate: () => { throw new Error('Copy must not update a conversation'); } };
   const view = await mountComponent(source, { exportName: 'SupportThreadDetails', props, modules: { ...f.baseModules, './useSupportViewport': {} } });
   t.after(() => view.unmount()); await view.flush();
   return { view, props, copy: () => view.nodes().find(node => node.type === 'button' && node.props['aria-label'] === f.copy.copyEmail)?.props };
@@ -165,4 +165,62 @@ test('French details keep a selectable email when clipboard is denied or unavail
   global.navigator.clipboard = undefined;
   await f.copy().onClick(); await f.view.flush(); assert.match(f.view.text(), /Sélectionnez l’e-mail et copiez-le/); assert.match(f.view.text(), /synthetic@example.test/);
   f.props.thread = { ...f.props.thread, customerEmail: null }; await f.view.flush(); assert.equal(f.copy(), undefined);
+});
+
+test('reply-only staff can send and attach, without management, account links or a previous private retry', async t => {
+  const drafts = new Map([[1, { body: 'Private', files: [{ id: 'secret' }], internalNote: true, retry: { internalNote: true } }]]);
+  const f = await thread(t, { canManage: false, staff: true, drafts });
+  assert.equal(f.view.nodes().find(n => n.type === 'textarea').props.value, '');
+  assert.equal(f.view.nodes().find(n => n.props.type === 'file').props.disabled, false);
+  assert.ok(!f.view.nodes().some(n => ['Internal note', 'Resolve conversation'].includes(n.props['aria-label'])));
+  for (const details of f.view.nodes().filter(n => n.type === f.view.modules.SupportThreadDetails)) {
+    assert.equal(details.props.canManage, false);
+    assert.equal(details.props.staff, true);
+  }
+  await f.write('Here to help'); await f.send();
+  assert.equal(f.calls.sends[0].internalNote, false);
+  assert.deepEqual(f.calls.sends[0].attachmentIds, []);
+  assert.equal(f.calls.refreshes, 1);
+});
+
+test('public and private composers retain separate drafts', async t => {
+  const f = await thread(t);
+  await f.write('Public'); f.button('Internal note').onClick(); await f.view.flush();
+  assert.equal(f.drafts.get(1).body, '');
+  await f.write('Private'); f.button('Reply to customer').onClick(); await f.view.flush();
+  assert.equal(f.drafts.get(1).body, 'Public');
+  await f.send(); assert.equal(f.calls.sends[0].body, 'Public');
+  f.button('Internal note').onClick(); await f.view.flush();
+  assert.equal(f.drafts.get(1).body, 'Private');
+});
+
+test('only rendered, focused customer messages at the bottom are acknowledged, retrying failed receipts', async t => {
+  let focused = false, fail = true;
+  const messages = [{ id: 104, authorType: 'CUSTOMER', createdAt: new Date().toISOString() }];
+  const f = await thread(t, {
+    messages: () => messages, lastMessageId: 105,
+    read: async () => { if (fail) throw new Error('offline'); }
+  });
+  assert.deepEqual(f.calls.reads, []);
+  global.document.hasFocus = () => focused;
+  const pane = f.view.nodes().find(n => n.props['aria-label'] === 'Messages');
+  const listeners = {};
+  pane.ref.current = {
+    clientHeight: 300, scrollHeight: 900, scrollTop: 600, scrollTo() {},
+    addEventListener: (key, fn) => { listeners[key] = fn; }, removeEventListener() {}
+  };
+  f.props.revision = 1; await f.view.flush();
+  assert.deepEqual(f.calls.reads, []);
+  focused = true; global.document.hidden = true;
+  await listeners.scroll();
+  global.document.hidden = false; pane.ref.current.scrollTop = 570; await listeners.scroll();
+  assert.deepEqual(f.calls.reads, []);
+  pane.ref.current.scrollTop = 600;
+  await listeners.scroll(); fail = false; await listeners.scroll(); await listeners.scroll();
+  assert.deepEqual(f.calls.reads, [104, 104]); assert.equal(f.calls.refreshes, 1);
+  messages.push({ ...messages[0], id: 105 });
+  f.props.revision = 2; f.props.obscured = true; await f.view.flush();
+  assert.deepEqual(f.calls.reads, [104, 104]);
+  f.props.obscured = false; await f.view.flush();
+  assert.deepEqual(f.calls.reads, [104, 104, 105]);
 });

@@ -8,6 +8,7 @@ import {
 } from 'aws-amplify/auth';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { stopSupportPush } from '@/lib/support-push.mjs';
 import { adminPresentationReady } from '@/lib/regulator-presentation';
 import { clearReportRecovery } from '@/lib/revenue-reports';
 import { clearReportRecovery as clearExpenseReportRecovery } from '@/lib/expense-reports';
@@ -40,6 +41,7 @@ export function AuthProvider({ children }) {
   const accessToken = session?.tokens?.accessToken?.toString() || null;
   const identity = session?.tokens?.accessToken?.payload?.sub || session?.tokens?.idToken?.payload?.sub || accessToken;
   const priorReportIdentity = useRef(null);
+  const signedInSubject = useRef(null);
   useEffect(() => {
     if (priorReportIdentity.current && priorReportIdentity.current !== identity) {
       clearFinancialRecovery();
@@ -100,9 +102,14 @@ export function AuthProvider({ children }) {
     setLoading(true);
     try {
       const result = await fetchAuthSession({ forceRefresh });
+      const subject = result?.tokens?.accessToken?.payload?.sub || result?.tokens?.idToken?.payload?.sub;
+      if (signedInSubject.current && signedInSubject.current !== subject) await stopSupportPush(api.support);
+      signedInSubject.current = subject;
       setSession(result);
       api.setAuthToken(result?.tokens?.accessToken?.toString() || null);
     } catch (err) {
+      await stopSupportPush(api.support);
+      signedInSubject.current = null;
       clearAdminProfile();
       setSession(null);
       api.setAuthToken(null);
@@ -128,6 +135,8 @@ export function AuthProvider({ children }) {
   const requestEmailCode = useCallback(async (email) => {
     setLoading(true);
     try {
+      await stopSupportPush(api.support);
+      signedInSubject.current = null;
       // Ensure we start from a clean auth state; Cognito rejects signIn when a user is already signed in.
       try {
         await signOut({ global: true });
@@ -176,6 +185,8 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     clearFinancialRecovery();
+    await stopSupportPush(api.support);
+    signedInSubject.current = null;
     try {
       await signOut();
     } catch {

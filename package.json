@@ -8,17 +8,25 @@
     "build": "next build",
     "start": "next start",
     "test": "node --test scripts/*.test.cjs",
-    "lint": "next lint"
+    "lint": "next lint",
+    "predev": "node scripts/build-support-worker.cjs --dev",
+    "prebuild": "node scripts/build-support-worker.cjs"
   },
   "dependencies": {
+    "@firebase/app": "0.14.12",
+    "@firebase/messaging": "0.13.0",
     "aws-amplify": "^6.15.5",
+    "idb": "7.1.1",
     "next": "14.2.7",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "recharts": "^2.12.7"
   },
   "devDependencies": {
+    "@next/env": "14.2.7",
+    "esbuild": "0.28.2",
     "eslint": "8.57.1",
-    "eslint-config-next": "14.2.7"
+    "eslint-config-next": "14.2.7",
+    "fake-indexeddb": "6.2.9"
   }
 }

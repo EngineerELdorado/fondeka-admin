@@ -208,6 +208,7 @@ test('authentication clears recovery on account changes and logout even when the
   const session = (subject, token) => ({ tokens: { accessToken: { payload: { sub: subject }, toString: () => token } } });
   let current = session('first-admin', 'first-token');
   const view = await mountComponent(path.join(__dirname, '../contexts/AuthContext.js'), { exportName: 'AuthProvider', props: { children: null }, modules: {
+    '@/lib/support-push.mjs': await import('../lib/support-push.mjs'),
     'aws-amplify/auth': { fetchAuthSession: async () => current, signOut: async () => { throw new Error('Local sign out still required'); }, signIn() {}, confirmSignIn() {} },
     '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api: { setAuthToken() {}, admins: { me: async () => ({ id: 1, role: 'ADMIN', enableRegulatorMode: false }) } } },
     '@/lib/regulator-presentation': { adminPresentationReady: (profile) => Boolean(profile && typeof profile.enableRegulatorMode === 'boolean') }, '@/lib/revenue-reports': h,

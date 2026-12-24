@@ -9,3 +9,5 @@ npm-debug.log*
 .idea
 *.log
 .env
+
+/public/firebase-messaging-sw.js

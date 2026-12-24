@@ -1,0 +1,21 @@
+.bell {
+  position: relative; display: inline-grid; place-items: center; flex: none;
+  width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%;
+  color: var(--text); background: var(--surface); cursor: pointer; margin-right: .25rem;
+}
+.bell:hover, .bell:focus-visible, .list a:hover, .list a:focus-visible { color: var(--accent); background: var(--accent-soft); }
+.badge {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle;
+  color: white; background: #b42342; border-radius: 999px; padding: 0 .32rem; margin-left: .35rem;
+  font-size: .7rem; font-weight: 750; line-height: 1.15rem; min-width: 1.15rem; font-variant-numeric: tabular-nums;
+}
+.bell .badge { position: absolute; top: -.25rem; right: -.4rem; box-shadow: 0 0 0 2px var(--surface); }
+.settings { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; background: var(--bg); padding: .85rem; border-radius: .75rem; font-size: .85rem; line-height: 1.5; }
+.settings span { flex: 1 1 12rem; }
+.summary, .list a { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; font-size: .85rem; }
+.summary { color: var(--muted); }
+.summary b { color: var(--text); margin-left: .25rem; }
+.list { list-style: none; margin: 0; padding: 0; }
+.list a { padding: .85rem .3rem; text-decoration: none; color: var(--text); border-top: 1px solid var(--border); }
+.list time { color: var(--muted); font-size: .78rem; }
+.inbox { color: var(--accent); text-decoration: none; font-weight: 650; }

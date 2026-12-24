@@ -1,10 +1,32 @@
 # Support workspace
 
-`/dashboard/support` uses the existing support APIs and read/write permissions. Its default queue remains **All conversations**. Search, country/assignment filters, pagination, private notes, attachments and activity history remain available.
+The shared inbox at `/dashboard/support` opens on **All conversations**. Unrestricted STAFF, ASSISTANT, ADMIN and SUPER_ADMIN profiles can read, reply and attach files. Only ADMIN and SUPER_ADMIN can write internal notes, change status or assign an agent. The access token and profile must both authorize the action. Report-only profiles have no inbox access. STAFF land on the inbox and retain access to Business Tools customers.
+
+The bell opens a list of unread customer messages. The badge counts conversations across all queues, including those outside the current search. A focused, visible thread at the bottom acknowledges the latest displayed customer message for the team. A successful public reply also clears earlier alerts. Private notes and public replies have separate drafts. Changing roles clears the draft store.
+
+## Browser notifications
+
+Deploy the backend team inbox and browser push migrations and upgrade the notification worker and web instances before enabling the dashboard. Set `FIREBASE_ENABLED=true` on the worker and backend. For each environment, supply these public Firebase Web App values from the same project as that environment’s worker. Use local environment variables or the deployment build settings.
+
+```dotenv
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_VAPID_KEY=
+```
+
+Use the **public** Web Push VAPID key. Keep service accounts, the private key and server credentials out of the admin build. Run `npm ci` with development dependencies available at build time. Both `npm run dev` and `npm run build` bundle the messaging worker at `/firebase-messaging-sw.js`. Rebuild after public configuration changes. Serve over HTTPS or loopback. Missing settings or denied permissions leave the shared badge and notification list available.
+
+Open the bell and choose **Enable browser notifications**. This browser retains the preference for that admin. Closing a tab keeps delivery active. Sign-out removes the active binding and on the next sign-in the same admin can renew it. **Turn off** also forgets the preference. The worker stores a subscription ID, owner, expiry, locale and deduplication state. Notifications contain a generic translated message. Clicking opens the matching conversation through sign-in if needed.
+
+Verify delivery in DEV with two separate browser profiles and synthetic messages. Close the dashboard tabs in one profile, leave the browser running and send a message. Check the system alert and thread link. Read or reply in one profile and confirm the other badge clears on its next refresh. Test sign-out and revoked permission separately.
+
+## Conversation workspace
 
 The design follows the existing Fondeka web project's raised controls, soft accents, readable spacing and action feedback while keeping the admin theme, including dark mode. Read/replied inbox rows stay understated; unread rows receive a stronger name, accent marker and count. Country codes stay beside customer names, and unassigned labels do not occupy row space.
 
-The conversation uses a WhatsApp-inspired arrangement within Fondeka's palette: a muted, locally served decorative wallpaper, raised white incoming bubbles, sage outgoing bubbles with small tails, and timestamps below the message text. Sender names remain visible for support-team attribution. The header and rounded composer have separate elevation; the mobile send control is circular. Private notes retain their lock label and amber styling, distinct from customer-visible replies. The wallpaper follows theme colors and does not intercept scrolling or input. This is a presentation change; delivery, read state and other conversation behavior still come from the existing support flow.
+The conversation uses a WhatsApp-inspired arrangement within Fondeka's palette: a muted, locally served decorative wallpaper, raised white incoming bubbles, sage outgoing bubbles with small tails, and timestamps below the message text. Sender names remain visible for support-team attribution. The header and rounded composer have separate elevation; the mobile send control is circular. Private notes retain their lock label and amber styling, distinct from customer-visible replies. The wallpaper follows theme colors and does not intercept scrolling or input.
 
 On mobile, the workspace is portalled outside the dashboard layout and locks the background page's scroll. Its height and top offset follow the visual viewport, including keyboard resizing/panning. Only the list or message history scrolls. The composer grows within a bounded height, remains focusable while sending, and retains input focus when Send is tapped. Background styles and scroll position are restored when the workspace closes or returns to desktop sizing.
 

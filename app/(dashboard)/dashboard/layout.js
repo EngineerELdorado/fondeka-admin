@@ -10,6 +10,8 @@ import { isRegulatorRestrictedRoute } from '@/lib/regulator-presentation';
 import { canReadSandboxHistory } from '@/lib/business-api-sandbox';
 import { reportAccessReady, reportLanding, reportRouteAllowed, reportNavigation } from '@/lib/admin-report-access';
 import { DashboardNavigationContext } from '@/contexts/DashboardNavigationContext';
+import { supportId, supportPermissions } from '@/lib/support.mjs';
+import { SupportAlertsProvider, SupportBell, SupportBadge } from '@/components/SupportAlerts';
 import navStyles from './navigation.module.css';
 
 const navItems = [
@@ -90,7 +92,7 @@ const navItems = [
   { href: '/dashboard/kyc-caps', labelKey: 'layout.nav.kycCaps' },
   { href: '/dashboard/kyc-default-levels', labelKey: 'layout.nav.kycDefaults' },
   { href: '/dashboard/feature-flags', labelKey: 'layout.nav.featureFlags' },
-  { href: '/dashboard/support', labelKey: 'layout.nav.supportInbox', label: 'Customer service inbox', readRoles: ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT'], openInNewTab: true },
+  { href: '/dashboard/support', labelKey: 'layout.nav.supportInbox', label: 'Customer service inbox', readRoles: ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF'], openInNewTab: true },
   { href: '/dashboard/customer-service-visibility-policy', labelKey: 'layout.nav.customerServiceVisibility', label: 'Customer service visibility', readRoles: ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT'] },
   { href: '/dashboard/wallet-policy-config', labelKey: 'layout.nav.walletPolicyConfig' },
   { href: '/dashboard/guide-videos', labelKey: 'layout.nav.guideVideos' },
@@ -153,12 +155,19 @@ export default function DashboardLayout({ children }) {
   useEffect(() => {
     if (reportProfileReady && restrictedReports && !reportRouteAllowed(pathname, scopedAccess)) router.replace(reportLanding(scopedAccess));
   }, [reportProfileReady, restrictedReports, scopedAccess, pathname, router]);
+  const support = supportPermissions(session, adminProfile);
+  const staffLanding = support.staff && support.canRead && pathname === '/dashboard';
+  useEffect(() => {
+    if (staffLanding && !adminProfileLoading && !adminProfileError) router.replace('/dashboard/support');
+  }, [staffLanding, adminProfileLoading, adminProfileError, router]);
+
   const renderedNavItems = useMemo(() => {
     if (restrictedReports) return reportProfileReady ? reportNavigation(scopedAccess, locale) : [];
-    const baseItems = navItems.filter((item) => (!item.readRoles || adminGroups.some((role) => item.readRoles.includes(role))) && (!item.superAdminOnly || superAdminAuthority && Number.isSafeInteger(adminProfile?.id) && adminProfile.id > 0 && adminProfile.role === 'SUPER_ADMIN' && adminProfile.reportAccess?.restricted === false) && (!item.sandboxReadOnly || canReadSandboxHistory(session)) && ((item.href !== '/dashboard/admins' && !item.adminOnly) || canSeeAdminsMenu) && (enableRegulatorMode === false || !isRegulatorRestrictedRoute(item.href)));
+    if (support.staff) return navItems.filter(item => item.href === '/dashboard/businesses/customers' || (support.canRead && item.href === '/dashboard/support'));
+    const baseItems = navItems.filter((item) => (item.href !== '/dashboard/support' || support.canRead) && (!item.readRoles || adminGroups.some((role) => item.readRoles.includes(role))) && (!item.superAdminOnly || superAdminAuthority && Number.isSafeInteger(adminProfile?.id) && adminProfile.id > 0 && adminProfile.role === 'SUPER_ADMIN' && adminProfile.reportAccess?.restricted === false) && (!item.sandboxReadOnly || canReadSandboxHistory(session)) && ((item.href !== '/dashboard/admins' && !item.adminOnly) || canSeeAdminsMenu) && (enableRegulatorMode === false || !isRegulatorRestrictedRoute(item.href)));
     if (!showQaStubFailureModes) return baseItems;
     return [...baseItems, { href: '/dashboard/admin/stub-failure-modes', labelKey: 'layout.nav.stubFailureModes' }];
-  }, [adminGroups, superAdminAuthority, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session, adminProfile, restrictedReports, reportProfileReady, scopedAccess, locale]);
+  }, [support.canRead, support.staff, adminGroups, superAdminAuthority, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session, adminProfile, restrictedReports, reportProfileReady, scopedAccess, locale]);
   const userLabel = useMemo(() => {
     const payload = idTokenPayload || accessTokenPayload;
     return (
@@ -201,9 +210,10 @@ export default function DashboardLayout({ children }) {
   useEffect(() => {
     if (loading || !initialized) return;
     if (!isAuthenticated) {
-      router.replace('/login');
+      const id = supportId(new URLSearchParams(window.location.search).get('conversationId'));
+      router.replace(supportWorkspace ? '/login?inbox=1' + (id ? '&conversationId=' + id : '') : '/login');
     }
-  }, [isAuthenticated, loading, initialized, router]);
+  }, [isAuthenticated, loading, initialized, router, supportWorkspace]);
 
   const isActive = (href) => {
     return pathname === href || pathname.startsWith(`${href}/`);
@@ -245,6 +255,8 @@ export default function DashboardLayout({ children }) {
     </div>;
   }
   return (
+    <SupportAlertsProvider key={adminProfile.id} owner={adminProfile.id} enabled={support.canRead}
+      suspended={presentationBlocked} locale={locale}>
     <DashboardNavigationContext.Provider value={{ menuOpen, toggleMenu: () => setMenuOpen(value => !value) }}>
     <div className="dashboard-shell" style={{ minHeight: '100vh', display: 'flex', background: 'var(--bg)', color: 'var(--text)' }}>
       <aside
@@ -295,7 +307,7 @@ export default function DashboardLayout({ children }) {
                 fontWeight: isActive(item.href) ? 700 : 500
               }}
             >
-              {navLabel(item)}
+              {navLabel(item)}{item.href === '/dashboard/support' && <SupportBadge />}
             </Link>
           ))}
         </nav>
@@ -366,12 +378,13 @@ export default function DashboardLayout({ children }) {
                 <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
               </svg>
             </button>
-            <Link href={restrictedReports ? reportLanding(scopedAccess) : "/dashboard"} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', color: 'inherit', textDecoration: 'none' }}>
+            <Link href={restrictedReports ? reportLanding(scopedAccess) : support.staff ? "/dashboard/support" : "/dashboard"} style={{ display: 'inline-flex', alignItems: 'center', gap: '0.6rem', color: 'inherit', textDecoration: 'none' }}>
               <img src="/icon.svg" alt="Fondeka" width={26} height={26} style={{ borderRadius: '8px' }} />
               <span>{t('layout.appName')}</span>
             </Link>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <SupportBell />
             <span style={{ color: 'var(--muted)', display: 'inline-flex' }} aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
                 <path
@@ -393,7 +406,7 @@ export default function DashboardLayout({ children }) {
             <PreservedAdminPresentation blocked={presentationBlocked}>
               <Suspense fallback={<div className="card" role="status">Loading page…</div>}>
                 {/* Feature flags filters its own editors; preserve its expanded sections across mode changes. */}
-                {restrictedReports ? (reportRouteAllowed(pathname, scopedAccess) ? children : <div role="status">Loading reports…</div>) : (
+                {staffLanding ? null : restrictedReports ? (reportRouteAllowed(pathname, scopedAccess) ? children : <div role="status">Loading reports…</div>) : (
                 <RegulatorRouteBoundary key={pathname === '/dashboard/feature-flags' ? 'feature-flags' : String(adminProfile.enableRegulatorMode)}>
                   {children}
                 </RegulatorRouteBoundary>
@@ -405,5 +418,6 @@ export default function DashboardLayout({ children }) {
       </div>
     </div>
     </DashboardNavigationContext.Provider>
+    </SupportAlertsProvider>
   );
 }

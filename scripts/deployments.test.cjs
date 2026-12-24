@@ -144,6 +144,8 @@ test('Deployments navigation uses both the stored role and session authority, in
   const reports = await load('lib/admin-report-access.js');
   for (const [stored, token, visible] of [['SUPER_ADMIN', 'SUPER_ADMIN', true], ['ADMIN', 'SUPER_ADMIN', false], ['SUPER_ADMIN', 'ADMIN', false], ['ASSISTANT', 'ASSISTANT', false]]) {
     const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/layout.js'), { props: { children: null }, modules: {
+      '@/components/SupportAlerts': { SupportAlertsProvider: 'support-provider', SupportBadge: 'support-badge', SupportBell: 'support-bell' },
+      '@/lib/support.mjs': await import('../lib/support.mjs'),
       'next/link': { __esModule: true, default: 'a' }, 'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard' },
       '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession: async () => {}, session: session(token), adminProfile: { ...profile, role: stored, enableRegulatorMode: false }, enableRegulatorMode: false }) },
       '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: key => key }) }, '@/contexts/DashboardNavigationContext': { DashboardNavigationContext: { Provider: 'provider' } }, '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' }, '@/lib/regulator-presentation': { isRegulatorRestrictedRoute: () => false }, '@/lib/admin-report-access': reports, '@/lib/business-api-sandbox': { canReadSandboxHistory: () => false }, './navigation.module.css': { __esModule: true, default: {} }

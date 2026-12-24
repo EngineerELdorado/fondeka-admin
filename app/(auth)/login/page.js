@@ -2,7 +2,8 @@
 
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
-import { useMemo, useRef, useState } from 'react';
+import { supportPath } from '@/lib/support.mjs';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 const STEPS = Object.freeze({ EMAIL: 0, CODE: 1 });
 
@@ -29,6 +30,12 @@ export default function LoginPage() {
     return false;
   }, [email, code, step]);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const query = new URLSearchParams(window.location.search);
+    router.replace(query.get('inbox') === '1' ? supportPath(query.get('conversationId')) : '/dashboard');
+  }, [router, isAuthenticated]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError(null);
@@ -47,16 +54,12 @@ export default function LoginPage() {
       }
 
       await confirmEmailCode(code.trim());
-      router.push('/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign in.');
     }
   };
 
-  if (isAuthenticated) {
-    router.replace('/dashboard');
-    return null;
-  }
+  if (isAuthenticated) return null;
 
   return (
     <main style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
