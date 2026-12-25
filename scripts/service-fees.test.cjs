@@ -49,6 +49,9 @@ test('business CRUD is uncached, preserves false filters and null replacement fi
   global.fetch = async (url, init) => { calls.push({ url, init }); return init.method === 'DELETE' ? new Response(null, { status: 204 }) : Response.json(fee()); };
   await api.serviceFeeConfigs.list(new URLSearchParams({ page: '1', size: '20', active: 'false', productKey: '1:2' }));
   await api.serviceFeeConfigs.get(8); await api.serviceFeeConfigs.create({ ...fee(), id: undefined }); await api.serviceFeeConfigs.update(8, { ...fee(), action: null, productKey: null, productType: null }); await api.serviceFeeConfigs.remove(8);
+  await api.serviceFeeConfigs.create({ ...fee(), audience: 'RESELLER' });
+  assert.match(calls[5].url, /\/service-fee-configs\/merchant$/);
+  assert.match(calls[2].url, /\/service-fee-configs$/);
   assert.equal(new URL(calls[0].url, 'https://admin.local').searchParams.get('active'), 'false');
   assert.equal(JSON.parse(calls[3].init.body).productKey, null); assert.equal(calls[4].init.body, undefined);
   for (const call of calls) { assert.match(call.url, /\/admin-api\/service-fee-configs/); assert.equal(call.init.cache, 'no-store'); assert.equal(call.init.headers.Authorization, 'Bearer fees-token'); }
@@ -92,6 +95,48 @@ async function business(t, { role = 'ADMIN', rows = [fee()], list, write, get } 
   const review = async () => { table().columns.find((column) => column.key === 'actions').render(table().rows[0]).props.onClick(); await view.flush(); };
   return { view, state, table, review };
 }
+
+test('reseller-only free bundles do not create an API rule and remain visible after saving', async (t) => {
+  const { view, state, review } = await business(t, { rows: [] });
+  await view.click('New business rule');
+  view.change('Pricing audience', 'RESELLER');
+  view.change('Service', 'AIRTIME_AND_DATA');
+  view.change('Action', 'SEND_DATA_BUNDLES');
+  assert.match(view.text(), /All resellers/);
+  await view.click('Save business fee');
+  assert.equal(state.writes.length, 1);
+  const { audience, businessId, resellerAccountId, action, percentage } = state.writes[0].payload;
+  assert.deepEqual({ audience, businessId, resellerAccountId, action, percentage },
+    { audience: 'RESELLER', businessId: null, resellerAccountId: null, action: 'SEND_DATA_BUNDLES', percentage: 0 });
+  assert.equal(state.reads.at(-1).audience, 'RESELLER');
+  await review();
+  assert.equal(view.field('Pricing audience').props.disabled, true);
+  assert.equal(view.field('Reseller account ID (optional)').props.disabled, true);
+});
+
+test('API pricing uses a business ID independently of the reseller filter and validates IDs', async (t) => {
+  const { view, state } = await business(t, { rows: [] });
+  view.change('Pricing audience filter', 'RESELLER');
+  view.change('Reseller account ID filter', '9');
+  view.change('Pricing audience filter', 'BUSINESS_API');
+  view.change('Business ID filter', '22');
+  await view.click('Apply filters');
+  assert.equal(state.reads.at(-1).businessId, '22');
+  assert.equal(state.reads.at(-1).resellerAccountId, undefined);
+  await view.click('New business rule');
+  assert.equal(view.field('Business ID (optional)').props.value, '22');
+  view.change('Percentage (%)', '2');
+  view.change('Business ID (optional)', '-2');
+  await view.click('Save business fee');
+  assert.equal(state.writes.length, 0);
+  view.change('Business ID (optional)', '22');
+  await view.click('Save business fee');
+  assert.equal(state.writes[0].payload.businessId, 22);
+  assert.equal(state.writes[0].payload.percentage, 0.02);
+  assert.equal(state.writes[0].payload.resellerAccountId, null);
+  const h = await load('lib/service-fees.js');
+  assert.throws(() => h.serviceFeePayload({ ...h.emptyServiceFee(), audience: 'RESELLER', businessId: '23' }));
+});
 
 test('business editor displays human percentages, sends a full replacement and preserves explicit zero overrides', async (t) => {
   const { view, state, review } = await business(t); await review();
