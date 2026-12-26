@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
+import TableActions from '@/components/TableActions';
+import styles from './page.module.css';
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -36,6 +38,22 @@ const reasonDescriptions = {
   MISSING_BILLING_CURRENCY: 'Transaction was wallet-funded but has no billing currency.',
   INVALID_BILLING_AMOUNT: 'Transaction was wallet-funded but billing amount is missing or not positive.',
   BILL_PROVIDER_CURRENCY_MISMATCH: 'Bill provider mapping has a provider currency, but the transaction billing currency differs.'
+};
+
+const readableLabel = (value) => String(value || '').toLowerCase().replaceAll('_', ' ')
+  .replace(/^./, (letter) => letter.toUpperCase()).replace(/\b(tv|api)\b/g, (word) => word.toUpperCase());
+
+const reasonLabel = (reason) => {
+  if (reason === 'TRANSACTION_WALLET_CURRENCY_MISMATCH') return 'Wallet currency mismatch';
+  if (reason === 'BILL_PROVIDER_CURRENCY_MISMATCH') return 'Provider currency mismatch';
+  return readableLabel(reason);
+};
+
+const AccountName = ({ value }) => {
+  const name = String(value ?? '');
+  if (!name) return null;
+  const at = name.indexOf('@');
+  return <small>{at < 0 ? name : <>{name.slice(0, at)}<wbr />{name.slice(at)}</>}</small>;
 };
 
 const Modal = ({ title, onClose, children }) => (
@@ -105,8 +123,8 @@ const Badge = ({ value, tone }) => {
   if (!value) return '-';
   const resolved = tone || statusTone(value);
   return (
-    <span style={{ display: 'inline-flex', padding: '0.18rem 0.5rem', borderRadius: '999px', fontSize: '12px', fontWeight: 800, background: resolved.bg, color: resolved.fg }}>
-      {String(value)}
+    <span className={styles.badge} title={value} style={{ background: resolved.bg, color: resolved.fg }}>
+      {readableLabel(value)}
     </span>
   );
 };
@@ -115,17 +133,11 @@ const ReasonList = ({ reasons }) => {
   const list = Array.isArray(reasons) ? reasons : [];
   if (!list.length) return '-';
   return (
-    <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap' }}>
+    <ul className={styles.reasons}>
       {list.map((reason) => (
-        <span
-          key={reason}
-          title={reasonDescriptions[reason] || reason}
-          style={{ display: 'inline-flex', padding: '0.18rem 0.5rem', borderRadius: '999px', fontSize: '12px', fontWeight: 800, background: '#FEF2F2', color: '#B91C1C' }}
-        >
-          {reason}
-        </span>
+        <li key={reason} title={reasonDescriptions[reason] || reason}>{reasonLabel(reason)}</li>
       ))}
-    </div>
+    </ul>
   );
 };
 
@@ -168,10 +180,11 @@ export default function WalletCurrencyAuditPage() {
     setError(null);
     try {
       const res = await api.walletCurrencyAudit.violations(buildQuery());
+      const meta = typeof res?.page === 'object' && res.page ? res.page : res;
       setRows(normalizeList(res));
       setPageMeta({
-        totalElements: typeof res?.totalElements === 'number' ? res.totalElements : null,
-        totalPages: typeof res?.totalPages === 'number' ? res.totalPages : null
+        totalElements: typeof meta?.totalElements === 'number' ? meta.totalElements : null,
+        totalPages: typeof meta?.totalPages === 'number' ? meta.totalPages : null
       });
     } catch (err) {
       setRows([]);
@@ -263,78 +276,86 @@ export default function WalletCurrencyAuditPage() {
 
   const columns = useMemo(() => [
     {
-      key: 'internalReference',
-      label: 'Reference',
-      render: (row) => row.transactionId ? (
-        <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`} style={{ color: 'var(--accent)', fontWeight: 800 }}>
-          {row.internalReference || row.transactionId}
-        </Link>
-      ) : row.internalReference || row.externalReference || row.operatorReference || '-'
-    },
-    {
-      key: 'accountReference',
-      label: 'Account',
-      render: (row) => row.accountId ? (
-        <div style={{ display: 'grid', gap: '0.1rem' }}>
-          <Link href={`/dashboard/accounts/accounts/${row.accountId}`} style={{ color: 'var(--accent)', fontWeight: 700 }}>
-            {row.accountReference || `Account ${row.accountId}`}
-          </Link>
-          <span style={{ color: 'var(--muted)', fontSize: '12px' }}>{row.username || row.userReference || '-'}</span>
-        </div>
-      ) : '-'
-    },
-    {
-      key: 'action',
-      label: 'Action',
+      key: 'internalReference', label: 'Transaction', width: '10rem', minWidth: '10.5rem', priority: 0,
       render: (row) => (
-        <div style={{ display: 'grid', gap: '0.1rem' }}>
-          <span style={{ fontWeight: 700 }}>{row.action || '-'}</span>
-          <span style={{ color: 'var(--muted)', fontSize: '12px' }}>{row.service || '-'}</span>
-        </div>
+        <span className={`${styles.stack} ${styles.transaction}`}>
+          {row.transactionId ? (
+            <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`}>
+              {row.internalReference || row.transactionId}
+            </Link>
+          ) : <strong>{row.internalReference || row.externalReference || row.operatorReference || '—'}</strong>}
+          <small>{formatDateTime(row.createdAt)}</small>
+          <Badge value={row.status} />
+        </span>
       )
     },
-    { key: 'status', label: 'Status', render: (row) => <Badge value={row.status} /> },
     {
-      key: 'wallet',
-      label: 'Wallet',
+      key: 'accountReference', label: 'Account', width: '14rem', minWidth: '9rem', priority: 2,
       render: (row) => (
-        <div style={{ display: 'grid', gap: '0.1rem' }}>
-          <span>{row.fiatWalletCurrency || '-'}</span>
-          <span style={{ color: 'var(--muted)', fontSize: '12px' }}>{row.fiatWalletBalanceEffect || '-'}</span>
-        </div>
+        <span className={styles.stack}>
+          {row.accountId ? (
+            <Link href={`/dashboard/accounts/accounts/${row.accountId}`}>{row.accountReference || `Account ${row.accountId}`}</Link>
+          ) : <strong>{row.accountReference || '—'}</strong>}
+          <AccountName value={row.username || row.userReference} />
+        </span>
       )
     },
-    { key: 'amount', label: 'Transaction amount', render: (row) => formatAmount(row.amount, row.currency) },
-    { key: 'billingAmount', label: 'Billing amount', render: (row) => formatAmount(row.billingAmount, row.billingCurrency) },
-    { key: 'expectedProviderCurrency', label: 'Expected provider currency', render: (row) => row.expectedProviderCurrency || '-' },
-    { key: 'violationReasons', label: 'Violation reasons', render: (row) => <ReasonList reasons={row.violationReasons} /> },
-    { key: 'reviewStatus', label: 'Review status', render: (row) => <Badge value={row.reviewStatus || 'OPEN'} tone={reviewStatusTone(row.reviewStatus)} /> },
-    { key: 'createdAt', label: 'Created', render: (row) => formatDateTime(row.createdAt) },
     {
-      key: 'actions',
-      label: 'Actions',
+      key: 'action', label: 'Activity', width: '15rem', minWidth: '7.75rem', priority: 3,
+      render: (row) => (
+        <span className={styles.stack}>
+          <span title={row.action}>{readableLabel(row.action) || '—'}</span>
+          {row.service && <small title={row.service}>{readableLabel(row.service)}</small>}
+        </span>
+      )
+    },
+    {
+      key: 'amount', label: <span className={styles.moneyHeading}>Amount</span>, width: '7rem', priority: 0,
+      render: (row) => (
+        <span className={styles.money}>
+          <strong>{formatAmount(row.amount, row.currency)}</strong>
+          <small>Wallet {row.fiatWalletCurrency || '—'}{row.fiatWalletBalanceEffect && ` · ${readableLabel(row.fiatWalletBalanceEffect)}`}</small>
+        </span>
+      )
+    },
+    {
+      key: 'billingAmount', label: <span className={styles.moneyHeading}>Billing</span>, width: '7rem', priority: 0,
+      render: (row) => (
+        <span className={styles.money}>
+          <strong>{formatAmount(row.billingAmount, row.billingCurrency)}</strong>
+          <small title="Expected provider currency">Expected {row.expectedProviderCurrency || '—'}</small>
+        </span>
+      )
+    },
+    { key: 'violationReasons', label: 'Violations', width: '9.5rem', priority: 0, render: (row) => <ReasonList reasons={row.violationReasons} /> },
+    {
+      key: 'reviewStatus', label: 'Review', width: '6.5rem', minWidth: '6.75rem', priority: 0,
       render: (row) => {
         const pending = Boolean(reviewPendingByTransactionId[row.transactionId]);
         const reviewStatus = String(row.reviewStatus || 'OPEN').toUpperCase();
         return (
-          <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn-neutral btn-sm" onClick={() => setSelected(row)}>View</button>
-            {row.transactionId && <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`} className="btn-neutral btn-sm">View transaction</Link>}
-            <button type="button" className="btn-neutral btn-sm" onClick={() => setSelected(row)}>Provider events</button>
-            {reviewStatus === 'OPEN' ? (
-              <>
-                <button type="button" className="btn-success btn-sm" disabled={pending} onClick={() => handleReview(row, 'REVIEWED')}>
-                  {pending ? 'Saving...' : 'Mark reviewed'}
+          <div className={styles.review}>
+            <Badge value={reviewStatus} tone={reviewStatusTone(reviewStatus)} />
+            <TableActions>
+              <button type="button" className="btn-neutral btn-sm" onClick={() => setSelected(row)}>View</button>
+              {row.transactionId && <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`} className="btn-neutral btn-sm">View transaction</Link>}
+              {row.accountId && <Link href={`/dashboard/accounts/accounts/${row.accountId}`} className="btn-neutral btn-sm">View account</Link>}
+              <button type="button" className="btn-neutral btn-sm" onClick={() => setSelected(row)}>Provider events</button>
+              {reviewStatus === 'OPEN' ? (
+                <>
+                  <button type="button" className="btn-success btn-sm" disabled={pending} onClick={() => handleReview(row, 'REVIEWED')}>
+                    {pending ? 'Saving...' : 'Mark reviewed'}
+                  </button>
+                  <button type="button" className="btn-neutral btn-sm" disabled={pending} onClick={() => handleReview(row, 'IGNORED')}>
+                    Ignore
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn-danger btn-sm" disabled={pending} onClick={() => handleClearReview(row)}>
+                  {pending ? 'Saving...' : 'Reopen'}
                 </button>
-                <button type="button" className="btn-neutral btn-sm" disabled={pending} onClick={() => handleReview(row, 'IGNORED')}>
-                  Ignore
-                </button>
-              </>
-            ) : (
-              <button type="button" className="btn-danger btn-sm" disabled={pending} onClick={() => handleClearReview(row)}>
-                {pending ? 'Saving...' : 'Reopen'}
-              </button>
-            )}
+              )}
+            </TableActions>
           </div>
         );
       }
@@ -350,14 +371,12 @@ export default function WalletCurrencyAuditPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <div style={{ display: 'grid', gap: '0.2rem' }}>
-          <div style={{ fontWeight: 800, fontSize: '20px' }}>Wallet Currency Audit</div>
-          <div style={{ color: 'var(--muted)' }}>Read-only audit for wallet-funded transactions that violate currency contract expectations.</div>
-        </div>
+      <div className={`card ${styles.header}`}>
+        <h1>Wallet Currency Audit</h1>
         <button type="button" className="btn-neutral btn-sm" onClick={fetchRows} disabled={loading}>
           {loading ? 'Refreshing...' : 'Refresh'}
         </button>
+        <p>Check wallet payments for currency mismatches and invalid billing amounts.</p>
       </div>
 
       <div className="card">
@@ -376,7 +395,7 @@ export default function WalletCurrencyAuditPage() {
                 setPage(0);
               }}
             >
-              {status}
+              {readableLabel(status)}
             </button>
           ))}
           {Object.keys(reasonDescriptions).map((reason) => (
@@ -391,7 +410,7 @@ export default function WalletCurrencyAuditPage() {
                 setPage(0);
               }}
             >
-              {reason}
+              {reasonLabel(reason)}
             </button>
           ))}
         </div>
@@ -404,7 +423,7 @@ export default function WalletCurrencyAuditPage() {
             <label htmlFor="action">Action</label>
             <select id="action" value={filters.action} onChange={(e) => setFilters((prev) => ({ ...prev, action: e.target.value }))}>
               {actionOptions.map((action) => (
-                <option key={action || 'all'} value={action}>{action || 'All actions'}</option>
+                <option key={action || 'all'} value={action}>{readableLabel(action) || 'All actions'}</option>
               ))}
             </select>
           </div>
@@ -416,9 +435,9 @@ export default function WalletCurrencyAuditPage() {
             <label htmlFor="reviewStatus">Review status</label>
             <select id="reviewStatus" value={filters.reviewStatus} onChange={(e) => setFilters((prev) => ({ ...prev, reviewStatus: e.target.value }))}>
               <option value="">All review statuses</option>
-              <option value="OPEN">OPEN</option>
-              <option value="REVIEWED">REVIEWED</option>
-              <option value="IGNORED">IGNORED</option>
+              <option value="OPEN">Open</option>
+              <option value="REVIEWED">Reviewed</option>
+              <option value="IGNORED">Ignored</option>
             </select>
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
@@ -426,7 +445,7 @@ export default function WalletCurrencyAuditPage() {
             <select id="reason" value={filters.reason} onChange={(e) => setFilters((prev) => ({ ...prev, reason: e.target.value }))}>
               <option value="">All reasons</option>
               {Object.keys(reasonDescriptions).map((reason) => (
-                <option key={reason} value={reason}>{reason}</option>
+                <option key={reason} value={reason}>{reasonLabel(reason)}</option>
               ))}
             </select>
           </div>
@@ -453,24 +472,27 @@ export default function WalletCurrencyAuditPage() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap', color: 'var(--muted)', fontSize: '13px' }}>
         <span>
-          {visibleRows.length} visible violation{visibleRows.length === 1 ? '' : 's'}
-          {pageMeta.totalElements !== null ? ` / ${pageMeta.totalElements} returned by backend filters` : ''}
+          {visibleRows.length} violation{visibleRows.length === 1 ? '' : 's'} on this page
         </span>
-        <span>Review actions only update audit metadata. They do not block, retry, or mutate payments.</span>
+        <span>Review actions only change the audit record. Payments are unaffected.</span>
       </div>
 
-      <DataTable
-        columns={columns}
-        rows={visibleRows}
-        page={page}
-        pageSize={size}
-        totalPages={appliedFilters.reviewStatus || appliedFilters.reason ? null : pageMeta.totalPages}
-        totalElements={appliedFilters.reviewStatus || appliedFilters.reason ? null : pageMeta.totalElements}
-        onPageChange={setPage}
-        canPrev={canPrev}
-        canNext={canNext}
-        emptyLabel={loading ? 'Loading wallet currency violations...' : 'No wallet currency violations found'}
-      />
+      <div className={styles.auditTable}>
+        <DataTable
+          columns={columns}
+          rows={visibleRows}
+          showIndex={false}
+          showAccountQuickNav={false}
+          page={page}
+          pageSize={size}
+          totalPages={pageMeta.totalPages}
+          totalElements={appliedFilters.reviewStatus || appliedFilters.reason ? null : pageMeta.totalElements}
+          onPageChange={setPage}
+          canPrev={canPrev}
+          canNext={canNext}
+          emptyLabel={loading ? 'Loading wallet currency violations...' : 'No wallet currency violations found'}
+        />
+      </div>
 
       {selected && (
         <Modal title={`Wallet currency violation ${selected.internalReference || selected.transactionId || ''}`} onClose={() => setSelected(null)}>

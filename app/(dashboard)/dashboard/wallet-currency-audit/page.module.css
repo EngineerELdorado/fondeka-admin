@@ -1,0 +1,144 @@
+.header {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: .3rem .75rem;
+}
+
+.header h1, .header p { margin: 0; }
+.header p { grid-column: 1 / -1; color: var(--muted); font-size: var(--font-small); }
+
+.auditTable :global(.responsive-table) th {
+  background: var(--bg);
+  font-size: var(--font-small) !important;
+  font-weight: 650;
+}
+
+.auditTable :global(.responsive-table) :is(td, th) {
+  padding-block: .8rem !important;
+}
+
+.auditTable :global(.responsive-table-container[data-layout='table']) > :global(.responsive-table) td {
+  vertical-align: top;
+}
+
+.auditTable :global(.responsive-table) tbody tr:hover {
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+}
+
+/* Allow the audit fields to wrap independently of the shared single-line cells. */
+.auditTable :global(.responsive-table-container[data-layout='table']) td :is(.stack, .money, .reasons, .badge),
+.auditTable :global(.responsive-table-container[data-layout='table']) td .stack > *,
+.auditTable :global(.responsive-table-container[data-layout='table']) td .money small {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.stack, .money, .reasons {
+  display: grid;
+  line-height: 1.35;
+  gap: .3rem;
+}
+
+.stack { justify-items: start; }
+.auditTable :global(.responsive-table-container[data-layout='table']) td .stack { max-width: 12rem; }
+.stack a { color: var(--accent); font-weight: 700; }
+.stack a:hover { text-decoration: underline; }
+.stack small, .money small { color: var(--muted); }
+.auditTable th .moneyHeading { display: block; text-align: right; }
+.money { font-variant-numeric: tabular-nums; text-align: right; }
+.money strong { font-weight: 650; }
+.review { display: grid; justify-items: start; gap: .45rem; }
+
+.reasons {
+  margin: 0;
+  max-width: 16rem;
+  padding-left: 1rem;
+  font-weight: 550;
+  gap: .45rem;
+}
+
+.reasons li::marker { color: var(--danger); }
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.badge, .auditTable :global(.responsive-table) td .badge { font-size: .8125rem !important; }
+
+@container (max-width: 56rem) {
+  .auditTable :global(.responsive-table) :is(th, td) { padding-inline: .4rem !important; }
+  .auditTable .reasons { font-size: var(--font-small); }
+  .auditTable :global(.responsive-table-container[data-layout='table']) td .money strong {
+    white-space: normal !important;
+    overflow-wrap: normal;
+  }
+}
+
+@container (max-width: 40rem) {
+  .auditTable :global(.responsive-table) {
+    display: block;
+    min-width: 0 !important;
+  }
+
+  .auditTable thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .auditTable tbody { display: block; }
+  .auditTable tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .9rem;
+    padding-block: 1rem;
+    align-items: start;
+  }
+
+  .auditTable :global(.responsive-table) tbody td {
+    display: block;
+    padding: 0 !important;
+  }
+
+  .auditTable td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: .8rem;
+    font-weight: 600;
+    margin-bottom: .25rem;
+  }
+
+  .auditTable td:is([data-full-width], :has(.transaction, .reasons, .review)) { grid-column: 1 / -1; }
+  .auditTable td:is([data-full-width], :has(.transaction))::before { display: none; }
+  .auditTable :global(.responsive-table-container[data-layout='table']) td .transaction {
+    grid-template-columns: 1fr auto;
+    max-width: none;
+  }
+  .transaction small { grid-column: 1; }
+  .transaction .badge { grid-column: 2; grid-row: 1 / 3; align-self: center; max-width: 7rem; }
+  .auditTable .money { text-align: left; }
+  .auditTable :global(.responsive-table) tbody td:has(.review) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: .5rem;
+    align-items: center;
+  }
+  .auditTable td:has(.review)::before { margin: 0; }
+  .auditTable .review { display: flex; justify-content: space-between; align-items: center; }
+  .auditTable .reasons { max-width: none; padding-left: 1.1rem; }
+}
+
+@media (max-width: 600px) {
+  .auditTable :global(.table-pagination__actions) { width: 100%; justify-content: flex-end; }
+  .auditTable :global(.table-columns) { margin-right: auto; }
+  .auditTable :global(.table-columns__menu) { left: 0; right: auto; }
+}
