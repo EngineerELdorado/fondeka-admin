@@ -180,6 +180,15 @@ function BusinessDetails({ businessId }) {
     {error ? <div className="alert alert-error" role="alert">{error}</div> : null}{info ? <div className="alert alert-success" role="status">{info}</div> : null}
     {business && !notFound ? <><div className={styles.actions}><ReviewBadge>{formatEnum(business.status)}</ReviewBadge><ReviewBadge tone={business.kybStatus === 'APPROVED' ? 'success' : 'warning'}>KYB · {formatEnum(business.kybStatus)}</ReviewBadge></div><div className={styles.tabs} role="tablist" aria-label="Business sections">{[['overview', 'Overview & statuses'], ['stores', 'Stores & products'], ['api', 'LIVE API access'], ['credentials', 'Credentials']].map(([value, label]) => <button type="button" key={value} role="tab" tabIndex={tab === value ? 0 : -1} onKeyDown={(event) => commerceTabKey(event, ['overview', 'stores', 'api', 'credentials'], tab, setTab)} id={`business-tab-${value}`} aria-controls={`business-panel-${value}`} aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div></> : null}
     {business && !notFound && tab === 'stores' ? <div role="tabpanel" id="business-panel-stores" aria-labelledby="business-tab-stores"><BusinessStores key={business.id} businessId={business.id} /></div> : null}
+    {business && !notFound && canManageBusiness && tab === 'api' ? (
+      <div className={`card ${styles.heading}`}>
+        <div>
+          <h2>Payment API verification</h2>
+          <p>Check document requirements for new LIVE payouts. Collections follow their existing rules.</p>
+        </div>
+        <Link className="btn-neutral" href={`/dashboard/businesses/verification?businessId=${encodeURIComponent(business.id)}`}>View verification →</Link>
+      </div>
+    ) : null}
     {notFound ? <div className="card"><strong>Business not found</strong><p>This Business is no longer available.</p><Link href="/dashboard/businesses">Return to the Business directory</Link></div> : null}
     {business && !notFound ? <section hidden={tab !== 'api'} role="tabpanel" id="business-panel-api" aria-labelledby="business-tab-api" className="card" style={{ display: tab === 'api' ? 'grid' : 'none', gap: '0.85rem', minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>

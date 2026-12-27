@@ -59,6 +59,7 @@ const navItems = [
   { href: '/dashboard/businesses', labelKey: 'layout.nav.businesses', label: 'Businesses' },
   { href: '/dashboard/business-api/sandbox-transactions', labelKey: 'layout.nav.businessApiSandbox', label: 'Business API sandbox history', sandboxReadOnly: true },
   { href: '/dashboard/businesses/customers', labelKey: 'layout.nav.businessToolsCustomers', label: 'Business Tools Customers' },
+  { href: '/dashboard/businesses/verification', labelKey: 'layout.nav.paymentApiVerification', label: 'Payment API verification', readRoles: ['ADMIN', 'SUPER_ADMIN'] },
   { href: '/dashboard/businesses/plans', labelKey: 'layout.nav.businessToolsPlans', label: 'Business Tools Plans' },
   { href: '/dashboard/businesses/migration', labelKey: 'layout.nav.businessToolsMigration', label: 'Business Tools Migration' },
   { href: '/dashboard/commerce/stores', labelKey: 'layout.nav.commerceStores', label: 'Commerce Stores' },

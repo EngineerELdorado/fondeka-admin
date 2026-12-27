@@ -31,6 +31,7 @@ test('Business Tools customers stays in the menu for every admin role without op
     await view.flush();
     const links = view.nodes().filter((node) => node.type === 'a').map((node) => node.props.href);
     assert.ok(links.includes('/dashboard/businesses/customers'), role);
+    assert.equal(links.includes('/dashboard/businesses/verification'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
     assert.equal(links.includes('/dashboard/admins'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
     assert.equal(links.includes('/dashboard/bills/osmose'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
     assert.equal(links.includes('/dashboard/payout-failover'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
