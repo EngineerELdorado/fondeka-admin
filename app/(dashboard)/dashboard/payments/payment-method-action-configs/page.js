@@ -2,63 +2,19 @@
 
 import { useCatalogCodes } from '@/lib/use-catalog-codes';
 import { CRYPTO_ASSETS } from '@/lib/crypto-catalog';
+import { TRANSACTION_ACTIONS, transactionActionOption } from '@/lib/transaction-actions';
+import { CatalogSelect } from '@/components/CatalogSelect';
 
 import { PresentationSelect, NonRegulatorContent, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
 
 import { regulatorVisibleFields, isRegulatorRestrictedRecord } from '@/lib/regulator-presentation';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useLocale } from '@/contexts/LocaleContext';
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
-
-const actionOptions = [
-  'FUND_WALLET',
-  'WITHDRAW_FROM_WALLET',
-  'PERSONAL_SAVING_DEPOSIT',
-  'PERSONAL_SAVING_WITHDRAWAL',
-  'PERSONAL_SAVING_INTEREST_PAYOUT',
-  'GROUP_SAVING_CONTRIBUTION',
-  'GROUP_SAVING_PAYOUT',
-  'GROUP_SAVING_ROUND_DISTRIBUTION',
-  'REFUND_TO_WALLET',
-  'BONUS',
-  'MANUAL_ADJUSTMENT',
-  'PAY_INTERNET_BILL',
-  'PAY_TV_SUBSCRIPTION',
-  'PAY_ELECTRICITY_BILL',
-  'PAY_WATER_BILL',
-  'LOAN_REQUEST',
-  'LOAN_DISBURSEMENT',
-  'REPAY_LOAN',
-  'FUND_CARD',
-  'WITHDRAW_FROM_CARD',
-  'BUY_CARD',
-  'ORDER_BANK_ACCOUNT',
-  'CARD_ONLINE_PAYMENT',
-  'CARD_PAYMENT_REVERSAL',
-  'CARD_MAINTENANCE',
-  'BUY_CRYPTO',
-  'CONVERT_FIAT',
-  'SELL_CRYPTO',
-  'RECEIVE_CRYPTO',
-  'SEND_CRYPTO',
-  'SWAP_CRYPTO',
-  'REQUEST_PAYMENT',
-  'PAY_REQUEST',
-  'COMMERCE_CHECKOUT_PAYMENT',
-  'CREATE_COMMERCE_STORE',
-  'SETTLEMENT',
-  'E_SIM_PURCHASE',
-  'E_SIM_TOPUP',
-  'SEND_AIRTIME',
-  'SEND_DATA_BUNDLES',
-  'BUY_GIFT_CARD',
-  'PAY_NETFLIX',
-  'INTER_TRANSFER',
-  'OTHER'
-].sort();
 
 const paymentMethodTypeOptions = ['MOBILE_MONEY', 'CRYPTO', 'BALANCE', 'CREDIT', 'AIRTIME', 'BANK'];
 
@@ -272,7 +228,11 @@ const MultiSelect = ({ label, options, values, onChange, helperText }) => (
 );
 
 export default function PaymentMethodActionConfigsPage() {
+  const { locale } = useLocale();
+  const { enableRegulatorMode } = useAuth();
   const [rows, setRows] = useState([]);
+  const [revision, setRevision] = useState(0);
+  const refreshRows = () => setRevision((value) => value + 1);
   const [accounts, setAccounts] = useState([]);
   const [viewMode, setViewMode] = useState('global');
   const [selectedAccountId, setSelectedAccountId] = useState('');
@@ -291,6 +251,11 @@ export default function PaymentMethodActionConfigsPage() {
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [filters, setFilters] = useState({ action: '', countryCode: '', active: '' });
   const [appliedFilters, setAppliedFilters] = useState({ action: '', countryCode: '', active: '' });
+  const { options: actionCodes } = useCatalogCodes('transactionActions', 'action', TRANSACTION_ACTIONS, [
+    draft.action, filters.action, appliedFilters.action, rows.map((row) => row.action)
+  ]);
+  const actionOptions = actionCodes.map((code) => transactionActionOption(code, locale));
+  const allActions = locale === 'fr' ? 'Toutes les actions' : 'All actions';
 
   const typeConflicts = useMemo(
     () => draft.includeTypes.filter((type) => draft.excludeTypes.includes(type)),
@@ -307,41 +272,31 @@ export default function PaymentMethodActionConfigsPage() {
 
   const canSave = typeConflicts.length === 0 && nameConflicts.length === 0 && countryCodeValid;
 
-  const fetchRows = async () => {
+  // The server only filters by account. Scope and filter the full set before paginating.
+  useEffect(() => {
+    let current = true;
+    setError(null);
+    setRows([]);
     if (viewMode === 'account' && !selectedAccountId) {
-      setRows([]);
+      setLoading(false);
       return;
     }
     setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams();
-      params.set('page', String(page));
-      params.set('size', String(size));
-      if (viewMode === 'account' && selectedAccountId) {
-        params.set('accountId', String(Number(selectedAccountId)));
-      }
-      Object.entries(appliedFilters).forEach(([key, value]) => {
-        if (value === '' || value === null || value === undefined) return;
-        params.set(key, String(value));
-      });
-      const res = await api.paymentMethodActionConfigs.list(params);
-      const list = Array.isArray(res) ? res : res?.content || [];
-      if (viewMode === 'global') {
-        setRows((list || []).filter((item) => item?.accountId === null || item?.accountId === undefined));
-      } else {
-        setRows((list || []).filter((item) => Number(item?.accountId) === Number(selectedAccountId)));
-      }
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchRows();
-  }, [page, size, appliedFilters, viewMode, selectedAccountId]); // eslint-disable-line react-hooks/exhaustive-deps
+    const params = new URLSearchParams();
+    if (viewMode === 'account') params.set('accountId', selectedAccountId);
+    api.paymentMethodActionConfigs.listAll(params).then((list) => {
+      if (!current) return;
+      setRows(list.filter((row) => {
+        if (enableRegulatorMode !== false && isRegulatorRestrictedRecord(row)) return false;
+        return viewMode === 'global' ? row.accountId == null : Number(row.accountId) === Number(selectedAccountId);
+      }));
+    }).catch((err) => {
+      if (current) setError(err.message);
+    }).finally(() => {
+      if (current) setLoading(false);
+    });
+    return () => { current = false; };
+  }, [viewMode, selectedAccountId, revision, enableRegulatorMode]);
 
   useEffect(() => {
     const loadAccounts = async () => {
@@ -358,12 +313,14 @@ export default function PaymentMethodActionConfigsPage() {
 
   const columns = [
     { key: 'id', label: 'ID' },
-    { key: 'owner', label: 'Owner', render: (row) => resolveOwnerLabel(row) },
-    { key: 'scope', label: 'Scope', render: (row) => resolveScope(row) },
-    { key: 'action', label: 'Action', render: (row) => row.action || '—' },
-    { key: 'countryCode', label: 'Country', render: (row) => row.countryCode || '—' },
-    { key: 'rank', label: 'Rank' },
+    { key: 'action', label: 'Action', priority: 1, width: '15rem', render: (row) => row.action
+      ? <span title={row.action}>{transactionActionOption(row.action, locale).name}</span>
+      : allActions },
+    { key: 'countryCode', label: 'Country', priority: 1, width: '6rem', render: (row) => row.countryCode || '—' },
+    { key: 'rank', label: 'Rank', priority: 2 },
     { key: 'active', label: 'Active' },
+    { key: 'owner', label: 'Owner', priority: 3, render: (row) => resolveOwnerLabel(row) },
+    { key: 'scope', label: 'Scope', render: (row) => resolveScope(row) },
     { key: 'includeTypes', label: 'Include Types', render: (row) => formatList(row.includeTypes) },
     { key: 'excludeTypes', label: 'Exclude Types', render: (row) => formatList(row.excludeTypes) },
     { key: 'showCountrySelectorForCollection', label: 'Collection country selector', render: (row) => formatTriState(row.showCountrySelectorForCollection) },
@@ -388,9 +345,15 @@ export default function PaymentMethodActionConfigsPage() {
   ];
 
   const sortedRows = useMemo(() => {
-    const arr = [...rows];
+    const { action, countryCode, active } = appliedFilters;
+    const arr = rows.filter((row) =>
+      (!action || row.action === action) &&
+      (!countryCode || row.countryCode === countryCode) &&
+      (active === '' || String(row.active) === active)
+    );
     if (arrangeBy === 'action') {
-      arr.sort((a, b) => (a.action || '').localeCompare(b.action || ''));
+      const name = (row) => row.action ? transactionActionOption(row.action, locale).name : '';
+      arr.sort((a, b) => name(a).localeCompare(name(b), locale));
     } else if (arrangeBy === 'country') {
       arr.sort((a, b) => (a.countryCode || '').localeCompare(b.countryCode || ''));
     } else if (arrangeBy === 'scope') {
@@ -401,7 +364,10 @@ export default function PaymentMethodActionConfigsPage() {
       arr.sort((a, b) => Number(b.rank || 0) - Number(a.rank || 0));
     }
     return arr;
-  }, [rows, arrangeBy]);
+  }, [rows, arrangeBy, appliedFilters, locale]);
+  const pageSize = Math.max(1, Math.floor(size));
+  const totalPages = Math.max(1, Math.ceil(sortedRows.length / pageSize));
+  const currentPage = Math.min(page, totalPages - 1);
 
   const openCreate = () => {
     setDraft({
@@ -457,7 +423,7 @@ export default function PaymentMethodActionConfigsPage() {
       await api.paymentMethodActionConfigs.create(payload);
       setInfo('Created payment method action config.');
       setShowCreate(false);
-      fetchRows();
+      refreshRows();
     } catch (err) {
       setError(err.message);
     }
@@ -480,7 +446,7 @@ export default function PaymentMethodActionConfigsPage() {
       await api.paymentMethodActionConfigs.update(selected.id, payload);
       setInfo(`Updated action config ${selected.id}.`);
       setShowEdit(false);
-      fetchRows();
+      refreshRows();
     } catch (err) {
       setError(err.message);
     }
@@ -494,7 +460,7 @@ export default function PaymentMethodActionConfigsPage() {
       const nextRank = Number(row.rank || 0) + delta;
       await api.paymentMethodActionConfigs.update(row.id, toUpdatePayloadFromRow(row, { rank: nextRank }));
       setInfo(`Updated rank for ${row.id} to ${nextRank}.`);
-      fetchRows();
+      refreshRows();
     } catch (err) {
       setError(err.message);
     }
@@ -509,11 +475,29 @@ export default function PaymentMethodActionConfigsPage() {
       await api.paymentMethodActionConfigs.remove(id);
       setInfo(`Deleted action config ${id}.`);
       setConfirmDelete(null);
-      fetchRows();
+      refreshRows();
     } catch (err) {
       setError(err.message);
     }
   };
+
+  const renderActionSelect = (id, value, setValues, emptyLabel) => (
+    <CatalogSelect
+      id={id}
+      kind="action"
+      records={actionOptions}
+      value={value}
+      onChange={(event) => {
+        const action = event.target.value;
+        setValues((previous) => ({ ...previous, action }));
+      }}
+    >
+      <option value="">{emptyLabel}</option>
+      {actionOptions.map((option) => (
+        <option key={option.value} value={option.value}>{option.name}</option>
+      ))}
+    </CatalogSelect>
+  );
 
   const renderForm = () => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
@@ -525,12 +509,7 @@ export default function PaymentMethodActionConfigsPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '0.75rem' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <label htmlFor="action">Action</label>
-          <PresentationSelect id="action" value={draft.action} onChange={(e) => setDraft((p) => ({ ...p, action: e.target.value }))}>
-            <option value="">Global (all actions)</option>
-            {actionOptions.map((action) => (
-              <option data-regulator-restricted={isRegulatorRestrictedRecord(action)} key={action} value={action}>{action}</option>
-            ))}
-          </PresentationSelect>
+          {renderActionSelect('action', draft.action, setDraft, locale === 'fr' ? 'Global (toutes les actions)' : 'Global (all actions)')}
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <label htmlFor="countryCode">Country Code</label>
@@ -673,11 +652,11 @@ export default function PaymentMethodActionConfigsPage() {
 
   const activeFilterChips = useMemo(() => {
     const chips = [];
-    if (appliedFilters.action) chips.push({ key: 'action', label: `Action: ${appliedFilters.action}` });
+    if (appliedFilters.action) chips.push({ key: 'action', label: `Action: ${transactionActionOption(appliedFilters.action, locale).name}` });
     if (appliedFilters.countryCode) chips.push({ key: 'countryCode', label: `Country: ${appliedFilters.countryCode}` });
     if (appliedFilters.active !== '') chips.push({ key: 'active', label: `Active: ${appliedFilters.active === 'true' ? 'Yes' : 'No'}` });
     return chips;
-  }, [appliedFilters]);
+  }, [appliedFilters, locale]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -716,11 +695,11 @@ export default function PaymentMethodActionConfigsPage() {
         </div>
         <div>
           <label htmlFor="page">Page</label>
-          <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Number(e.target.value))} />
+          <input id="page" type="number" min={0} max={totalPages - 1} value={currentPage} onChange={(e) => setPage(Math.max(0, Math.floor(Number(e.target.value))))} />
         </div>
         <div>
           <label htmlFor="size">Size</label>
-          <input id="size" type="number" min={1} value={size} onChange={(e) => setSize(Number(e.target.value))} />
+          <input id="size" type="number" min={1} value={size} onChange={(e) => { setSize(Number(e.target.value)); setPage(0); }} />
         </div>
         <div>
           <label htmlFor="arrangeBy">Arrange by</label>
@@ -732,7 +711,7 @@ export default function PaymentMethodActionConfigsPage() {
             <option value="active">Active</option>
           </PresentationSelect>
         </div>
-        <button type="button" className="btn-neutral" onClick={fetchRows} disabled={loading || (viewMode === 'account' && !selectedAccountId)}>Refresh</button>
+        <button type="button" className="btn-neutral" onClick={refreshRows} disabled={loading || (viewMode === 'account' && !selectedAccountId)}>Refresh</button>
         <button type="button" className="btn-primary" onClick={openCreate} disabled={viewMode === 'account' && !selectedAccountId}>Add rule</button>
       </div>
 
@@ -773,7 +752,7 @@ export default function PaymentMethodActionConfigsPage() {
               />
             </div>
           </div>
-          {selectedAccountId ? (
+          {selectedAccountId ? loading || error ? null : (
             <div
               style={{
                 border: '1px solid var(--border)',
@@ -802,16 +781,7 @@ export default function PaymentMethodActionConfigsPage() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: '0.75rem' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="filterAction">Action</label>
-            <PresentationSelect
-              id="filterAction"
-              value={filters.action}
-              onChange={(e) => setFilters((p) => ({ ...p, action: e.target.value }))}
-            >
-              <option value="">All actions</option>
-              {actionOptions.map((action) => (
-                <option data-regulator-restricted={isRegulatorRestrictedRecord(action)} key={action} value={action}>{action}</option>
-              ))}
-            </PresentationSelect>
+            {renderActionSelect('filterAction', filters.action, setFilters, allActions)}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
             <label htmlFor="filterCountry">Country Code</label>
@@ -870,8 +840,10 @@ export default function PaymentMethodActionConfigsPage() {
 
       <DataTable
         columns={columns}
-        rows={sortedRows} page={page} pageSize={size} onPageChange={setPage}
-        emptyLabel={viewMode === 'account' && !selectedAccountId ? 'Select an account to view overrides' : 'No action configs found'}
+        rows={sortedRows.slice(currentPage * pageSize, (currentPage + 1) * pageSize)}
+        page={currentPage} pageSize={pageSize} onPageChange={setPage}
+        totalPages={totalPages} totalElements={sortedRows.length} canNext={currentPage + 1 < totalPages}
+        emptyLabel={loading ? 'Loading action configs…' : viewMode === 'account' && !selectedAccountId ? 'Select an account to view overrides' : 'No action configs found'}
       />
 
       {showCreate ? (

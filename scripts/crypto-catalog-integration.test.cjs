@@ -136,21 +136,94 @@ test('payment-method editing keeps seeded currency null, all required fields and
   for (const key of ['active', 'allowingCollection', 'allowingPayout']) assert.equal(view.nodes().find((node) => node.props.field?.key === key).props.field.value, false);
 });
 
+async function mountMethodRules(api) {
+  return mountPage('payments/payment-method-action-configs', {
+    accounts: { list: async () => [] },
+    paymentMethods: { options: async () => [] },
+    transactionActions: { options: async () => [] },
+    ...api
+  }, {
+    '@/contexts/AuthContext': { useAuth: () => ({ enableRegulatorMode: false }) },
+    '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) },
+    '@/lib/transaction-actions': await load('lib/transaction-actions.js'),
+    '@/lib/regulator-presentation': { regulatorVisibleFields: (rows) => rows, isRegulatorRestrictedRecord: () => false }
+  });
+}
+
 test('method-rule suggestions include backend and selected unknown names without changing include/exclude or unrestricted semantics', async (t) => {
   const originalWindow = global.window; global.window = { confirm: () => true }; t.after(() => { global.window = originalWindow; });
   const rows = [
     { id: 1, accountId: null, action: 'FUND_WALLET', includeNames: ['SELECTED_FUTURE'], excludeNames: ['BCH'], active: false, rank: 0 },
     { id: 2, accountId: null, action: 'FUND_WALLET', includeNames: null, excludeNames: null, active: false, rank: 1 }
   ], writes = [];
-  const view = await mountPage('payments/payment-method-action-configs', {
+  const view = await mountMethodRules({
     paymentMethods: { options: async () => [{ id: 20, name: 'BACKEND_FUTURE', active: false }] },
-    paymentMethodActionConfigs: { list: async () => rows, update: async (id, body) => writes.push(body) }, accounts: { list: async () => [] }
-  }, { '@/contexts/AuthContext': { useAuth: () => ({}) }, '@/lib/regulator-presentation': { regulatorVisibleFields: (rows) => rows, isRegulatorRestrictedRecord: () => false } }); t.after(() => view.unmount());
+    transactionActions: { options: async () => { throw new Error('Access denied'); } },
+    paymentMethodActionConfigs: { listAll: async () => rows, update: async (id, body) => writes.push(body) }
+  }); t.after(() => view.unmount());
   await rowAction(view, rows[0], 'Edit');
+  assert.ok(control(view, 'action').records.some((record) => record.value === 'BUSINESS_API_RECHARGE'));
   const selector = view.nodes().find((node) => node.props.values === undefined ? false : node.props.values.includes('SELECTED_FUTURE'));
   assert.ok(selector.props.options.includes('BACKEND_FUTURE')); assert.ok(selector.props.options.includes('POL')); assert.ok(selector.props.options.includes('SELECTED_FUTURE'));
   await view.click('Save changes'); assert.deepEqual(writes[0].includeNames, ['SELECTED_FUTURE']); assert.deepEqual(writes[0].excludeNames, ['BCH']); assert.equal(writes[0].active, false);
   await rowAction(view, rows[1], 'Edit'); await view.click('Save changes'); assert.equal(writes[1].includeNames, null); assert.equal(writes[1].excludeNames, null);
+});
+
+test('method rules merge discovered and saved actions, filter across pages and save the exact code or null', async (t) => {
+  const originalWindow = global.window;
+  const confirmations = [], writes = [], reads = [];
+  global.window = { confirm: (message) => { confirmations.push(message); return true; } };
+  t.after(() => { global.window = originalWindow; });
+  const target = { id: 22, action: 'SAVED_ACTION', countryCode: 'CD', active: false };
+  const override = { ...target, id: 23, accountId: 7 };
+  const rows = [override, ...Array.from({ length: 20 }, (_, id) => ({ id, action: 'FUND_WALLET', active: true })), target];
+  const view = await mountMethodRules({
+    transactionActions: { options: async () => [{ action: 'FUTURE_ACTION' }, { action: 'FUND_WALLET' }] },
+    paymentMethodActionConfigs: {
+      listAll: async (params) => { reads.push(params.toString()); return rows; },
+      create: async (body) => writes.push(body),
+      update: async (id, body) => writes.push(body)
+    }
+  });
+  t.after(() => view.unmount());
+  const change = async (id, value) => { control(view, id).onChange({ target: { value } }); await view.flush(); };
+  assert.equal(table(view).totalElements, 21);
+  assert.equal(table(view).canNext, true);
+  const { fitTableColumns } = await load('lib/table-columns.js');
+  const columns = table(view).columns.filter(({ key }) => key !== 'id');
+  for (const width of [40, 64, 80]) {
+    assert.ok(fitTableColumns(columns, width).some(({ key }) => key === 'action'));
+  }
+  const picker = control(view, 'filterAction');
+  assert.equal(picker.kind, 'action');
+  const values = picker.records.map((option) => option.value);
+  assert.equal(new Set(values).size, values.length);
+  for (const code of ['FUTURE_ACTION', 'SAVED_ACTION', 'CARD_SERVICE_FEE']) assert.ok(values.includes(code));
+  await change('filterAction', 'SAVED_ACTION');
+  await change('filterCountry', 'cd');
+  await change('filterActive', 'false');
+  await view.click('Apply');
+  assert.deepEqual(table(view).rows, [target]);
+  assert.equal(table(view).canNext, false);
+  await view.click('Account Overrides');
+  await change('selectedAccountId', '7');
+  assert.deepEqual(reads, ['', 'accountId=7']);
+  assert.deepEqual(table(view).rows, [override]);
+  await rowAction(view, override, 'Edit');
+  assert.equal(control(view, 'action').value, 'SAVED_ACTION');
+  await change('action', 'FUTURE_ACTION');
+  await view.click('Save changes');
+  assert.equal(writes[0].action, 'FUTURE_ACTION');
+  assert.equal(writes[0].accountId, 7);
+  assert.equal(writes[0].active, false);
+  await view.click('Add rule');
+  assert.equal(control(view, 'action').kind, 'action');
+  await change('action', 'BUSINESS_API_RECHARGE');
+  await change('action', '');
+  await view.click('Save');
+  assert.equal(writes[1].action, null);
+  assert.equal(writes[1].accountId, 7);
+  assert.equal(confirmations.length, 1);
 });
 
 test('Bitcart webhook viewing links to its outbox and keeps legacy synchronous retry disabled', async (t) => {

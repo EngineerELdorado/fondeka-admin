@@ -5,6 +5,43 @@ const { test } = require('node:test');
 const load = (file, tag = '') => import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(__dirname, '..', file), 'utf8')).toString('base64')}#${tag}`);
 const helpers = load('lib/catalog-options.js');
 
+test('payment rule actions cover the request enum and are searchable by localized name, code and category', async () => {
+  const { TRANSACTION_ACTIONS, transactionActionOption } = await load('lib/transaction-actions.js');
+  const { catalogOptionDetails, filterCatalogOptions, groupCatalogOptions } = await helpers;
+  const schema = require('../docs/admin-openapi.json').components.schemas.PaymentMethodActionConfigRequest;
+  for (const code of [...schema.properties.action.enum, 'CARD_SERVICE_FEE', 'CARD_FEE_RECOVERY', 'BUSINESS_API_RECHARGE']) {
+    assert.ok(TRANSACTION_ACTIONS.includes(code), code);
+  }
+  const options = [...TRANSACTION_ACTIONS, 'NEW_ACTION'].map((value) => ({
+    value, ...catalogOptionDetails(transactionActionOption(value, 'fr'), 'action', 'fr')
+  }));
+  const matches = (query) => filterCatalogOptions(options, query).map((o) => o.value);
+  assert.deepEqual(matches('recouvrement frais'), ['CARD_FEE_RECOVERY']);
+  assert.deepEqual(matches('CARD_FEE_RECOVERY'), ['CARD_FEE_RECOVERY']);
+  assert.deepEqual(matches('business tools POS'), ['BUSINESS_TOOLS_POS_ACCESS']);
+  assert.deepEqual(matches('new action'), ['NEW_ACTION']);
+  const cards = groupCatalogOptions(options, '', 'fr').find((group) => group.label === 'Cartes');
+  assert.ok(cards.options.some((option) => option.details[0] === 'CARD_SERVICE_FEE'));
+});
+
+test('action discovery ignores flag state and reading rule pages preserves the selected account', async (t) => {
+  const original = global.fetch; t.after(() => { global.fetch = original; });
+  const { api } = await load('lib/api.js', 'payment-actions');
+  api.setAuthToken('catalog-test');
+  global.fetch = async (url, init) => {
+    const u = new URL(url, 'https://test.local');
+    assert.equal(init.method, undefined);
+    if (u.pathname.endsWith('/feature-flags/cross-border-actions')) {
+      return Response.json([{ action: 'FUTURE_ACTION', enabled: false }, { action: 'ENROLL_RESELLER', enabled: null }, {}]);
+    }
+    assert.ok(u.pathname.endsWith('/payment-method-action-configs'));
+    assert.equal(u.searchParams.get('accountId'), '7');
+    return Response.json({ content: [{ id: u.searchParams.get('page') }], page: { totalPages: 2 } });
+  };
+  assert.deepEqual(await api.transactionActions.options(), [{ action: 'FUTURE_ACTION' }, { action: 'ENROLL_RESELLER' }]);
+  assert.deepEqual(await api.paymentMethodActionConfigs.listAll({ accountId: 7 }), [{ id: '0' }, { id: '1' }]);
+});
+
 test('catalog country groups resolve IDs, localize codes and distinguish global from multiple countries', async () => {
   const { catalogCountries, groupCatalogOptions, catalogOptionDetails } = await helpers;
   const countries = [{ id: 1, name: 'Rwanda', alpha2Code: 'RW' }, { id: 2, name: 'Congo', alpha2Code: 'CD' }];
@@ -98,12 +135,19 @@ test('country search matches names in both languages, accents, alpha codes, IDs 
   assert.deepEqual(filterCatalogOptions(entries, 'USA').map((row) => row.value), ['5']);
 });
 
-async function countryPicker({ multiple = false, value = '', disabled = false, kind = 'country' } = {}) {
+async function catalogPicker({ multiple = false, value = '', disabled = false, kind = 'country', records } = {}) {
   const React = require('react');
   const catalog = await helpers;
   const { mountComponent } = require('./helpers/component-harness.cjs');
   const changes = [];
-  const props = { portal: false, kind, multiple, value, disabled, records: [{ id: 42, name: 'DR Congo', alpha2Code: 'CD' }, { id: 7, name: 'Rwanda', alpha2Code: 'RW' }], children: [React.createElement('option', { key: '', value: '' }, 'Any country'), React.createElement('option', { key: 42, value: '42' }, 'DR Congo (CD)'), React.createElement('option', { key: 7, value: '7' }, 'Rwanda (RW)')] };
+  records ??= [{ id: 42, name: 'DR Congo', alpha2Code: 'CD' }, { id: 7, name: 'Rwanda', alpha2Code: 'RW' }];
+  const props = { portal: false, kind, multiple, value, disabled, records, children: [
+    React.createElement('option', { key: '', value: '' }, kind === 'action' ? 'All actions' : 'Any country'),
+    ...records.map((record) => {
+      const code = String(record.id ?? record.value);
+      return React.createElement('option', { key: code, value: code }, record.alpha2Code ? `${record.name} (${record.alpha2Code})` : record.name);
+    })
+  ] };
   props.onChange = (event) => { props.value = multiple ? Array.from(event.target.selectedOptions, (option) => option.value) : event.target.value; changes.push(props.value); };
   const view = await mountComponent(path.join(__dirname, '../components/CatalogSelect.js'), {
     exportName: 'CatalogSelect', props, modules: (hooks) => {
@@ -119,18 +163,30 @@ async function countryPicker({ multiple = false, value = '', disabled = false, k
   return { view, changes, props, search: () => view.nodes().find((node) => node.type === 'input' && node.props.role === 'combobox')?.props };
 }
 
+test('action search selects an exact code before other word matches, without showing country filters', async (t) => {
+  const { TRANSACTION_ACTIONS, transactionActionOption } = await load('lib/transaction-actions.js');
+  const { view, search, changes } = await catalogPicker({
+    kind: 'action', value: 'BUY_GIFT_CARD', records: TRANSACTION_ACTIONS.map((code) => transactionActionOption(code))
+  });
+  t.after(() => view.unmount());
+  assert.ok(!view.nodes().some((node) => node.props.kind === 'country'));
+  search().onChange({ target: { value: 'buy_card' } }); await view.flush();
+  search().onKeyDown({ key: 'Enter', preventDefault() {} }); await view.flush();
+  assert.deepEqual(changes, ['BUY_CARD']);
+});
+
 test('searching and selecting a country retains exact IDs and native event behavior, with keyboard selection', async () => {
-  const { view, search, changes } = await countryPicker();
+  const { view, search, changes } = await catalogPicker();
   search().onChange({ target: { value: 'RDC' } }); await view.flush();
   assert.equal(view.nodes().filter((node) => node.props.role === 'option').length, 1);
   search().onKeyDown({ key: 'Enter', preventDefault() {} }); await view.flush();
   assert.deepEqual(changes, ['42']); // Search aliases must not replace a stored country ID with a country code.
   assert.ok(!view.nodes().some((node) => node.props.role === 'dialog'));
-  const read = await countryPicker({ disabled: true }); assert.equal(read.search(), undefined);
+  const read = await catalogPicker({ disabled: true }); assert.equal(read.search(), undefined);
 });
 
 test('country multi-selection keeps selected values that are outside the current search or missing from the catalog', async () => {
-  const { view, search, changes } = await countryPicker({ multiple: true, value: ['42', '999'] });
+  const { view, search, changes } = await catalogPicker({ multiple: true, value: ['42', '999'] });
   search().onChange({ target: { value: 'Rwanda' } }); await view.flush();
   view.nodes().find((node) => node.props.role === 'option').props.onClick(); await view.flush();
   assert.deepEqual(changes, [['42', '7', '999']]);
