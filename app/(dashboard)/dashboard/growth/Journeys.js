@@ -1,6 +1,8 @@
-import { useState, useCallback } from 'react';
+import { checkPeriod } from '@/lib/growth-diagnostics';
+import { useState, useCallback, useMemo } from 'react';
 import { cohortBounds, isJourneyReport, journeyParams, windowState, shiftDay } from '@/lib/growth-journeys';
 import { useGrowth, useRead, growth } from './shared';
+import { ReportPickers } from './ReportPickers';
 import { ReportFacts } from './ReportFacts';
 import { Funding, Signups, Timing } from './JourneyCharts';
 import { VersionCoverage } from './VersionCoverage';
@@ -19,7 +21,7 @@ export function useJourney(kind, params) {
     async (signal) => {
       const report = await requests[kind](params, signal);
       if (!isJourneyReport(kind, report)) throw Error('Invalid journey data');
-      return report;
+      return checkPeriod(report, params.period);
     },
     [kind, params]
   );
@@ -58,11 +60,16 @@ export function JourneyFacts({ report, params, kind, rows = report?.rows, week }
     : backtest
       ? { start: report.rows[0]?.anchor_from, end: report.rows[0]?.anchor_before, exclusive: true }
       : cohortBounds(report.asOf, params.weeks);
+  if (report?.period && !backtest) dates = { start: report.period.from, end: report.period.through };
   if (week && week !== 'complete') {
     dates = { start: week, end: shiftDay(week, 6) };
   } else if (week === 'complete') {
     const weeks = rows.map((row) => row.week_start).sort();
     dates = weeks.length ? { start: weeks[0], end: shiftDay(weeks.at(-1), 6) } : {};
+  }
+  if (report?.period && dates.start && !backtest) {
+    if (dates.start < report.period.from) dates.start = report.period.from;
+    if (dates.end > report.period.through) dates.end = report.period.through;
   }
   return (
     <ReportFacts
@@ -75,29 +82,29 @@ export function JourneyFacts({ report, params, kind, rows = report?.rows, week }
   );
 }
 
-function JourneyCard({ kind, countries, billers, showReport, period, setPeriod }) {
-  const { t, locale } = useGrowth();
+function JourneyCard({ kind, catalog, markets, showReport, range, period, setPeriod }) {
+  const { t } = useGrowth();
   const backtest = kind === 'backtest';
   const [values, setValues] = useState({ country: '', ...period, biller: '' });
-  const [params, setParams] = useState(backtest ? null : period);
+  const [selection, setParams] = useState(backtest ? null : period);
+  const lastAnchor = shiftDay(new Date().toISOString(), -61);
+  const tooRecent = backtest && range?.through > lastAnchor;
+  const params = useMemo(
+    () => (selection && !tooRecent ? { ...selection, period: range } : null),
+    [selection, range, tooRecent]
+  );
   const [error, setError] = useState('');
   const { data, error: unavailable, retry } = useJourney(kind, params);
   const busy = params && !data && !unavailable;
   const facts = (rows, week) => <JourneyFacts {...{ kind, params, rows, week }} report={data} />;
-  const names = new Intl.DisplayNames([locale], { type: 'region' });
-  function bind(key) {
-    return {
-      value: values[key],
-      onChange: (e) => {
-        setValues({ ...values, [key]: e.target.value });
-        setError('');
-        setParams(null);
-      }
-    };
+  function change(patch) {
+    setValues({ ...values, ...patch });
+    setError('');
+    setParams(null);
   }
   function apply(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || tooRecent) return;
     try {
       const next = journeyParams(kind, values, t);
       setParams(next);
@@ -109,40 +116,15 @@ function JourneyCard({ kind, countries, billers, showReport, period, setPeriod }
   return (
     <section className={s.card}>
       <form className={j.form} onSubmit={apply}>
-        <label>
-          {t('Market code', 'Code du marché')}
-          <input
-            required={backtest}
-            autoComplete="off"
-            maxLength={2}
-            placeholder={backtest ? 'CD' : t('All markets', 'Tous les pays')}
-            list="journey-countries"
-            {...bind('country')}
-          />
-        </label>
-        <datalist id="journey-countries">
-          {countries.map((code) => (
-            <option key={code} value={code}>
-              {names.of(code)}
-            </option>
-          ))}
-        </datalist>
-        {backtest ? (
-          <>
-            <label>
-              {t('Biller code', 'Code du facturier')}
-              <input required autoComplete="off" list="journey-billers" {...bind('biller')} />
-            </label>
-            <datalist id="journey-billers">
-              {billers.map((code) => (
-                <option key={code} value={code} />
-              ))}
-            </datalist>
-          </>
-        ) : (
+        <ReportPickers
+          country={values.country}
+          biller={backtest ? values.biller : undefined}
+          {...{ catalog, markets, change }}
+        />
+        {!backtest && !range && (
           <label>
             {t('Cohort period', 'Période des cohortes')}
-            <select {...bind('weeks')}>
+            <select value={values.weeks} onChange={(event) => change({ weeks: event.target.value })}>
               {Array.from({ length: 12 }, (_, i) => (
                 <option value={i + 1} key={i}>
                   {i + 1} {i ? t('weeks', 'semaines') : t('week', 'semaine')}
@@ -151,13 +133,33 @@ function JourneyCard({ kind, countries, billers, showReport, period, setPeriod }
             </select>
           </label>
         )}
-        <button className="btn-primary" type="submit" disabled={!!busy}>
+        <button
+          className="btn-primary"
+          type="submit"
+          aria-describedby="journey-guidance"
+          disabled={!!busy || tooRecent || (backtest && !values.biller)}
+        >
           {backtest ? t('Compare timing', 'Comparer les dates') : t('Apply', 'Appliquer')}
         </button>
-        <small>
-          {backtest
-            ? t('Historical comparison only. No reminders sent.', 'Comparaison historique uniquement. Aucun rappel envoyé.')
-            : t('Journey filters are independent of the company report.', 'Filtres indépendants du rapport de l’entreprise.')}
+        <small id="journey-guidance" role="status">
+          {tooRecent ? (
+            <b>
+              {t(
+                'Allow 60 days for follow-up. Choose an end date on or before ',
+                'Prévoyez 60 jours de suivi. Choisissez une date de fin au plus tard le '
+              )}
+              {lastAnchor} UTC.
+            </b>
+          ) : backtest ? (
+            t('Historical comparison only. No reminders sent.', 'Comparaison historique uniquement. Aucun rappel envoyé.')
+          ) : range ? (
+            t(
+              'These dates select the starting event. Follow-up lasts seven days.',
+              'Ces dates sélectionnent l’événement initial. Le suivi dure sept jours.'
+            )
+          ) : (
+            t('Journey filters are independent of the company report.', 'Filtres indépendants du rapport de l’entreprise.')
+          )}
         </small>
       </form>
       {(!data?.rows.length || backtest) && facts()}
@@ -166,9 +168,14 @@ function JourneyCard({ kind, countries, billers, showReport, period, setPeriod }
       {unavailable && (
         <div role="status" className={s.between}>
           <b>
-            {[400, 422].includes(unavailable.status)
-              ? t('Check your market and selection.', 'Vérifiez le marché et la sélection.')
-              : t('This journey is unavailable.', 'Ce parcours est indisponible.')}
+            {unavailable.code === 'PERIOD_UNSUPPORTED'
+              ? t(
+                  'Custom dates unavailable. Choose default dates.',
+                  'Dates personnalisées indisponibles. Choisissez les dates par défaut.'
+                )
+              : [400, 422].includes(unavailable.status)
+                ? t('Check your market and selection.', 'Vérifiez le marché et la sélection.')
+                : t('This journey is unavailable.', 'Ce parcours est indisponible.')}
           </b>
           <div className={s.row}>
             <button className={s.link} onClick={showReport}>
@@ -188,23 +195,20 @@ function JourneyCard({ kind, countries, billers, showReport, period, setPeriod }
         ) : backtest ? (
           <Timing rows={data.rows} params={params} />
         ) : kind === 'versions' ? (
-          <VersionCoverage rows={data.rows} facts={facts} />
+          <VersionCoverage rows={data.rows} facts={facts} period={range} />
         ) : kind === 'funding' ? (
-          <Funding rows={data.rows} facts={facts} />
+          <Funding rows={data.rows} facts={facts} period={range} />
         ) : (
-          <Signups rows={data.rows} facts={facts} />
+          <Signups rows={data.rows} facts={facts} period={range} />
         ))}
     </section>
   );
 }
 
-export function Journeys({ catalog, markets, billers, showReport }) {
+export function Journeys({ catalog, markets, showReport, range }) {
   const { t } = useGrowth();
   const [kind, setKind] = useState('funding');
   const [period, setPeriod] = useState({ weeks: 8 });
-  const countries = [...new Set([...(catalog?.markets || []), ...(markets || []).map((row) => row.country)])].filter((code) =>
-    /^[A-Z]{2}$/.test(code)
-  );
   const cards = [
     [
       'funding',
@@ -233,7 +237,7 @@ export function Journeys({ catalog, markets, billers, showReport }) {
           </button>
         ))}
       </div>
-      <JourneyCard key={kind} {...{ kind, countries, billers, showReport, period, setPeriod }} />
+      <JourneyCard key={kind} {...{ kind, catalog, markets, showReport, range, period, setPeriod }} />
     </div>
   );
 }

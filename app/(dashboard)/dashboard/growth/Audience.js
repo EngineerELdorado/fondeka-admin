@@ -312,13 +312,7 @@ function saveGuidance(t, blocker) {
     ),
     preview: t('Checking reach for your selected channels…', 'Vérification de la portée des canaux choisis…')
   };
-  return (
-    reasons[blocker] ||
-    t(
-      'You can’t edit a saved draft. A different super admin must approve delivery or export.',
-      'Une fois enregistré, le brouillon ne peut plus être modifié. Un autre super administrateur doit valider l’envoi ou l’export.'
-    )
-  );
+  return reasons[blocker] || t('You can’t edit a saved draft.', 'Une fois enregistré, le brouillon ne peut plus être modifié.');
 }
 
 const emptyCatalog = { topics: [], actions: [], channels: [], markets: [], routes: {} };

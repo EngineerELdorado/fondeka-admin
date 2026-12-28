@@ -13,7 +13,8 @@ import { Weekly } from './Weekly';
 import { Journeys } from './Journeys';
 import { ReportFacts } from './ReportFacts';
 import { BillPilot } from './BillPilot';
-import { isWeeklyReport } from '@/lib/growth-diagnostics';
+import { ReportDates } from './ReportDates';
+import { checkPeriod, isWeeklyReport } from '@/lib/growth-diagnostics';
 import { useReadiness } from './Readiness';
 import { UserExport } from './UserExport';
 import { Campaigns } from './Campaigns';
@@ -36,21 +37,22 @@ function Workspace({ actor }) {
   const [exporting, setExporting] = useState(false);
   const [csvError, setCsvError] = useState(false);
   const [intent] = useState(() => intentStore());
-  const load = useCallback((signal) => growth.report(filter, months, signal), [filter, months]);
+  const [range, setRange] = useState(null);
+  const datedView = ['weekly', 'overview', 'products', 'retention', 'journeys', 'experiment'].includes(view);
+  const period = datedView ? range : null;
+  const load = useCallback(
+    async (signal) => checkPeriod(await growth.report(filter, months, signal, period), period),
+    [filter, months, period]
+  );
   const query = useRead(load);
   const report = query.data;
-  const [observedBillers, setObservedBillers] = useState([]);
   const loadWeekly = useCallback(
     async (signal) => {
-      const data = await growth.opportunities(filter, signal);
+      const data = checkPeriod(await growth.opportunities(filter, signal, period), period);
       if (!isWeeklyReport(data)) throw Error('Invalid weekly report');
-      if (!signal.aborted) {
-        const billers = data.habits.map((row) => row.biller).filter((code) => code && code !== 'UNKNOWN');
-        setObservedBillers([...new Set(billers)].sort());
-      }
       return data;
     },
-    [filter]
+    [filter, period]
   );
   const diagnostics = useRead(weekly ? loadWeekly : null);
   const overview = view === 'overview' || (weekly && !!diagnostics.error);
@@ -84,7 +86,7 @@ function Workspace({ actor }) {
   }
   const campaign = view === 'campaigns';
   const tabs = {
-    weekly: t('This week', 'Semaine'),
+    weekly: range ? t('Review', 'Bilan') : t('This week', 'Semaine'),
     journeys: t('Journeys', 'Parcours'),
     overview: t('Overview', 'Vue d’ensemble'),
     retention: t('Retention', 'Fidélisation'),
@@ -104,7 +106,13 @@ function Workspace({ actor }) {
     setExporting(true);
     setCsvError(false);
     try {
-      downloadCsv(await growth.reportCsv(filter, months), 'growth-report.csv');
+      const csv = await growth.reportCsv(filter, months, period);
+      if (period) {
+        const metadata = await csv.slice(0, 512).text();
+        for (const key of ['from', 'through'])
+          if (!metadata.includes('"period","UTC","' + key + '","' + period[key] + '"')) throw Error('Missing report dates');
+      }
+      downloadCsv(csv, period ? 'growth-' + period.from + '-' + period.through + '.csv' : 'growth-report.csv');
     } catch {
       setCsvError(true);
     } finally {
@@ -118,61 +126,74 @@ function Workspace({ actor }) {
         <div className={s.pageTitle}>
           <h1>{t('Growth Analysis', 'Analyse de la croissance')}</h1>
         </div>
-        {showReports && (
+        {(showReports || datedView) && (
           <div className={s.row}>
-            <button
-              type="button"
-              className="btn-neutral btn-sm"
-              aria-label={t('Refresh', 'Actualiser')}
-              title={t('Refresh', 'Actualiser')}
-              onClick={() => {
-                if (weekly) {
-                  diagnostics.retry();
-                  refreshDecisions((version) => version + 1);
-                }
-                query.retry();
-                catalog.retry();
-                readiness.check();
-                setCsvError(false);
-              }}
-            >
-              <svg
-                aria-hidden="true"
-                width="17"
-                height="17"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M20 5v6h-6M20 11a8 8 0 1 0-2 7" />
-              </svg>
-            </button>
-            {company && (
-              <button type="button" className="btn-neutral btn-sm" disabled={!report || exporting} onClick={exportReport}>
-                {exporting ? t('Preparing…', 'Préparation…') : t('Report CSV', 'Rapport CSV')}
-              </button>
+            {datedView && (
+              <ReportDates
+                period={period}
+                apply={(next) => {
+                  setRange(next);
+                  setCsvError(false);
+                }}
+              />
             )}
-            <button type="button" className="btn-primary btn-sm" onClick={() => setEditing(true)} disabled={!catalog.data}>
-              <svg
-                aria-hidden="true"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-              >
-                <path d="M3 7h3m6 0h9M3 17h9m6 0h3" />
-                <circle cx="9" cy="7" r="3" />
-                <circle cx="15" cy="17" r="3" />
-              </svg>
-              {t('Filters', 'Filtres')}
-              {filtered ? ' · ' + Object.keys(filter).length : ''}
-            </button>
+            {showReports && (
+              <>
+                <button
+                  type="button"
+                  className="btn-neutral btn-sm"
+                  aria-label={t('Refresh', 'Actualiser')}
+                  title={t('Refresh', 'Actualiser')}
+                  onClick={() => {
+                    if (weekly) {
+                      diagnostics.retry();
+                      refreshDecisions((version) => version + 1);
+                    }
+                    query.retry();
+                    catalog.retry();
+                    readiness.check();
+                    setCsvError(false);
+                  }}
+                >
+                  <svg
+                    aria-hidden="true"
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M20 5v6h-6M20 11a8 8 0 1 0-2 7" />
+                  </svg>
+                </button>
+                {company && (
+                  <button type="button" className="btn-neutral btn-sm" disabled={!report || exporting} onClick={exportReport}>
+                    {exporting ? t('Preparing…', 'Préparation…') : t('Report CSV', 'Rapport CSV')}
+                  </button>
+                )}
+                <button type="button" className="btn-primary btn-sm" onClick={() => setEditing(true)} disabled={!catalog.data}>
+                  <svg
+                    aria-hidden="true"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
+                    <path d="M3 7h3m6 0h9M3 17h9m6 0h3" />
+                    <circle cx="9" cy="7" r="3" />
+                    <circle cx="15" cy="17" r="3" />
+                  </svg>
+                  {t('Filters', 'Filtres')}
+                  {filtered ? ' · ' + Object.keys(filter).length : ''}
+                </button>
+              </>
+            )}
           </div>
         )}
       </header>
@@ -192,13 +213,13 @@ function Workspace({ actor }) {
               onKeyDown={(e) => commerceTabKey(e, Object.keys(tabs), key, setView)}
             >
               {title}
-              {key === 'ideas' && report?.ideas.length > 0 && <span>{report.ideas.length}</span>}
+              {!period && key === 'ideas' && report?.ideas.length > 0 && <span>{report.ideas.length}</span>}
             </button>
           );
         })}
       </nav>
       <div className={s.stack} role="tabpanel" aria-labelledby={'growth-' + activeTab} id="growth-panel">
-        {weekly && <WeeklyDecisions key={decisionRevision} filter={filter} />}
+        {weekly && <WeeklyDecisions key={decisionRevision} filter={filter} period={period} />}
         {weekly && diagnostics.error && (
           <div role="status" className={s.note}>
             <div className={s.between}>
@@ -229,7 +250,12 @@ function Workspace({ actor }) {
                     <b>
                       {n(report.totals.accounts)} {t('accounts', 'comptes')}
                     </b>{' '}
-                    · {overview ? t('Last 30 days', '30 derniers jours') : t('All accounts', 'Tous les comptes')}
+                    ·{' '}
+                    {period
+                      ? t('Selected dates', 'Période choisie')
+                      : overview
+                        ? t('Last 30 days', '30 derniers jours')
+                        : t('All accounts', 'Tous les comptes')}
                   </span>
                 ) : (
                   filtered && (
@@ -243,7 +269,7 @@ function Workspace({ actor }) {
                 )}
               </div>
               <div className={s.row}>
-                {view === 'retention' && <HistoryLength months={months} setMonths={setMonths} />}
+                {view === 'retention' && !period && <HistoryLength months={months} setMonths={setMonths} />}
                 {userExportAvailable && overview && (
                   <button type="button" className={s.link} onClick={() => openExport()}>
                     {t('Export users', 'Exporter les utilisateurs')}
@@ -256,7 +282,10 @@ function Workspace({ actor }) {
                     disabled={!catalog.data || !report}
                     onClick={() => setView('audience')}
                   >
-                    {t('Preview audience', 'Voir l’audience')} →
+                    {period
+                      ? t('Preview current audience', 'Voir l’audience actuelle')
+                      : t('Preview audience', 'Voir l’audience')}{' '}
+                    →
                   </button>
                 )}
               </div>
@@ -277,23 +306,22 @@ function Workspace({ actor }) {
         {showReports && company && report && (
           <ReportFacts
             asOf={report.asOf}
+            start={period?.from}
+            end={period?.through}
             basis={t('Transaction creation time', 'Création des transactions')}
             observation={
               view === 'retention'
                 ? t('Only complete windows shown', 'Périodes complètes uniquement')
                 : overview && report.monthly?.some((row) => row.partial)
-                  ? t('Current month in progress', 'Mois en cours')
+                  ? period
+                    ? t('Partial month included', 'Mois partiel inclus')
+                    : t('Current month in progress', 'Mois en cours')
                   : t('Snapshot at cutoff', 'Situation à la date indiquée')
             }
           />
         )}
         {journeys ? (
-          <Journeys
-            billers={observedBillers}
-            catalog={catalog.data}
-            markets={report?.markets}
-            showReport={() => setView('overview')}
-          />
+          <Journeys range={period} catalog={catalog.data} markets={report?.markets} showReport={() => setView('overview')} />
         ) : weekly && !company ? (
           diagnostics.data ? (
             <Weekly data={diagnostics.data} filtered={filtered} />
@@ -305,7 +333,7 @@ function Workspace({ actor }) {
           )
         ) : experiment ? (
           <BillPilot
-            billers={observedBillers}
+            period={period}
             catalog={catalog.data}
             markets={report?.markets}
             readiness={readiness}
@@ -355,7 +383,7 @@ function Workspace({ actor }) {
             seeIdeas={() => setView('ideas')}
             trendMetric={trendMetric}
             setTrendMetric={setTrendMetric}
-            historyLength={<HistoryLength months={months} setMonths={setMonths} />}
+            historyLength={!period && <HistoryLength months={months} setMonths={setMonths} />}
           />
         ) : view === 'retention' ? (
           <Retention cohorts={report.cohorts} />

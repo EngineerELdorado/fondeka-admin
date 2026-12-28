@@ -154,6 +154,9 @@
 .heat td small{color:inherit;}
 .heat th:first-child{text-align:left;}
 .dialog{width:min(840px,calc(100vw - 2rem));max-width:100%;max-height:calc(100dvh - 2rem);padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:1rem;overscroll-behavior:contain;overflow:auto;}
+.dialog[data-compact]{width:min(500px,calc(100vw - 1rem))}
+.dialog[data-compact] .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:.75rem}
+.dialog[data-compact] input{min-width:0;width:100%}
 .dialog::backdrop{background:rgba(15,23,42,.53);}
 .dialog>header{position:sticky;top:0;z-index:2;background:var(--surface);padding:1rem 1.2rem;border-bottom:1px solid var(--border);}
 .body{padding:1.2rem;}

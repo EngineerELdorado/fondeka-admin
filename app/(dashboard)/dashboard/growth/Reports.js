@@ -1,3 +1,4 @@
+import { weekRanges } from '@/lib/growth-diagnostics';
 import { cohortWindows, percent, audienceExamples } from '@/lib/growth';
 import { useGrowth, Table } from './shared';
 import { GrowthInfo } from './GrowthInfo';
@@ -13,9 +14,9 @@ function Trends({ data, historyLength, metric: key, setMetric }) {
     completed: t('Completed operations', 'Opérations réussies')
   };
   const complete = data.filter((row) => !row.partial);
-  const current = data.find((row) => row.partial);
+  const partialMonths = data.filter((row) => row.partial);
   const max = Math.max(1, ...complete.map((row) => Number(row[key])));
-  const partial = t('Month to date', 'Mois en cours');
+  const partial = historyLength ? t('Month to date', 'Mois en cours') : t('Partial month', 'Mois partiel');
   const title = t('Monthly trends', 'Tendances mensuelles');
   return (
     <section className={s.card}>
@@ -39,8 +40,8 @@ function Trends({ data, historyLength, metric: key, setMetric }) {
           {historyLength}
         </div>
       </div>
-      {current && (
-        <div className={s.mtd}>
+      {partialMonths.map((current) => (
+        <div key={current.month} className={s.mtd}>
           <span>
             {month(current.month)} · {partial}
           </span>
@@ -48,7 +49,7 @@ function Trends({ data, historyLength, metric: key, setMetric }) {
             {n(current[key])} {metrics[key].toLowerCase()}
           </strong>
         </div>
-      )}
+      ))}
       {complete.length > 0 && (
         <div className={s.chart} role="list" aria-label={metrics[key]}>
           {complete.map((row) => (
@@ -90,6 +91,7 @@ export function Overview({
 }) {
   const { t, n, rate, label, date, locale } = useGrowth();
   const { totals: a, stages, monthly, asOf, ideas = [] } = report;
+  const dates = report.period && weekRanges(null, locale, report.period);
   const delta = a.net_active_change;
   const count = n(Math.abs(delta));
   const difference =
@@ -124,12 +126,12 @@ export function Overview({
   const largestGroup = Math.max(1, ...attention.map((idea) => idea.accounts));
   return (
     <div className={s.stack}>
-      <section className={s.kpis} aria-label={t('Last 30 days', '30 derniers jours')}>
+      <section className={s.kpis} aria-label={dates?.latest || t('Last 30 days', '30 derniers jours')}>
         <div className={s.primaryKpi}>
           <div>
             <h2>
               {t('Repeat activity', 'Activité récurrente')}
-              <GrowthInfo term="REPEAT" label={t('Repeat activity', 'Activité récurrente')} />
+              <GrowthInfo period={report.period} term="REPEAT" label={t('Repeat activity', 'Activité récurrente')} />
             </h2>
             <strong>{n(a.repeat)}</strong>
             <small>{t('Active on 2+ days', 'Actifs au moins 2 jours')}</small>
@@ -146,7 +148,7 @@ export function Overview({
             {filtered
               ? t('Active accounts in this group', 'Comptes actifs de ce groupe')
               : t('Active accounts', 'Comptes actifs')}
-            <GrowthInfo term="ACTIVE" label={t('Active accounts', 'Comptes actifs')} />
+            <GrowthInfo period={report.period} term="ACTIVE" label={t('Active accounts', 'Comptes actifs')} />
           </h2>
           <strong>{n(a.active)}</strong>
           <small>
@@ -167,7 +169,7 @@ export function Overview({
           <div key={title}>
             <h2>
               {title}
-              <GrowthInfo term={term} label={title} />
+              <GrowthInfo period={report.period} term={term} label={title} />
             </h2>
             <strong>{rate(value, base)}</strong>
             <small>
@@ -185,45 +187,47 @@ export function Overview({
           </div>
         ))}
       </section>
-      <div className={s.split}>
+      <div className={dates ? s.stack : s.split}>
         <Trends data={monthly} historyLength={historyLength} metric={trendMetric} setMetric={setTrendMetric} />
-        <section className={s.card}>
-          <div className={s.between}>
-            <h2>{t('Campaign ideas', 'Idées de campagne')}</h2>
-            <button className={s.link} onClick={seeIdeas}>
-              {t('See all', 'Tout voir')} →
-            </button>
-          </div>
-          {ideas.length > 0 ? (
-            <div className={s.alertList}>
-              {attention.map((idea) => (
-                <div className={s.alertItem} key={idea.code}>
-                  <div>
-                    <button
-                      className={s.ideaLink}
-                      type="button"
-                      onClick={() => onSelect(idea.filterSignal)}
-                      disabled={!canPreview(idea, catalog, filter)}
-                    >
-                      {label(idea.filterSignal)}
-                    </button>
-                    <GrowthInfo term={idea.filterSignal} label={label(idea.filterSignal)} />
-                  </div>
-                  <b>{n(idea.accounts)}</b>
-                  <span aria-hidden>→</span>
-                  <span className={s.track}>
-                    <i style={{ width: (percent(idea.accounts, largestGroup) ?? 0) + '%' }} />
-                  </span>
-                </div>
-              ))}
+        {!dates && (
+          <section className={s.card}>
+            <div className={s.between}>
+              <h2>{t('Campaign ideas', 'Idées de campagne')}</h2>
+              <button className={s.link} onClick={seeIdeas}>
+                {t('See all', 'Tout voir')} →
+              </button>
             </div>
-          ) : (
-            <p className={s.empty}>{t('No suggestions for this group', 'Aucune suggestion pour ce groupe')}</p>
-          )}
-          {ideas.length > 0 && (
-            <small>{t('Accounts may appear in several groups.', 'Un compte peut appartenir à plusieurs groupes.')}</small>
-          )}
-        </section>
+            {ideas.length > 0 ? (
+              <div className={s.alertList}>
+                {attention.map((idea) => (
+                  <div className={s.alertItem} key={idea.code}>
+                    <div>
+                      <button
+                        className={s.ideaLink}
+                        type="button"
+                        onClick={() => onSelect(idea.filterSignal)}
+                        disabled={!canPreview(idea, catalog, filter)}
+                      >
+                        {label(idea.filterSignal)}
+                      </button>
+                      <GrowthInfo term={idea.filterSignal} label={label(idea.filterSignal)} />
+                    </div>
+                    <b>{n(idea.accounts)}</b>
+                    <span aria-hidden>→</span>
+                    <span className={s.track}>
+                      <i style={{ width: (percent(idea.accounts, largestGroup) ?? 0) + '%' }} />
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className={s.empty}>{t('No suggestions for this group', 'Aucune suggestion pour ce groupe')}</p>
+            )}
+            {ideas.length > 0 && (
+              <small>{t('Accounts may appear in several groups.', 'Un compte peut appartenir à plusieurs groupes.')}</small>
+            )}
+          </section>
+        )}
       </div>
       <div className={s.equal}>
         <section className={s.card}>
@@ -237,7 +241,15 @@ export function Overview({
           <div className={s.comparison}>
             <div>
               <span>
-                {t('Previous 30 days', '30 jours précédents')} · {dateAgo(60)} – {dateAgo(30)}
+                {dates ? (
+                  <>
+                    {t('Previous period', 'Période précédente')} · {dates.prior}
+                  </>
+                ) : (
+                  <>
+                    {t('Previous 30 days', '30 jours précédents')} · {dateAgo(60)} – {dateAgo(30)}
+                  </>
+                )}
               </span>
               <strong>{n(a.previous_active)}</strong>
             </div>
@@ -252,7 +264,15 @@ export function Overview({
             ))}
             <div>
               <b>
-                {t('Last 30 days', '30 derniers jours')} · {dateAgo(30)} – {dateAgo(0)}
+                {dates ? (
+                  <>
+                    {t('Selected dates', 'Période choisie')} · {dates.latest}
+                  </>
+                ) : (
+                  <>
+                    {t('Last 30 days', '30 derniers jours')} · {dateAgo(30)} – {dateAgo(0)}
+                  </>
+                )}
               </b>
               <strong>{n(a.active)}</strong>
             </div>
@@ -264,7 +284,10 @@ export function Overview({
           )}
         </section>
         <section className={s.card}>
-          <h2>{t('Last successful transaction', 'Dernière transaction réussie')}</h2>
+          <h2>
+            {t('Last successful transaction', 'Dernière transaction réussie')}
+            {dates && <small>{t('Current status', 'Situation actuelle')}</small>}
+          </h2>
           <div className={s.stages}>
             {stages.map((row) => (
               <div key={row.stage}>
@@ -284,18 +307,29 @@ export function Overview({
       </div>
       <details className={s.card}>
         <summary>{t('How to read these numbers', 'Interpréter ces chiffres')}</summary>
-        <p>
-          {t(
-            'Active accounts completed a product transaction in the last 30 days. Repeat activity requires two different UTC dates. Retained accounts were active in both 30-day periods.',
-            'Les comptes actifs ont réussi une transaction sur 30 jours. L’activité récurrente exige deux dates UTC distinctes. Les comptes fidélisés étaient actifs sur les deux périodes.'
-          )}
-        </p>
-        <p>
-          {t(
-            'Activation counts first successes within a week for accounts registered 7 to 37 days ago. Transactions use creation time and current status. Merchant automation can count. Admin transactions are excluded.',
-            'L’activation compte les premières réussites en une semaine des inscrits depuis 7 à 37 jours. Les transactions utilisent la date de création et le statut actuel. Les automatismes marchands peuvent compter. Les opérations administratives sont exclues.'
-          )}
-        </p>
+        {dates ? (
+          <p>
+            {t(
+              'Activity uses transaction creation dates. Activation follows signups in this range for seven full days, even after the end date.',
+              'L’activité utilise la date de création des transactions. L’activation suit les inscrits de la période pendant sept jours complets, même après la date de fin.'
+            )}
+          </p>
+        ) : (
+          <>
+            <p>
+              {t(
+                'Active accounts completed a product transaction in the last 30 days. Repeat activity requires two different UTC dates. Retained accounts were active in both 30-day periods.',
+                'Les comptes actifs ont réussi une transaction sur 30 jours. L’activité récurrente exige deux dates UTC distinctes. Les comptes fidélisés étaient actifs sur les deux périodes.'
+              )}
+            </p>
+            <p>
+              {t(
+                'Activation counts first successes within a week for accounts registered 7 to 37 days ago. Transactions use creation time and current status. Merchant automation can count. Admin transactions are excluded.',
+                'L’activation compte les premières réussites en une semaine des inscrits depuis 7 à 37 jours. Les transactions utilisent la date de création et le statut actuel. Les automatismes marchands peuvent compter. Les opérations administratives sont exclues.'
+              )}
+            </p>
+          </>
+        )}
         <small>{date(asOf)}</small>
       </details>
     </div>
@@ -373,7 +407,7 @@ export function Products({ report, showMarkets, setShowMarkets }) {
       <div className={s.between}>
         <h2>
           {showMarkets ? t('Activity by country', 'Activité par pays') : t('Product use', 'Utilisation des produits')} ·{' '}
-          {t('Last 30 days', '30 derniers jours')}
+          {report.period ? weekRanges(null, locale, report.period).latest : t('Last 30 days', '30 derniers jours')}
         </h2>
         <div className={s.segment}>
           <button aria-pressed={!showMarkets} onClick={() => setShowMarkets(false)}>
@@ -414,8 +448,8 @@ export function Products({ report, showMarkets, setShowMarkets }) {
             caption={product}
             headers={[
               product,
-              t('Users now', 'Utilisateurs actuels'),
-              t('Previous 30 days', '30 jours précédents'),
+              report.period ? t('Users', 'Utilisateurs') : t('Users now', 'Utilisateurs actuels'),
+              report.period ? weekRanges(null, locale, report.period).prior : t('Previous 30 days', '30 jours précédents'),
               t('Both periods', 'Les deux périodes'),
               t('Became inactive', 'Devenus inactifs'),
               t('Completed', 'Réussites'),

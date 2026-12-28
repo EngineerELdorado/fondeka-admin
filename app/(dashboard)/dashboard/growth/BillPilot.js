@@ -1,8 +1,10 @@
+import { checkPeriod, weekRanges } from '@/lib/growth-diagnostics';
 import { useCallback, useState } from 'react';
 import { isPilotPreview, pilotChannels, pilotRequest } from '@/lib/growth-diagnostics';
 import { growth, useGrowth, useRead } from './shared';
 import { SocodeeHold } from './SocodeeHold';
 import { ChannelStatus } from './Readiness';
+import { ReportPickers } from './ReportPickers';
 import { ReportFacts } from './ReportFacts';
 import { Bar, Rate } from './Evidence';
 import s from './growth.module.css';
@@ -26,7 +28,8 @@ const reviewLabels = {
 };
 
 function PilotResults({ preview, readiness }) {
-  const { t, n, label } = useGrowth();
+  const { t, n, label, locale } = useGrowth();
+  const dates = preview.period && weekRanges(null, locale, preview.period);
   const { counts: c, request: r, minGapDays, maxGapDays, sizing, reviewRequired } = preview;
   const steps = [
     ['repeat_accounts', t('Paid at least twice', 'Au moins deux paiements')],
@@ -50,7 +53,11 @@ function PilotResults({ preview, readiness }) {
         <ReportFacts
           asOf={preview.asOf}
           basis={t('Attempt creation and receipt dates (UTC)', 'Tentatives et dates des reçus (UTC)')}
-          observation={t('Two full weeks · Current reach', 'Deux semaines complètes · Portée actuelle')}
+          observation={
+            dates
+              ? t('Selected dates · Current reach', 'Période choisie · Portée actuelle')
+              : t('Two full weeks · Current reach', 'Deux semaines complètes · Portée actuelle')
+          }
         />
         <small>
           {label('REMINDERS')} · {minGapDays}–{maxGapDays} {t('days', 'jours')}
@@ -93,15 +100,27 @@ function PilotResults({ preview, readiness }) {
               </div>
               <small>{t('All attempts, including retries', 'Toutes les tentatives, nouveaux essais inclus')}</small>
               <div className={s.between}>
-                <span>{t('Completed · last full week', 'Réussites · dernière semaine complète')}</span>
+                <span>
+                  {dates
+                    ? t('Completed', 'Réussites') + ' · ' + dates.latest
+                    : t('Completed · last full week', 'Réussites · dernière semaine complète')}
+                </span>
                 <Rate value={c.completed} base={c.attempts} />
               </div>
               <div className={s.between}>
-                <span>{t('Completed · prior week', 'Réussites · semaine précédente')}</span>
+                <span>
+                  {dates
+                    ? t('Completed', 'Réussites') + ' · ' + dates.prior
+                    : t('Completed · prior week', 'Réussites · semaine précédente')}
+                </span>
                 <Rate value={c.prior_completed} base={c.prior_attempts} />
               </div>
               <div className={s.between}>
-                <span>{t('Pending · both weeks', 'En attente · deux semaines')}</span>
+                <span>
+                  {dates
+                    ? t('Pending · both periods', 'En attente · deux périodes')
+                    : t('Pending · both weeks', 'En attente · deux semaines')}
+                </span>
                 <b>{n(c.pending)}</b>
               </div>
               <div className={s.between}>
@@ -165,7 +184,7 @@ function PilotResults({ preview, readiness }) {
   );
 }
 
-export function BillPilot({ billers, catalog, markets, readiness, showReport }) {
+export function BillPilot({ catalog, markets, readiness, showReport, period }) {
   const { t, label, locale } = useGrowth();
   const [values, setValues] = useState({
     country: '',
@@ -181,25 +200,22 @@ export function BillPilot({ billers, catalog, markets, readiness, showReport }) 
   const [request, setRequest] = useState(null);
   const load = useCallback(
     async (signal) => {
-      const preview = await growth.previewBillReminders(request, signal);
+      const preview = await growth.previewBillReminders(request, signal, period);
       if (!isPilotPreview(preview, request)) throw Error('Invalid bill reminder preview');
-      return preview;
+      return checkPeriod(preview, period);
     },
-    [request]
+    [request, period]
   );
   const query = useRead(request ? load : null);
   const busy = request && !query.data && !query.error;
-  const names = new Intl.DisplayNames([locale], { type: 'region' });
-  const codes = [...new Set([...(catalog?.markets || []), ...(markets || []).map((row) => row.country)])].filter((code) =>
-    /^[A-Z]{2}$/.test(code)
-  );
+  const change = (patch) => {
+    setRequest(null);
+    setError('');
+    setValues({ ...values, ...patch });
+  };
   const bind = (key) => ({
     value: values[key],
-    onChange: (e) => {
-      setRequest(null);
-      setError('');
-      setValues({ ...values, [key]: e.target.value });
-    }
+    onChange: (e) => change({ [key]: e.target.value })
   });
   const submit = (e) => {
     e.preventDefault();
@@ -216,6 +232,14 @@ export function BillPilot({ billers, catalog, markets, readiness, showReport }) 
         <div className={s.between}>
           <div>
             <h2>{t('Bill reminder pilot', 'Test de rappel de facture')}</h2>
+            {period && (
+              <small>
+                {t(
+                  'Dates apply to service history. Reach uses current permissions.',
+                  'Les dates filtrent l’historique du service. La portée utilise les consentements actuels.'
+                )}
+              </small>
+            )}
             <small>
               {t(
                 'Estimate reach in one market. No enrollment, export or sending.',
@@ -228,26 +252,7 @@ export function BillPilot({ billers, catalog, markets, readiness, showReport }) 
           </span>
         </div>
         <div className={s.fields}>
-          <label>
-            {t('Market code', 'Code du marché')}
-            <input required autoComplete="off" maxLength={2} placeholder="CD" list="pilot-markets" {...bind('country')} />
-          </label>
-          <datalist id="pilot-markets">
-            {codes.map((code) => (
-              <option value={code} key={code}>
-                {names.of(code)}
-              </option>
-            ))}
-          </datalist>
-          <label>
-            {t('Biller code', 'Code du facturier')}
-            <input required autoComplete="off" list="pilot-billers" {...bind('biller')} />
-          </label>
-          <datalist id="pilot-billers">
-            {billers.map((code) => (
-              <option key={code} value={code} />
-            ))}
-          </datalist>
+          <ReportPickers country={values.country} biller={values.biller} {...{ catalog, markets, change }} />
           <label>
             {t('Direct channel', 'Canal direct')}
             <select {...bind('channel')}>
@@ -308,7 +313,7 @@ export function BillPilot({ billers, catalog, markets, readiness, showReport }) 
               'Pour estimer la taille, entrez les deux valeurs. 30 % + 5 points = 35 %.'
             )}
           </small>
-          <button type="submit" className="btn-primary" disabled={!!busy}>
+          <button type="submit" className="btn-primary" disabled={!!busy || !values.biller}>
             {busy ? t('Calculating…', 'Calcul…') : t('Preview pilot', 'Simuler')}
           </button>
         </div>
@@ -316,12 +321,17 @@ export function BillPilot({ billers, catalog, markets, readiness, showReport }) 
         {query.error && (
           <div role="alert" className={s.between}>
             <span>
-              {[400, 422].includes(query.error.status)
-                ? t('Check the biller, market and interval.', 'Vérifiez le facturier, le marché et l’intervalle.')
-                : t(
-                    'Bill reminder preview unavailable. Other Growth tools are still available.',
-                    'Simulation indisponible. Les autres outils restent accessibles.'
-                  )}
+              {query.error.code === 'PERIOD_UNSUPPORTED'
+                ? t(
+                    'Custom dates unavailable. Choose default dates.',
+                    'Dates personnalisées indisponibles. Choisissez les dates par défaut.'
+                  )
+                : [400, 422].includes(query.error.status)
+                  ? t('Check the biller, market and interval.', 'Vérifiez le facturier, le marché et l’intervalle.')
+                  : t(
+                      'Bill reminder preview unavailable. Other Growth tools are still available.',
+                      'Simulation indisponible. Les autres outils restent accessibles.'
+                    )}
             </span>
             <div className={s.row}>
               <button type="button" className={s.link} onClick={showReport}>

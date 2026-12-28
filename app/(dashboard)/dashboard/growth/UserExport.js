@@ -218,9 +218,7 @@ export function UserExport({ filter, query, apply, editFilter, catalog, readines
               {t('Campaign list', 'Liste des campagnes')}
             </button>
           </div>
-          <p>
-            {t('Counts only · Second reviewer · One download', 'Aperçu chiffré · Seconde validation · Téléchargement unique')}
-          </p>
+          <p>{t('Counts only · One download', 'Aperçu chiffré · Téléchargement unique')}</p>
           <label>
             {t('Export name', 'Nom de l’export')}
             <input required maxLength={120} value={draft.name} onChange={(e) => change({ name: e.target.value })} />

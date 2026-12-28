@@ -161,7 +161,7 @@ test('draft sends only selected channels with bounded settings, explicit countri
   assert.equal(build({ mode: 'CSV' }).mode, 'CSV');
 });
 
-test('author, state, expiry, server switches and safety pauses govern approval controls', async () => {
+test('super admin role, state, expiry, server switches and safety pauses govern approval controls', async () => {
   const { campaignActions } = await helpers;
   const email = {
     channel: 'EMAIL',
@@ -185,10 +185,10 @@ test('author, state, expiry, server switches and safety pauses govern approval c
       { ...status, ...config },
       now
     );
-  assert.deepEqual(actions('DRAFT', author), ['CANCEL']);
+  assert.deepEqual(actions('DRAFT', author), ['START', 'CANCEL']);
   assert.deepEqual(actions('DRAFT', { id: 42, review: false }), []);
   assert.deepEqual(actions('DRAFT'), ['START', 'CANCEL']);
-  assert.deepEqual(actions('PAUSED', author), ['CANCEL']);
+  assert.deepEqual(actions('PAUSED', author), ['RESUME', 'CANCEL']);
   assert.deepEqual(actions('PAUSED'), ['RESUME', 'CANCEL']);
   assert.deepEqual(actions('RUNNING', author), ['PAUSE', 'CANCEL']);
   for (const config of [
@@ -220,7 +220,7 @@ test('author, state, expiry, server switches and safety pauses govern approval c
     { channels: [{ ...email, paused_reason: 'PAUSED' }] }
   ])
     assert.deepEqual(actions('DRAFT', reviewer, bad, userPlan), ['CANCEL']);
-  assert.deepEqual(actions('DRAFT', author, offline, userPlan), ['CANCEL']);
+  assert.deepEqual(actions('DRAFT', author, offline, userPlan), ['EXPORT', 'CANCEL']);
   assert.deepEqual(actions('DRAFT', reviewer, offline, { ...userPlan, fields: ['EMAIL', 'PHONE'], phoneChannel: 'WHATSAPP' }), [
     'CANCEL'
   ]);
@@ -233,10 +233,18 @@ test('author, state, expiry, server switches and safety pauses govern approval c
     ),
     ['START', 'CANCEL']
   );
-  assert.deepEqual(actions('DRAFT', author, {}, { mode: 'CSV' }), ['CANCEL']);
+  assert.deepEqual(actions('DRAFT', author, {}, { mode: 'CSV' }), ['EXPORT', 'CANCEL']);
   assert.deepEqual(actions('DRAFT', reviewer, { exportsEnabled: false }, { mode: 'CSV' }), ['CANCEL']);
   assert.deepEqual(actions('EXPORTED', reviewer, {}, { mode: 'CSV' }), []);
-  assert.deepEqual(actions('DRAFT', author, {}, { messages: { WHATSAPP: copy } }), ['CANCEL']);
+  assert.deepEqual(actions('DRAFT', author, { templateSubmissionEnabled: true }, { messages: { WHATSAPP: copy } }), [
+    'TEMPLATE',
+    'CANCEL'
+  ]);
+  assert.deepEqual(actions('DRAFT', author, { templateSubmissionEnabled: false }, { messages: { WHATSAPP: copy } }), [
+    'CANCEL'
+  ]);
+  for (const patch of [{ mode: 'CSV' }, userPlan, { messages: { WHATSAPP: copy } }])
+    assert.deepEqual(actions('DRAFT', { id: 7, review: false }, { templateSubmissionEnabled: true }, patch), []);
   assert.deepEqual(actions('DRAFT', reviewer, {}, { messages: { WHATSAPP: copy } }), ['TEMPLATE', 'CANCEL']);
 });
 
@@ -344,6 +352,27 @@ test('admin API uses private requests and separate CSV, preflight, template and 
     ['POST', '/campaigns/abc/preflight', [member], null],
     ['POST', '/feedback', [{ member }], null]
   ]);
+  calls.length = 0;
+  const period = { from: '2025-11-08', through: '2025-11-17' };
+  const dates = 'from=2025-11-08&through=2025-11-17';
+  await client.report(audience.filter, 6, undefined, period);
+  await client.reportCsv(audience.filter, 6, period);
+  await client.opportunities(audience.filter, undefined, period);
+  await client.signupJourney({ country: 'CD', weeks: 4, period });
+  await client.signupVersions({ period });
+  await client.fundingJourney({ period });
+  await client.billReminderBacktest({ ...reminder, period });
+  await client.previewBillReminders(reminder, undefined, period);
+  assert.deepEqual(calls, [
+    ['POST', '/report?months=6&' + dates, audience.filter, null],
+    ['POST', '/report.csv?months=6&' + dates, audience.filter, null],
+    ['POST', '/opportunities?' + dates, audience.filter, null],
+    ['GET', '/journeys/signups?country=CD&' + dates, null, null],
+    ['GET', '/journeys/signups/versions?' + dates, null, null],
+    ['GET', '/journeys/funding?' + dates, null, null],
+    ['GET', '/pilots/bill-reminders/backtest?country=CD&biller=SOCODEE&' + dates, null, null],
+    ['POST', '/pilots/bill-reminders/preview?' + dates, reminder, null]
+  ]);
   global.fetch = async () => Response.json({ message: 'Reload the campaign' }, { status: 409 });
   await assert.rejects(client.review('abc', { version: 0, operation: 'START' }, 'review-key'), (error) => error.status === 409);
 });
@@ -388,6 +417,7 @@ test('filter edits stay local until the operator applies them', async () => {
     props: { filter: { signals: ['DECLINING'] }, catalog, markets: [], apply: (value) => applied.push(value) },
     modules: {
       './GrowthInfo': { GrowthInfo: 'growth-info' },
+      '@/lib/growth-diagnostics': await diagnostics,
       './shared': {
         useGrowth: () => ({ locale: 'en', t: (en) => en, label: (code) => code }),
         Dialog: 'dialog',
@@ -438,6 +468,7 @@ test('Growth explains the change in active accounts and uses the right base for 
     props: { report },
     modules: {
       './GrowthInfo': { GrowthInfo: 'growth-info' },
+      '@/lib/growth-diagnostics': await diagnostics,
       './shared': {
         useGrowth: () => ({
           t: (en) => en,
@@ -756,6 +787,67 @@ test('Growth compares mature accounts by assignment and waits for both full wind
 });
 
 const diagnostics = load('lib/growth-diagnostics.js');
+test('report periods are inclusive, compare equal UTC spans and reject stale responses', async () => {
+  const { validPeriod, checkPeriod, recoveryComplete, weekRanges } = await diagnostics;
+  const period = { from: '2024-02-28', through: '2024-03-01' };
+  assert.equal(validPeriod(period, '2024-03-01'), true);
+  for (const bad of [
+    { from: '2024-03-02' },
+    { through: '2024-04-04' },
+    { from: '2022-03-31' },
+    { from: '2024-02-31' },
+    { through: '' }
+  ])
+    assert.equal(validPeriod({ ...period, ...bad }, '2024-03-01'), false);
+  assert.deepEqual(weekRanges(null, 'en-US', period), {
+    latest: 'Feb 28, 2024 – Mar 1, 2024',
+    prior: 'Feb 25, 2024 – Feb 27, 2024',
+    boundary: 'Mar 2, 2024'
+  });
+  assert.equal(recoveryComplete(period, '2024-03-09'), false);
+  assert.equal(recoveryComplete({ ...period, through: '2024-03-05' }, '2024-03-09'), true);
+  assert.throws(() => checkPeriod({}, period), /not applied/);
+  assert.throws(() => checkPeriod({ period: { ...period, through: '2024-03-02' } }, period), /not applied/);
+  assert.deepEqual(checkPeriod({ period }, period), { period });
+});
+
+test('date selection waits for Apply, allows one day and restores the default windows', async () => {
+  const applied = [];
+  const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/ReportDates.js'), {
+    exportName: 'ReportDates',
+    props: { period: null, apply: (value) => applied.push(value) },
+    modules: {
+      './shared': { useGrowth: () => ({ t: (en) => en, locale: 'en' }), Dialog: 'dialog' },
+      '@/lib/growth-journeys': await load('lib/growth-journeys.js'),
+      '@/lib/growth-diagnostics': await diagnostics,
+      './growth.module.css': { __esModule: true, default: {} }
+    }
+  });
+  await view.click('Date range');
+  const change = async (index, value) => {
+    view
+      .nodes()
+      .filter((node) => node.type === 'input')
+      [index].props.onChange({ target: { value } });
+    await view.flush();
+  };
+  await change(0, '2024-12-01');
+  await change(1, '2024-11-30');
+  assert.equal(view.button('Apply dates').disabled, true);
+  await change(1, '2024-12-01');
+  assert.equal(view.button('Apply dates').disabled, false);
+  assert.deepEqual(applied, []);
+  view
+    .nodes()
+    .find((node) => node.type === 'form')
+    .props.onSubmit({ preventDefault() {} });
+  await view.flush();
+  assert.deepEqual(applied, [{ from: '2024-12-01', through: '2024-12-01' }]);
+  await view.click('Date range');
+  await view.click('Default dates');
+  assert.equal(applied.at(-1), null);
+});
+
 test('weekly evidence uses two complete UTC weeks and keeps unavailable reports distinct from no attempts', async () => {
   const { weekRanges, isWeeklyReport, attemptTotals } = await diagnostics;
   const empty = {

@@ -193,7 +193,12 @@ export function ReadState({ query }) {
   const { t } = useGrowth();
   return query.error ? (
     <div className={s.row} role="alert">
-      {t('Unable to load this data.', 'Chargement impossible.')}
+      {query.error.code === 'PERIOD_UNSUPPORTED'
+        ? t(
+            'This server doesn’t support custom dates yet. Choose default dates.',
+            'Ce serveur ne prend pas encore en charge ces dates. Choisissez les dates par défaut.'
+          )
+        : t('Unable to load this data.', 'Chargement impossible.')}
       <button className="btn-neutral btn-sm" type="button" onClick={query.retry}>
         {t('Retry', 'Réessayer')}
       </button>
@@ -203,7 +208,7 @@ export function ReadState({ query }) {
   );
 }
 
-export function Dialog({ heading, close, children, busy }) {
+export function Dialog({ heading, close, children, busy, compact }) {
   const ref = useRef();
   const { t } = useGrowth();
   useEffect(() => {
@@ -215,6 +220,7 @@ export function Dialog({ heading, close, children, busy }) {
     <dialog
       ref={ref}
       className={s.dialog}
+      data-compact={compact || undefined}
       aria-label={heading}
       onCancel={(e) => {
         e.preventDefault();

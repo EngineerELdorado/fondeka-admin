@@ -99,8 +99,8 @@ const definitions = {
     'Ces premiers essais attendent encore un résultat. Ils peuvent réussir ou échouer. Un compte peut avoir un premier essai par produit.'
   ],
   recovery: [
-    'Of the previous week’s failed first attempts, these were followed by a success on the same product within seven days, through any route.',
-    'Parmi les premiers essais échoués de la semaine précédente, ceux-ci ont été suivis d’une réussite sur le même produit dans les sept jours, quel que soit le circuit.'
+    'Of the previous period’s failed first attempts, these were followed by a success on the same product within seven days, through any route.',
+    'Parmi les premiers essais échoués de la période précédente, ceux-ci ont été suivis d’une réussite sur le même produit dans les sept jours, quel que soit le circuit.'
   ],
   unresolved_before_success: [
     'The account has an open product transaction and no successful one yet. An account with both pending and failed attempts appears here.',
@@ -116,13 +116,31 @@ const definitions = {
   ]
 };
 
-export function GrowthInfo({ term, label }) {
+const periodDefinitions = {
+  ACTIVE: [
+    'Accounts with a completed product transaction in the selected period.',
+    'Comptes ayant réussi une transaction pendant la période choisie.'
+  ],
+  REPEAT: [
+    'Accounts active on at least two UTC dates in this period.',
+    'Comptes actifs sur au moins deux dates UTC pendant la période.'
+  ],
+  RETAINED: [
+    'Accounts active in both the selected period and the preceding period of equal length.',
+    'Comptes actifs pendant la période choisie et la période précédente de même durée.'
+  ],
+  ACTIVATION_7D: [
+    'Share of signups in this period with a first success within seven days. Only complete windows count.',
+    'Part des inscrits de cette période ayant réussi une première transaction en sept jours. Seules les fenêtres complètes comptent.'
+  ]
+};
+export function GrowthInfo({ term, label, period }) {
   const { locale } = useLocale();
   const id = useId();
   const trigger = useRef(null);
   const tip = useRef(null);
   const [open, setOpen] = useState(false);
-  const text = definitions[term]?.[locale === 'fr' ? 1 : 0];
+  const text = ((period && periodDefinitions[term]) || definitions[term])?.[locale === 'fr' ? 1 : 0];
 
   useEffect(() => {
     const button = trigger.current;

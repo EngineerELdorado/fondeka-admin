@@ -208,7 +208,7 @@ function Results({ details }) {
 
 function Decision({ details, actor, catalog, readiness, intent, reload, busy, setBusy, blocked }) {
   const { t, label } = useGrowth();
-  const { run, definition: plan, author } = details;
+  const { run, definition: plan } = details;
   const users = plan.mode === 'USER_CSV';
   const selected = useMemo(() => planChannels(plan), [plan]);
   const preview = useReach(selected, run.state === 'RUNNING' || users ? null : plan.audience);
@@ -230,7 +230,6 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
   useEffect(() => {
     if (operation && !stillAvailable && !busy) setOperation('');
   }, [operation, stillAvailable, busy]);
-  const owner = String(actor.id) === String(author);
   const requiresPreview = (action) => ['START', 'RESUME', 'EXPORT'].includes(action);
   const help = {
     START: t(
@@ -348,14 +347,6 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
           )}
           <DeliveryStatus readiness={readiness} plan={plan} />
         </>
-      )}
-      {(!actor.review || owner) && run.state !== 'RUNNING' && (
-        <p className={s.note}>
-          {t(
-            'A super admin other than the author must approve launch, resumption, export or template submission.',
-            'Un super administrateur autre que l’auteur doit approuver le lancement, la reprise, l’export ou la soumission du modèle.'
-          )}
-        </p>
       )}
       {error && <p role="alert">{error}</p>}
       {operation && actions.includes(operation) ? (

@@ -1,13 +1,22 @@
 import { useState } from 'react';
 import { GrowthInfo } from './GrowthInfo';
 import { ReportFacts } from './ReportFacts';
-import { attemptTotals, narrowRows, reasons, routeFields, routeValue, situations, weekRanges } from '@/lib/growth-diagnostics';
+import {
+  recoveryComplete,
+  attemptTotals,
+  narrowRows,
+  reasons,
+  routeFields,
+  routeValue,
+  situations,
+  weekRanges
+} from '@/lib/growth-diagnostics';
 import { useGrowth, Table } from './shared';
 import { Bar, Evidence, Rate, RouteName, useEvidence } from './Evidence';
 import s from './growth.module.css';
 import d from './diagnostics.module.css';
 
-function WeeklyMetrics({ routes }) {
+function WeeklyMetrics({ routes, complete }) {
   const { t, n } = useGrowth();
   const { ratio, fraction } = useEvidence();
   const a = attemptTotals(routes);
@@ -27,9 +36,9 @@ function WeeklyMetrics({ routes }) {
           </b>
           <div className={s.between}>
             <strong>{n(value)}</strong>
-            <span>{ratio(value, total)}</span>
+            <span>{tone === 'recovery' && !complete ? t('Still observing', 'Observation en cours') : ratio(value, total)}</span>
           </div>
-          <Bar value={value} total={total} tone={tone} />
+          {(tone !== 'recovery' || complete) && <Bar value={value} total={total} tone={tone} />}
           <small>
             {tone === 'recovery'
               ? t('of ' + n(total) + ' prior failures', 'sur ' + n(total) + ' échecs précédents')
@@ -40,7 +49,7 @@ function WeeklyMetrics({ routes }) {
               ? t('Outcome still open', 'Résultat encore inconnu')
               : tone === 'recovery'
                 ? t('Unknown recovery', 'Reprise incertaine') + ' · ' + n(a.prior_recovery_unknown)
-                : t('Prior week', 'Semaine précédente') +
+                : t('Prior period', 'Période précédente') +
                   ' · ' +
                   fraction(prior, a.prior_attempts) +
                   ' · ' +
@@ -187,7 +196,7 @@ function RouteList({ routes, inspect }) {
           <div className={d.routeLabels}>
             <small>{t('Product & operator', 'Produit et opérateur')}</small>
             <small>{t('Failed', 'Échecs')}</small>
-            <small>{t('Prior week', 'Semaine précédente')}</small>
+            <small>{t('Prior period', 'Période précédente')}</small>
             <small>{t('Pending', 'En attente')}</small>
           </div>
           {rows.slice(offset, offset + size).map((row, i) => {
@@ -209,7 +218,7 @@ function RouteList({ routes, inspect }) {
                   <Rate value={row.failed} base={row.attempts} tone="failed" />
                 </div>
                 <div>
-                  <small>{t('Prior week', 'Semaine précédente')}</small>
+                  <small>{t('Prior period', 'Période précédente')}</small>
                   <Rate value={row.prior_failed} base={row.prior_attempts} />
                 </div>
                 <div>
@@ -229,7 +238,7 @@ function RouteList({ routes, inspect }) {
   );
 }
 
-function Queue({ items, inspect }) {
+function Queue({ items, inspect, period }) {
   const { t, n } = useGrowth();
   const { title, field } = useEvidence();
   const [owner, setOwner] = useState('');
@@ -244,7 +253,11 @@ function Queue({ items, inspect }) {
     <section className={s.card} id="weekly-actions">
       <div className={s.between}>
         <div>
-          <h2>{t('What should we do this week?', 'Que faire cette semaine ?')}</h2>
+          <h2>
+            {period
+              ? t('What should we investigate?', 'Que faut-il examiner ?')
+              : t('What should we do this week?', 'Que faire cette semaine ?')}
+          </h2>
           <small>
             {t(
               'Suggested owners · Counts overlap · No assignments or contact lists',
@@ -367,7 +380,8 @@ function Habits({ habits, inspect }) {
 export function Weekly({ data, filtered }) {
   const { t, n, locale } = useGrowth();
   const [selection, inspect] = useState(null);
-  const { latest, prior, boundary } = weekRanges(data.weekEndExclusive, locale);
+  const { latest, prior, boundary } = weekRanges(data.weekEndExclusive, locale, data.period);
+  const complete = recoveryComplete(data.period, data.asOf);
   return (
     <div className={d.weekly}>
       <div className={s.between}>
@@ -380,7 +394,7 @@ export function Weekly({ data, filtered }) {
         </div>
         <div className={s.row}>
           <a href="#weekly-actions">
-            {t('Weekly actions', 'Actions')} · {n(data.queue.length)} ↓
+            {data.period ? t('Actions', 'Actions') : t('Weekly actions', 'Actions')} · {n(data.queue.length)} ↓
           </a>
           <a href="#weekly-habits">{t('Product habits', 'Habitudes')} ↓</a>
         </div>
@@ -393,31 +407,43 @@ export function Weekly({ data, filtered }) {
             : t('Unknown', 'Inconnue')
         }
         days={7}
-        observation={t(
-          'Recovery · Prior week complete, latest still observing',
-          'Reprise · Semaine précédente complète, dernière en cours'
-        )}
+        observation={
+          data.period
+            ? complete
+              ? t('Prior period complete', 'Période précédente complète')
+              : t('Still observing', 'Observation en cours')
+            : t(
+                'Recovery · Prior week complete, latest still observing',
+                'Reprise · Semaine précédente complète, dernière en cours'
+              )
+        }
       />
-      <WeeklyMetrics routes={data.firstAttempts} />
+      <WeeklyMetrics routes={data.firstAttempts} complete={complete} />
       <div className={d.investigation}>
         <RouteList routes={data.firstAttempts} inspect={inspect} />
         <AccountHistory data={data.situations} />
       </div>
       <details className={s.card}>
         <summary>
-          {t('How to read this week', 'Comprendre cette semaine')} · {t('Before Monday', 'Avant le lundi')}{' '}
+          {data.period ? (
+            t('History up to, excluding', 'Historique avant le')
+          ) : (
+            <>
+              {t('How to read this week', 'Comprendre cette semaine')} · {t('Before Monday', 'Avant le lundi')}
+            </>
+          )}{' '}
           <time dateTime={data.weekEndExclusive}>{boundary} UTC</time>
         </summary>
         <p>
           {t(
-            'Each account contributes its first recorded attempt per product. Retries and abandoned forms are excluded. Pending comes before failed in account history. Recovery tracks the same product on any route for 168 hours. The latest week is still open for follow-up.',
-            'Chaque compte contribue sa première tentative enregistrée par produit. Les nouveaux essais et les formulaires abandonnés sont exclus. Un dossier ouvert prime sur un échec. La reprise est suivie sur tous les circuits du produit pendant 168 heures. Le suivi de la dernière semaine est incomplet.'
+            'Each account contributes its first recorded attempt per product. Retries and abandoned forms are excluded. Pending comes before failed in account history. Recovery tracks the same product on any route for 168 hours.',
+            'Chaque compte contribue sa première tentative enregistrée par produit. Les nouveaux essais et les formulaires abandonnés sont exclus. Un dossier ouvert prime sur un échec. La reprise est suivie sur tous les circuits du produit pendant 168 heures.'
           )}
         </p>
         <p>
           {data.timing === 'ATTEMPT_CREATED_AND_COMPLETED_RECEIPT_UTC'
             ? t(
-                'Filters select accounts before their full history is examined. Company reports and filters use creation time. Weekly attempts use creation time and successful payments use observed receipt dates in UTC. Edited receipts can change timing.',
+                'Filters select accounts before their full history is examined. Company reports and filters use creation time. First attempts use creation time and successful payments use observed receipt dates in UTC. Edited receipts can change timing.',
                 'Les filtres sélectionnent les comptes avant analyse de leur historique. Les rapports d’entreprise, les filtres et les tentatives utilisent la date de création. Les paiements réussis utilisent les dates UTC des reçus, qui peuvent changer.'
               )
             : t(
@@ -432,9 +458,17 @@ export function Weekly({ data, filtered }) {
           )}
         </p>
       </details>
-      <Queue items={data.queue} inspect={inspect} />
+      <Queue items={data.queue} inspect={inspect} period={data.period} />
       <Habits habits={data.habits} inspect={inspect} />
-      {selection && <Evidence selection={selection} weekEnd={data.weekEndExclusive} close={() => inspect(null)} />}
+      {selection && (
+        <Evidence
+          selection={selection}
+          period={data.period}
+          complete={complete}
+          weekEnd={data.weekEndExclusive}
+          close={() => inspect(null)}
+        />
+      )}
     </div>
   );
 }

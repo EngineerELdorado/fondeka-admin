@@ -79,9 +79,9 @@ function VersionDetail({ row, range }) {
   );
 }
 
-export function VersionCoverage({ rows, facts, decision = false }) {
+export function VersionCoverage({ rows, facts, decision = false, period }) {
   const { t, n } = useGrowth();
-  const { selected, select, range, week } = useCohorts(rows, decision ? 'complete' : '');
+  const { selected, select, range, week } = useCohorts(rows, decision ? 'complete' : '', period);
   const [weekly, setWeekly] = useState(false);
   const groups = versionGroups(selected, weekly);
   return (

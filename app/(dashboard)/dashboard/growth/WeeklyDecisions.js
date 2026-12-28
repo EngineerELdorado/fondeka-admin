@@ -53,7 +53,7 @@ function DecisionEvidence({ kind, params, countries, signup, funding, close }) {
           <JourneyStatus {...{ query, cohort }} />
         </>
       ) : (
-        <Chart rows={rows} facts={facts} decision={!!cohort.mature.length} />
+        <Chart rows={rows} facts={facts} period={params.period} decision={!!cohort.mature.length} />
       )}
     </Dialog>
   );
@@ -71,14 +71,14 @@ function Metric({ label, value, base }) {
   );
 }
 
-export function WeeklyDecisions({ filter }) {
+export function WeeklyDecisions({ filter, period }) {
   const { t, n, date } = useGrowth();
   const { ratio, fraction } = useEvidence();
   const [detail, open] = useState(null);
   const countries = filter.countries || [];
   const country = countries.length === 1 ? countries[0] : undefined;
   // Four full weeks include the latest week, which is still in follow-up.
-  const params = useMemo(() => ({ country, weeks: 4 }), [country]);
+  const params = useMemo(() => ({ country, weeks: 4, period }), [country, period]);
   const signup = useJourney('signups', params);
   const funding = useJourney('funding', params);
   const registrations = decisionCohort(signup.data?.rows || [], countries);
@@ -93,7 +93,7 @@ export function WeeklyDecisions({ filter }) {
   if (signup.error && funding.error)
     return (
       <section className={s.stack}>
-        <h2>{t('This week’s decisions', 'Décisions de la semaine')}</h2>
+        <h2>{period ? t('Decisions', 'Décisions') : t('This week’s decisions', 'Décisions de la semaine')}</h2>
         <div className={s.between} role="status">
           <small>
             {t('Signup and funding reports are unavailable.', 'Rapports d’inscription et de recharge indisponibles.')}
@@ -113,10 +113,14 @@ export function WeeklyDecisions({ filter }) {
   return (
     <section className={s.stack} aria-labelledby="growth-decisions">
       <div className={s.between}>
-        <h2 id="growth-decisions">{t('This week’s decisions', 'Décisions de la semaine')}</h2>
+        <h2 id="growth-decisions">
+          {period ? t('Decisions', 'Décisions') : t('This week’s decisions', 'Décisions de la semaine')}
+        </h2>
         <small>
           {countries.join(' · ') || t('All markets', 'Tous les marchés')} ·{' '}
-          {t('Last 4 weeks · Complete windows only', '4 dernières semaines · Observations terminées')}
+          {period
+            ? t('Complete windows only', 'Observations terminées')
+            : t('Last 4 weeks · Complete windows only', '4 dernières semaines · Observations terminées')}
           {Object.keys(filter).some((key) => key !== 'countries') &&
             t(' · Other filters apply below', ' · Autres filtres appliqués plus bas')}
         </small>
@@ -132,8 +136,12 @@ export function WeeklyDecisions({ filter }) {
                 <strong>{ratio(customers.activated, customers.signups)}</strong>
                 <small>
                   {fraction(customers.activated, customers.signups)} {t('signups', 'inscriptions')}
-                  {' · '}
-                  {registrations.weekCount} {registrations.weekCount === 1 ? t('week', 'semaine') : t('weeks', 'semaines')}
+                  {!period && (
+                    <>
+                      {' · '}
+                      {registrations.weekCount} {registrations.weekCount === 1 ? t('week', 'semaine') : t('weeks', 'semaines')}
+                    </>
+                  )}
                 </small>
               </div>
             ) : (

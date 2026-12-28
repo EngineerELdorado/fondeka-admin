@@ -100,10 +100,10 @@ export function Rate({ value, base, tone }) {
   );
 }
 
-function RouteEvidence({ row: r, weekEnd }) {
+function RouteEvidence({ row: r, weekEnd, period, complete }) {
   const { t, n, locale } = useGrowth();
   const { title, field } = useEvidence();
-  const { latest, prior } = weekRanges(weekEnd, locale);
+  const { latest, prior } = weekRanges(weekEnd, locale, period);
   const expected = r.prior_attempts > 0 && r.prior_failed != null ? (r.attempts * r.prior_failed) / r.prior_attempts : null;
   const delta = percent(r.failed, r.attempts) - percent(r.prior_failed, r.prior_attempts);
   return (
@@ -191,23 +191,22 @@ function RouteEvidence({ row: r, weekEnd }) {
           <h3>
             {t('Recovered within 7 days', 'Rétablissement sous 7 jours')} · {prior}
           </h3>
-          <small>
-            {t(
-              'Same product, any route. Latest week still under observation.',
-              'Même produit, tous circuits. Dernière semaine encore en observation.'
-            )}
-          </small>
+          <small>{t('Same product, any route.', 'Même produit, tous circuits.')}</small>
           <small>
             {t('Unknown recovery', 'Rétablissement incertain')} · {n(r.prior_recovery_unknown)}
           </small>
         </div>
-        <Rate value={r.prior_recovered_7d} base={r.prior_failed} />
+        {complete ? (
+          <Rate value={r.prior_recovered_7d} base={r.prior_failed} />
+        ) : (
+          <b>{t('Still observing', 'Observation en cours')}</b>
+        )}
       </div>
     </>
   );
 }
 
-export function HabitEvidence({ row: r }) {
+export function HabitEvidence({ row: r, period }) {
   const { t, n } = useGrowth();
   return (
     <>
@@ -247,10 +246,15 @@ export function HabitEvidence({ row: r }) {
           </div>
         ))}
         <small>
-          {t(
-            'The window starts from the first paid day in a 30-day group with full follow-up. The median includes observed late returns. Uncertain dates are excluded from timed measures.',
-            'La fenêtre part du premier jour payé sur 30 jours avec suivi complet. La médiane inclut les retours tardifs observés. Les mesures de délai excluent les dates incertaines.'
-          )}
+          {period
+            ? t(
+                'These return windows ended in the selected period. The median includes late returns.',
+                'Ces fenêtres de retour se terminent pendant la période choisie. La médiane inclut les retours tardifs.'
+              )
+            : t(
+                'The window starts from the first paid day in a 30-day group with full follow-up. The median includes observed late returns. Uncertain dates are excluded from timed measures.',
+                'La fenêtre part du premier jour payé sur 30 jours avec suivi complet. La médiane inclut les retours tardifs observés. Les mesures de délai excluent les dates incertaines.'
+              )}
         </small>
       </div>
       <div className={s.note}>
@@ -277,7 +281,7 @@ export function HabitEvidence({ row: r }) {
   );
 }
 
-export function Evidence({ selection, weekEnd, close }) {
+export function Evidence({ selection, weekEnd, close, period, complete }) {
   const { t, n } = useGrowth();
   const { title, field } = useEvidence();
   const { row, type, item } = selection;
@@ -313,9 +317,9 @@ export function Evidence({ selection, weekEnd, close }) {
         </>
       )}
       {type === 'route' ? (
-        <RouteEvidence row={row} weekEnd={weekEnd} />
+        <RouteEvidence row={row} weekEnd={weekEnd} period={period} complete={complete} />
       ) : type === 'habit' ? (
-        <HabitEvidence row={row} />
+        <HabitEvidence row={row} period={period} />
       ) : (
         <div className={s.between}>
           <span>{title(item.kind)}</span>

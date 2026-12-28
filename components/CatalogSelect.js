@@ -20,14 +20,14 @@ const readOptions = (children, inheritedDisabled = false) => Children.toArray(ch
 });
 const EMPTY = [];
 
-export const CatalogSelect = forwardRef(function CatalogPicker({ children, records = EMPTY, countries = EMPTY, kind = 'payment-method', portal = true, value, onChange, id, name, multiple = false, disabled = false, loading = false, required = false, className = '', style, onBlur, 'aria-label': ariaLabel, 'aria-describedby': describedBy, ...rest }, ref) {
+export const CatalogSelect = forwardRef(function CatalogPicker({ children, records = EMPTY, countries = EMPTY, kind = 'payment-method', hideCountryFilter = false, portal = true, value, onChange, id, name, multiple = false, disabled = false, loading = false, required = false, className = '', style, onBlur, 'aria-label': ariaLabel, 'aria-describedby': describedBy, ...rest }, ref) {
   const { enableRegulatorMode, adminProfileLoading, adminProfileError } = useAuth();
   const { locale: language } = useLocale();
   const locale = language === 'fr' ? 'fr' : 'en';
   const t = copy[locale];
   const isCountry = kind === 'country';
   const isAction = kind === 'action';
-  const showCountryFilter = !isCountry && !isAction;
+  const showCountryFilter = !hideCountryFilter && !isCountry && !isAction;
   const searchLabel = isAction ? t.actionSearch : isCountry ? t.countrySearch : t.search;
   const label = ariaLabel || (isAction ? t.action : isCountry ? multiple ? t.countries : t.country : kind === 'bill-product' ? multiple ? locale === 'fr' ? 'Produits de facturation' : 'Bill products' : t.product : kind === 'payment-route' ? t.paymentRoute : kind === 'bill-route' ? t.billRoute : multiple ? locale === 'fr' ? 'Moyens de paiement' : 'Payment methods' : t.method);
   const generatedId = useId();

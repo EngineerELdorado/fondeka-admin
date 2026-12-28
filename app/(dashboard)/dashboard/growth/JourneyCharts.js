@@ -115,11 +115,17 @@ function Summary({ items, complete }) {
   );
 }
 
-export function useCohorts(rows, initialWeek = '') {
+export function useCohorts(rows, initialWeek = '', period) {
   const { t, locale } = useGrowth();
   const [week, choose] = useState(initialWeek);
   const dates = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-  const range = (day) => dates.formatRange(new Date(day), new Date(shiftDay(day, 6)));
+  const range = (day) => {
+    const end = shiftDay(day, 6);
+    return dates.formatRange(
+      new Date(day < period?.from ? period.from : day),
+      new Date(end > period?.through ? period.through : end)
+    );
+  };
   const weeks = [...new Set(rows.map((row) => row.week_start))].sort().reverse();
   const selected = rows.filter(
     (row) => !week || (week === 'complete' ? row.observation_window_complete : row.week_start === week)
@@ -247,9 +253,9 @@ function FundingStats({ summary: a, failedOnly }) {
   );
 }
 
-export function Funding({ rows, facts, decision = false }) {
+export function Funding({ rows, facts, decision = false, period }) {
   const { t, n } = useGrowth();
-  const { selected, select, range, week } = useCohorts(rows, decision ? 'complete' : '');
+  const { selected, select, range, week } = useCohorts(rows, decision ? 'complete' : '', period);
   const [result, setResult] = useState(decision && selected.some((row) => row.first_result === 'FAILED') ? 'FAILED' : '');
   const all = fundingSummary(selected);
   const visible = selected.filter((row) => !result || result === row.first_result);
@@ -442,9 +448,9 @@ function SignupStats({ summary: a }) {
   );
 }
 
-export function Signups({ rows, facts, decision = false }) {
+export function Signups({ rows, facts, decision = false, period }) {
   const { t, n } = useGrowth();
-  const { selected, select, range, week } = useCohorts(rows, decision ? 'complete' : '');
+  const { selected, select, range, week } = useCohorts(rows, decision ? 'complete' : '', period);
   const market = (row) => (row.country === '--' || !row.country ? t('Unknown', 'Inconnu') : row.country);
   return (
     <>

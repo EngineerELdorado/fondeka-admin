@@ -33,12 +33,7 @@ export function SocodeeHold({ country, biller }) {
           )}
         </li>
       </ol>
-      <small>
-        {t(
-          'The pilot stays in preview. Launch requires independent approval.',
-          'Le test reste en simulation. Le lancement exige une approbation indépendante.'
-        )}
-      </small>
+      <small>{t('The pilot stays in preview.', 'Le test reste en simulation.')}</small>
     </details>
   );
 }

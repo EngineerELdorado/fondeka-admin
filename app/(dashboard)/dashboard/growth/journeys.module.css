@@ -2,8 +2,10 @@
 .choices button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
 .choices button[aria-pressed=true] b:after{content:'✓'}
 .form,.selectors{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.8rem;padding-bottom:1rem;border-bottom:1px solid var(--border)}
-.form label,.selectors label{flex:1 1 11rem;min-width:0;max-width:15rem}
-.form small{flex:1 1 12rem;align-self:center;max-width:22rem;margin-left:auto}
+.form>div,.form>label,.selectors label{flex:1 1 11rem;min-width:0;max-width:15rem}
+.form>div,.form>label{align-self:stretch;grid-template-rows:auto 1fr}
+.form>div :global(.catalog-select__trigger){height:100%}
+.form>small{flex:1 1 12rem;align-self:center;max-width:22rem;margin-left:auto}
 .selectors {align-items:center;padding-top:.9rem;border-top:1px solid var(--border)}
 .selectors>div{flex:1 1 32rem;font-size:.86rem}
 .selectors>div>b{display:block;margin-bottom:.3rem}
@@ -33,8 +35,8 @@
  .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
  .stats>div{padding:.68rem}
  .stats strong{font-size:1.27rem}
- .form label,.selectors label{max-width:none;flex-basis:8rem}
- .form small{flex:1 1 9rem}
+ .form>div,.form>label,.selectors label{max-width:none;flex-basis:8rem}
+ .form>small{flex:1 1 9rem}
  .comparison{min-width:0;width:54%}
  .comparison>div:first-child{gap:.3rem;white-space:normal}
  .counts>div{grid-template-columns:minmax(0,1.7fr) minmax(0,.75fr) minmax(2rem,auto)}
@@ -45,9 +47,11 @@
  .choices small{display:none}
  .form{gap:.6rem}
  .form button{font-size:.86rem}
- .form label{flex-basis:43%;font-size:.77rem}
+ .form>div,.form>label{flex-basis:43%;font-size:.77rem}
  .form label :is(input,select){padding-inline:.5rem;font-size:.84rem;width:100%;min-width:0}
- .form small{font-size:.75rem}
+ .form>small{font-size:.75rem;flex-basis:100%;margin-left:0;max-width:none}
+ .form>button{width:100%}
+ .form>div :global(.catalog-select__value) small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .stats small{font-size:.76rem}
  .selectors>div button{font-size:.82rem}
 }
