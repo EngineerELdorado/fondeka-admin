@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { growthAccess, withSignal, intentStore, reportMonths } from '@/lib/growth';
+import { growthAccess, withSignal, withoutCriterion, intentStore, reportMonths } from '@/lib/growth';
 import { commerceTabKey } from '@/lib/commerce-review';
 import { useGrowth, useRead, growth, ReadState, FilterSummary, downloadCsv } from './shared';
 import { Filters } from './Filters';
@@ -18,7 +18,7 @@ function Workspace({ actor }) {
   const catalog = useRead(growth.catalog);
   const [filter, setFilter] = useState({});
   const [months, setMonths] = useState(6);
-  const [trendMetric, setTrendMetric] = useState('active');
+  const [trendMetric, setTrendMetric] = useState('repeat_active');
   const [showMarkets, setShowMarkets] = useState(false);
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState(null);
@@ -37,9 +37,21 @@ function Workspace({ actor }) {
     catalog.data?.modes?.includes('USER_CSV') &&
     catalog.data.exportFields?.length > 0 &&
     Array.isArray(catalog.data.defaultExportFields);
-  function openExport() {
+  const [exportPreferences, setExportPreferences] = useState(null);
+  function openExport(preferences = null) {
+    setExportPreferences(preferences);
     setView('users');
   }
+  function investigate() {
+    setShowMarkets(false);
+    setView('products');
+  }
+  function selectIdea(signal, inspect = false) {
+    apply(withSignal(filter, signal));
+    if (inspect) investigate();
+    else setView('audience');
+  }
+  const activeTab = users || view === 'draft' ? 'campaigns' : view;
   function created(id) {
     setSelected(id);
     setView('campaigns');
@@ -50,22 +62,8 @@ function Workspace({ actor }) {
     retention: t('Retention', 'Fidélisation'),
     products: t('Products & markets', 'Produits et marchés'),
     ideas: t('Opportunities', 'Opportunités'),
+    audience: t('Audience', 'Audience'),
     campaigns: t('Campaigns', 'Campagnes')
-  };
-  const descriptions = {
-    overview: t(
-      'See how account activity changed over the last 30 days.',
-      'Suivez l’évolution de l’activité des comptes sur les 30 derniers jours.'
-    ),
-    retention: t(
-      'See how often new accounts use Fondeka after signing up.',
-      'Suivez l’activité des nouveaux comptes après leur inscription.'
-    ),
-    products: t('Compare activity across products and countries.', 'Comparez l’activité par produit et par pays.'),
-    ideas: t(
-      'Find groups that may need help and preview who you could reach.',
-      'Repérez les groupes qui pourraient avoir besoin d’aide et vérifiez qui vous pouvez joindre.'
-    )
   };
   function apply(next) {
     setEditing(false);
@@ -87,20 +85,17 @@ function Workspace({ actor }) {
   return (
     <div className={s.workspace}>
       <header className={s.between}>
-        <div>
+        <div className={s.pageTitle}>
           <h1>{t('Growth', 'Croissance')}</h1>
-          {descriptions[view] && <p>{descriptions[view]}</p>}
-          {!campaign && !audience && report && (
-            <small>
-              {n(report.totals.accounts)} {t('accounts in this report', 'comptes dans ce rapport')} · {date(report.asOf)}
-            </small>
-          )}
+          {!campaign && !audience && report && <small>{date(report.asOf)}</small>}
         </div>
         {!campaign && !audience && (
           <div className={s.row}>
             <button
               type="button"
-              className="btn-neutral"
+              className="btn-neutral btn-sm"
+              aria-label={t('Refresh', 'Actualiser')}
+              title={t('Refresh', 'Actualiser')}
               onClick={() => {
                 query.retry();
                 catalog.retry();
@@ -108,25 +103,47 @@ function Workspace({ actor }) {
                 setCsvError(false);
               }}
             >
-              {t('Refresh', 'Actualiser')}
+              <svg
+                aria-hidden="true"
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M20 5v6h-6M20 11a8 8 0 1 0-2 7" />
+              </svg>
             </button>
-            <button type="button" className="btn-neutral" disabled={!report || exporting} onClick={exportReport}>
+            <button type="button" className="btn-neutral btn-sm" disabled={!report || exporting} onClick={exportReport}>
               {exporting ? t('Preparing…', 'Préparation…') : t('Report CSV', 'Rapport CSV')}
             </button>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={!catalog.data || !report}
-              onClick={() => setView('audience')}
-            >
-              {t('Preview audience', 'Voir l’audience')}
+            <button type="button" className="btn-primary btn-sm" onClick={() => setEditing(true)} disabled={!catalog.data}>
+              <svg
+                aria-hidden="true"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              >
+                <path d="M3 7h3m6 0h9M3 17h9m6 0h3" />
+                <circle cx="9" cy="7" r="3" />
+                <circle cx="15" cy="17" r="3" />
+              </svg>
+              {t('Filters', 'Filtres')}
+              {filtered ? ' · ' + Object.keys(filter).length : ''}
             </button>
           </div>
         )}
       </header>
       <nav className={s.tabs} aria-label={t('Growth views', 'Vues de croissance')} role="tablist">
         {Object.entries(tabs).map(([key, title]) => {
-          const current = (audience ? 'campaigns' : view) === key;
+          const current = activeTab === key;
           return (
             <button
               type="button"
@@ -145,7 +162,7 @@ function Workspace({ actor }) {
           );
         })}
       </nav>
-      <div className={s.stack} role="tabpanel" aria-labelledby={'growth-' + (audience ? 'campaigns' : view)} id="growth-panel">
+      <div className={s.stack} role="tabpanel" aria-labelledby={'growth-' + activeTab} id="growth-panel">
         {catalog.error && !audience && (
           <div className={s.between}>
             <p>{t('Audience settings unavailable.', 'Réglages d’audience indisponibles.')}</p>
@@ -156,31 +173,50 @@ function Workspace({ actor }) {
           <>
             <div className={s.between}>
               <div className={s.row}>
-                <button className="btn-neutral btn-sm" disabled={!catalog.data} onClick={() => setEditing(true)}>
-                  {t('Filters', 'Filtres')}
-                  {filtered ? ' · ' + Object.keys(filter).length : ''}
-                </button>
-                <FilterSummary filter={filter} />
-                {filtered && (
-                  <button className={s.link} onClick={() => apply({})}>
-                    {t('Clear all', 'Tout effacer')}
+                {!filtered && report ? (
+                  <span className={s.context}>
+                    <b>
+                      {n(report.totals.accounts)} {t('accounts', 'comptes')}
+                    </b>{' '}
+                    · {view === 'overview' ? t('Last 30 days', '30 derniers jours') : t('All accounts', 'Tous les comptes')}
+                  </span>
+                ) : (
+                  filtered && (
+                    <>
+                      <FilterSummary filter={filter} remove={(key) => apply(withoutCriterion(filter, key))} />
+                      <button className={s.link} onClick={() => apply({})}>
+                        {t('Clear all', 'Tout effacer')}
+                      </button>
+                    </>
+                  )
+                )}
+              </div>
+              <div className={s.row}>
+                {view === 'retention' && <HistoryLength months={months} setMonths={setMonths} />}
+                {userExportAvailable && view === 'overview' && (
+                  <button type="button" className={s.link} onClick={() => openExport()}>
+                    {t('Export users', 'Exporter les utilisateurs')}
+                  </button>
+                )}
+                {view !== 'ideas' && (
+                  <button
+                    type="button"
+                    className="btn-neutral btn-sm"
+                    disabled={!catalog.data || !report}
+                    onClick={() => setView('audience')}
+                  >
+                    {t('Preview audience', 'Voir l’audience')} →
                   </button>
                 )}
               </div>
-              {userExportAvailable && view === 'overview' && (
-                <button type="button" className="btn-neutral btn-sm" onClick={openExport}>
-                  {t('Export users', 'Exporter les utilisateurs')}
-                </button>
-              )}
-              {view === 'retention' && <HistoryLength months={months} setMonths={setMonths} />}
             </div>
             {filtered && ['overview', 'retention'].includes(view) && (
-              <p className={s.note}>
+              <small>
                 {t(
-                  'History follows the accounts matching today’s filters. Clear filters for company-wide trends.',
-                  'L’historique suit les comptes correspondant aux filtres actuels. Effacez-les pour voir les tendances globales.'
+                  'Trends follow this group. Clear filters for company totals.',
+                  'Les tendances suivent ce groupe. Effacez les filtres pour voir tous les comptes.'
                 )}
-              </p>
+              </small>
             )}
             {csvError && (
               <p role="alert">{t('Could not download the report. Try again.', 'Téléchargement impossible. Réessayez.')}</p>
@@ -190,7 +226,7 @@ function Workspace({ actor }) {
         {campaign ? (
           <Campaigns
             {...{ actor, intent, selected, setSelected, readiness }}
-            openExport={userExportAvailable ? openExport : null}
+            openExport={userExportAvailable ? () => openExport() : null}
             catalog={catalog.data}
             refreshCatalog={catalog.retry}
             create={() => setView('draft')}
@@ -198,6 +234,7 @@ function Workspace({ actor }) {
         ) : users && userExportAvailable ? (
           <UserExport
             {...{ filter, apply, intent, query, readiness }}
+            preferences={exportPreferences}
             catalog={catalog.data}
             editFilter={() => setEditing(true)}
             back={() => setView('campaigns')}
@@ -205,10 +242,12 @@ function Workspace({ actor }) {
           />
         ) : audience ? (
           <Audience
-            {...{ filter, intent, readiness }}
+            {...{ filter, intent, readiness, investigate }}
+            openExport={userExportAvailable ? openExport : null}
             query={query}
             settings={catalog}
-            startWriting={view === 'draft'}
+            writing={view === 'draft'}
+            write={() => setView('draft')}
             apply={apply}
             editFilter={() => setEditing(true)}
             back={() => setView('campaigns')}
@@ -222,6 +261,10 @@ function Workspace({ actor }) {
           <Overview
             report={report}
             filtered={filtered}
+            filter={filter}
+            catalog={catalog.data}
+            onSelect={selectIdea}
+            seeIdeas={() => setView('ideas')}
             trendMetric={trendMetric}
             setTrendMetric={setTrendMetric}
             historyLength={<HistoryLength months={months} setMonths={setMonths} />}
@@ -234,16 +277,21 @@ function Workspace({ actor }) {
           <Opportunities
             ideas={report.ideas}
             catalog={catalog.data}
-            onSelect={(signal) => {
-              apply(withSignal(filter, signal));
-              setView('audience');
-            }}
+            filter={filter}
+            total={report.totals.accounts}
+            onSelect={selectIdea}
+            onExample={setEditing}
           />
         ) : null}
       </div>
       {editing && catalog.data && (
         <Filters
-          {...{ filter, apply }}
+          filter={editing.filter ?? filter}
+          example={editing.description}
+          apply={(next) => {
+            apply(next);
+            if (editing.filter) setView('audience');
+          }}
           catalog={catalog.data}
           markets={report?.markets || []}
           close={() => setEditing(false)}
@@ -257,8 +305,8 @@ function HistoryLength({ months, setMonths }) {
   const { t } = useGrowth();
   return (
     <label className={s.period}>
-      {t('History', 'Historique')}
       <select
+        aria-label={t('History', 'Historique')}
         className={s.inline}
         value={months}
         onChange={(event) => {

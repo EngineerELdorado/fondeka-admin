@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { buildFilter, buildSearch, reportEvents } from '@/lib/growth';
-import { Dialog, ActionField, useGrowth } from './shared';
+import { buildFilter, buildSearch, reportEvents, withoutCriterion, hasValue } from '@/lib/growth';
+import { Dialog, ActionField, useGrowth, FilterSummary } from './shared';
 import s from './growth.module.css';
 
 function localInput(value) {
@@ -9,9 +9,14 @@ function localInput(value) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-export function Filters({ filter, catalog, markets = [], apply, close, search = false }) {
-  const { t, label } = useGrowth();
+export function Filters({ filter, catalog, markets = [], apply, close, search = false, example }) {
+  const { t, label, locale } = useGrowth();
   const [values, set] = useState({ ...filter, countries: filter.countries?.join(', ') || '' });
+  const active = Object.fromEntries(
+    Object.entries(values).filter(([key, value]) =>
+      key === 'activity' ? Object.values(value).some(hasValue) : hasValue(value)
+    )
+  );
   const [error, setError] = useState('');
   const supports = (key) => (search ? catalog.campaignFilters : catalog.filters)?.includes(key) ?? true;
   const activity = values.activity || {};
@@ -127,15 +132,36 @@ export function Filters({ filter, catalog, markets = [], apply, close, search = 
     if (!keys.some(supports)) return null;
     return (
       <details>
-        <summary>{title}</summary>
+        <summary>
+          {title}
+          {keys.some((key) => hasValue(values[key])) && (
+            <span className={s.tally}>{keys.filter((key) => hasValue(values[key])).length}</span>
+          )}
+        </summary>
         {hint && <small>{hint}</small>}
         <div className={s.fields}>{fields(keys)}</div>
       </details>
     );
   }
+  const countryNames = new Intl.DisplayNames([locale], { type: 'region' });
+  const moreKeys = [
+    'owns',
+    'excludes',
+    'permissionChannels',
+    'locales',
+    'platforms',
+    'contactedBy',
+    'excludeContactedBy',
+    'anySignals',
+    'excludeSignals',
+    'event',
+    'excludeEvent',
+    'product'
+  ];
+  const moreCount = moreKeys.filter((key) => hasValue(values[key])).length;
   const codes = [
     ...new Set([...(catalog.markets || []), ...markets.map((row) => row.country)].filter((code) => /^[A-Z]{2}$/.test(code)))
-  ].sort();
+  ].slice(0, 8);
   const selected = values.countries?.split(/[,\s]+/).filter(Boolean) || [];
   const dateHelp = t(
     'Local time. The start is included and the end is excluded.',
@@ -155,143 +181,176 @@ export function Filters({ filter, catalog, markets = [], apply, close, search = 
       close={close}
     >
       <form className={s.stack} onSubmit={submit}>
-        {search && fields(['search'])}
-        {supports('countries') && (
-          <div>
-            <label>
-              {label('countries')}
-              <input
-                value={values.countries || ''}
-                placeholder="CD, KE"
-                onChange={(e) => change('countries', e.target.value.toUpperCase())}
-              />
-            </label>
-            <small>
-              {t(
-                'Comma-separated codes. Leave blank for all countries.',
-                'Codes séparés par des virgules. Laissez vide pour tous les pays.'
-              )}
-            </small>
-            <div className={s.tags}>
-              {codes.slice(0, 12).map((code) => {
-                const checked = selected.includes(code);
-                return (
-                  <button
-                    type="button"
-                    key={code}
-                    aria-pressed={checked}
-                    onClick={() =>
-                      change('countries', (checked ? selected.filter((v) => v !== code) : [...selected, code]).join(', '))
-                    }
-                  >
-                    {code}
-                  </button>
-                );
-              })}
-            </div>
+        {example && (
+          <div className={s.between}>
+            <h3>{example}</h3>
+            <small>{t('Applying replaces the current filters.', 'Les filtres actuels seront remplacés.')}</small>
           </div>
         )}
-        {search ? (
-          <>
-            {group('states', catalog.campaignStates)}
-            {group('modes', catalog.modes)}
-            {group('channels', catalog.channels)}
-            {group('topics', catalog.topics)}
-            {group('locales', catalog.locales)}
-            <div className={s.fields}>{fields(['goals', 'authorId', 'recurring'])}</div>
-            {section(t('Creation date', 'Date de création'), ['createdFrom', 'createdBefore'], dateHelp)}
-          </>
-        ) : (
-          <>
-            {group(
-              'stages',
-              catalog.stages,
-              t(
-                'Match any selected stage. Day ranges refer to the last success.',
-                'Une étape suffit. Les jours sont comptés depuis la dernière réussite.'
-              )
-            )}
-            {group(
-              'signals',
-              catalog.signals,
-              t('Every selected signal must match.', 'Tous les signaux doivent correspondre.')
-            )}
-            {section(
-              t('Signup and lifetime activity', 'Inscription et activité totale'),
-              [
-                'registeredFrom',
-                'registeredBefore',
-                'minAgeDays',
-                'maxAgeDays',
-                'minSuccesses',
-                'maxSuccesses',
-                'minDaysSinceSuccess',
-                'maxDaysSinceSuccess'
-              ],
-              dateHelp
-            )}
-            {supports('activity') && catalog.activityFilters?.length > 0 && (
-              <details>
-                <summary>{t('Activity in a period', 'Activité sur une période')}</summary>
-                <small>
-                  {t(
-                    'Choose rolling days, fixed dates or leave both blank for lifetime. Add at least one count. Active days use UTC. This changes the audience only.',
-                    'Choisissez des jours glissants, des dates fixes ou laissez les deux vides pour tout l’historique. Ajoutez au moins un seuil. Les jours actifs sont en UTC. Seule l’audience change.'
-                  )}{' '}
-                  {dateHelp}
-                </small>
-                <div className={s.fields}>{fields(['days', 'from', 'before'], true)}</div>
-                {fields(['actions'], true)}
-                <div className={s.fields}>
-                  {fields(
-                    ['minSuccesses', 'maxSuccesses', 'minFailures', 'maxFailures', 'minActiveDays', 'maxActiveDays'],
-                    true
-                  )}
-                </div>
-                <button type="button" className={s.link} onClick={() => change('activity', {})}>
-                  {t('Clear activity', 'Effacer l’activité')}
-                </button>
-              </details>
-            )}
-            {section(
-              t('Product use', 'Utilisation des produits'),
-              ['used', 'neverUsed', 'lastSuccess', 'lastFailure', 'usedAny', 'usedAll', 'usedNone'],
-              t('A failure can precede a later success.', 'Une réussite peut suivre le dernier échec.')
-            )}
-            {group(
-              'owns',
-              catalog.ownership,
-              t('Must own all selected products.', 'Doit posséder tous les produits sélectionnés.')
-            )}
-            {group(
-              'excludes',
-              catalog.ownership,
-              t('Must own none of these products.', 'Ne doit posséder aucun de ces produits.')
-            )}
-            {section(
-              t('Verified contacts and permissions', 'Contacts vérifiés et consentements'),
-              ['emailVerified', 'phoneVerified', 'permissionTopic'],
-              t(
-                'Verification and consent are separate. Channel, language and topic must match one permission.',
-                'Vérification et consentement sont distincts. Canal, langue et thème doivent correspondre à un même consentement.'
-              )
-            )}
-            {group('permissionChannels', catalog.channels)}
-            {group('locales', catalog.locales)}
-            {group('platforms', catalog.platforms)}
-            {section(
-              t('Previous campaigns', 'Campagnes précédentes'),
-              ['contactedBy', 'excludeContactedBy'],
-              t(
-                'Up to 100 campaign IDs per list, separated by commas. Only attempts or exports count.',
-                'Jusqu’à 100 identifiants par liste séparés par des virgules. Seuls les tentatives et les exports comptent.'
-              )
-            )}
-            {group('anySignals', catalog.signals)}
-            {group('excludeSignals', catalog.signals)}
-            {section(t('Trusted events', 'Événements vérifiés'), ['event', 'excludeEvent', 'product'])}
-          </>
+        {!search && Object.keys(active).length > 0 && (
+          <FilterSummary
+            filter={active}
+            remove={(key) => {
+              set(withoutCriterion(values, key));
+              setError('');
+            }}
+          />
         )}
+        {search && fields(['search'])}
+        {supports('countries') && (
+          <div className={s.countries}>
+            <div className={s.between}>
+              <b>{label('countries')}</b>
+              <small>{!selected.length && t('All countries', 'Tous les pays')}</small>
+            </div>
+            {codes.length > 0 && (
+              <div className={s.tags}>
+                {codes.map((code) => {
+                  const checked = selected.includes(code);
+                  return (
+                    <button
+                      type="button"
+                      key={code}
+                      aria-pressed={checked}
+                      onClick={() =>
+                        change('countries', (checked ? selected.filter((v) => v !== code) : [...selected, code]).join(', '))
+                      }
+                    >
+                      {countryNames.of(code)} · {code}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <details open={!codes.length || filter.countries?.some((code) => !codes.includes(code))}>
+              <summary>{t('Enter country codes', 'Saisir les codes pays')}</summary>
+              <label>
+                {t('Separate codes with commas', 'Séparez les codes par des virgules')}
+                <input
+                  value={values.countries || ''}
+                  placeholder="CD, KE"
+                  onChange={(e) => change('countries', e.target.value.toUpperCase())}
+                />
+              </label>
+            </details>
+          </div>
+        )}
+        <div className={s.filterGrid}>
+          {search ? (
+            <>
+              {group('states', catalog.campaignStates)}
+              {group('modes', catalog.modes)}
+              {group('channels', catalog.channels)}
+              {group('topics', catalog.topics)}
+              {group('locales', catalog.locales)}
+              <div className={s.fields}>{fields(['goals', 'authorId', 'recurring'])}</div>
+              {section(t('Creation date', 'Date de création'), ['createdFrom', 'createdBefore'], dateHelp)}
+            </>
+          ) : (
+            <>
+              {group(
+                'stages',
+                catalog.stages,
+                t(
+                  'Match any selected stage. Day ranges refer to the last success.',
+                  'Une étape suffit. Les jours sont comptés depuis la dernière réussite.'
+                )
+              )}
+              {group(
+                'signals',
+                catalog.signals,
+                t('Every selected signal must match.', 'Tous les signaux doivent correspondre.')
+              )}
+              {section(
+                t('Signup and lifetime activity', 'Inscription et activité totale'),
+                [
+                  'registeredFrom',
+                  'registeredBefore',
+                  'minAgeDays',
+                  'maxAgeDays',
+                  'minSuccesses',
+                  'maxSuccesses',
+                  'minDaysSinceSuccess',
+                  'maxDaysSinceSuccess'
+                ],
+                dateHelp
+              )}
+              {supports('activity') && catalog.activityFilters?.length > 0 && (
+                <details>
+                  <summary>
+                    {t('Activity in a period', 'Activité sur une période')}
+                    {active.activity && <span className={s.tally}>{Object.values(activity).filter(hasValue).length}</span>}
+                  </summary>
+                  <small>
+                    {t(
+                      'Rolling days or dates. Leave both blank for lifetime. Add a count.',
+                      'Jours glissants ou dates. Laissez vide pour tout l’historique. Ajoutez un seuil.'
+                    )}{' '}
+                    {dateHelp}
+                  </small>
+                  <div className={s.fields}>{fields(['days', 'from', 'before'], true)}</div>
+                  {fields(['actions'], true)}
+                  <div className={s.fields}>
+                    {fields(
+                      ['minSuccesses', 'maxSuccesses', 'minFailures', 'maxFailures', 'minActiveDays', 'maxActiveDays'],
+                      true
+                    )}
+                  </div>
+                  <button type="button" className={s.link} onClick={() => change('activity', {})}>
+                    {t('Clear activity', 'Effacer l’activité')}
+                  </button>
+                </details>
+              )}
+              {section(
+                t('Product use', 'Utilisation des produits'),
+                ['used', 'neverUsed', 'lastSuccess', 'lastFailure', 'usedAny', 'usedAll', 'usedNone'],
+                t('A failure can precede a later success.', 'Une réussite peut suivre le dernier échec.')
+              )}
+              {section(
+                t('Verified contacts and permissions', 'Contacts vérifiés et consentements'),
+                ['emailVerified', 'phoneVerified', 'permissionTopic'],
+                t(
+                  'Verification and consent are separate. Channel, language and topic must match one permission.',
+                  'Vérification et consentement sont distincts. Canal, langue et thème doivent correspondre à un même consentement.'
+                )
+              )}
+              {moreKeys.some(supports) && (
+                <details className={s.moreFilters} open={moreKeys.some((key) => hasValue(filter[key]))}>
+                  <summary>
+                    {t('More filters', 'Plus de filtres')}
+                    {moreCount > 0 && <span className={s.tally}>{moreCount}</span>}
+                  </summary>
+                  <div className={s.filterGrid}>
+                    {group(
+                      'owns',
+                      catalog.ownership,
+                      t('Must own all selected products.', 'Doit posséder tous les produits sélectionnés.')
+                    )}
+                    {group(
+                      'excludes',
+                      catalog.ownership,
+                      t('Must own none of these products.', 'Ne doit posséder aucun de ces produits.')
+                    )}
+                    {group('permissionChannels', catalog.channels)}
+                    {group('locales', catalog.locales)}
+                    {group('platforms', catalog.platforms)}
+                    {section(
+                      t('Previous campaigns', 'Campagnes précédentes'),
+                      ['contactedBy', 'excludeContactedBy'],
+                      t(
+                        'Up to 100 campaign IDs per list, separated by commas. Only attempts or exports count.',
+                        'Jusqu’à 100 identifiants par liste séparés par des virgules. Seuls les tentatives et les exports comptent.'
+                      )
+                    )}
+                    {group('anySignals', catalog.signals)}
+                    {group('excludeSignals', catalog.signals)}
+                    {section(t('Trusted events', 'Événements vérifiés'), ['event', 'excludeEvent', 'product'])}
+                  </div>
+                </details>
+              )}
+            </>
+          )}
+        </div>
         <div className={s.filterActions}>
           {error && <p role="alert">{error}</p>}
           <div className={s.between}>

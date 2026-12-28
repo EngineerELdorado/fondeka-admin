@@ -52,8 +52,8 @@ export function ExportPreview({ preview }) {
       </div>
       <small>
         {t(
-          'An account may qualify for both email and phone. Ineligible fields stay blank. Counts can change before approval.',
-          'Un compte peut être joignable par e-mail et téléphone. Les champs non autorisés restent vides. Les nombres peuvent évoluer avant validation.'
+          'Channels overlap. Ineligible fields stay blank.',
+          'Les canaux se recoupent. Les champs non autorisés restent vides.'
         )}
       </small>
       <p>
@@ -143,7 +143,7 @@ function ColumnPicker({ catalog, fields, change }) {
   );
 }
 
-export function UserExport({ filter, query, apply, editFilter, catalog, readiness, intent, onCreated, back }) {
+export function UserExport({ filter, query, apply, editFilter, catalog, readiness, intent, onCreated, back, preferences }) {
   const { t, label, locale } = useGrowth();
   const [draft, setDraft] = useState(() => ({
     name: '',
@@ -151,8 +151,8 @@ export function UserExport({ filter, query, apply, editFilter, catalog, readines
     phoneChannel: catalog.phoneChannels?.includes('SMS') ? 'SMS' : catalog.phoneChannels?.[0] || 'SMS',
     maxPeople: 100,
     endAt: '',
-    topic: catalog.topics[0],
-    locale: catalog.locales.includes(locale) ? locale : catalog.locales[0]
+    topic: preferences?.topic ?? catalog.topics[0],
+    locale: preferences?.locale ?? (catalog.locales.includes(locale) ? locale : catalog.locales[0])
   }));
   const [previewing, setPreviewing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -219,10 +219,7 @@ export function UserExport({ filter, query, apply, editFilter, catalog, readines
             </button>
           </div>
           <p>
-            {t(
-              'Preview counts only. A different super admin reviews the draft and downloads the contacts once. No messages are sent.',
-              'L’aperçu affiche uniquement des nombres. Un autre super administrateur valide le brouillon et télécharge les contacts une seule fois. Aucun message envoyé.'
-            )}
+            {t('Counts only · Second reviewer · One download', 'Aperçu chiffré · Seconde validation · Téléchargement unique')}
           </p>
           <label>
             {t('Export name', 'Nom de l’export')}

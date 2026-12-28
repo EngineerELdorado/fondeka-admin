@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
-import { campaignActions, parseBatch, userExportPayload, planChannels } from '@/lib/growth';
+import { experimentSummary, percent, campaignActions, parseBatch, userExportPayload, planChannels } from '@/lib/growth';
 import { Dialog, downloadCsv, FilterSummary, growth, ReadState, Table, useGrowth, useRead } from './shared';
 import { Filters } from './Filters';
 import { DeliveryStatus } from './Readiness';
@@ -112,23 +112,81 @@ function Batch({ id }) {
 }
 
 function Results({ details }) {
-  const { t, label, n, rate } = useGrowth();
-  const { run, deliveries, outcomes, liftPercentagePoints, definition } = details;
+  const { t, label, n, rate, action } = useGrowth();
+  const { run, deliveries, outcomes, definition, liftPercentagePoints } = details;
   const users = definition.mode === 'USER_CSV';
+  const summary = users ? null : experimentSummary(outcomes);
+  const points = summary ? (liftPercentagePoints ?? summary.points) : null;
+  const signed = (v, digits = 0) => (v > 0 ? '+' : '') + n(v, digits);
   return (
     <section className={s.stack}>
-      <h3>{t('Results', 'Résultats')}</h3>
-      <div className={s.stats}>
-        {[
-          [t('Unique assigned accounts', 'Comptes uniques attribués'), run.people],
-          ...(users ? [] : [[t('Holdout accounts', 'Comptes témoins'), run.controls]]),
-          [t('Channel contacts', 'Contacts par canal'), run.contacts]
-        ].map(([key, v]) => (
-          <div key={key}>
-            <span>{key}</span>
-            <strong>{n(v)}</strong>
+      <div className={s.between}>
+        <h3>{t('Results', 'Résultats')}</h3>
+        {!users && (
+          <small>
+            {action(definition.goal)} · {definition.windowDays} {t('days', 'jours')}
+          </small>
+        )}
+      </div>
+      {!users && (
+        <div className={s.results}>
+          <div className={s.stack}>
+            {[false, true].map((control) => {
+              const row = outcomes.find((r) => r.control === control);
+              const value = percent(row?.converted, row?.mature);
+              return (
+                <div key={String(control)}>
+                  <div className={s.between}>
+                    <b>{control ? t('Control', 'Témoins') : t('Campaign', 'Campagne')}</b>
+                    <strong>{rate(row?.converted, row?.mature)}</strong>
+                  </div>
+                  <div className={s.track} data-control={control}>
+                    <i style={{ width: (value ?? 0) + '%' }} />
+                  </div>
+                  <small>
+                    {row?.mature
+                      ? n(row.converted) + ' / ' + n(row.mature) + ' ' + t('converted', 'conversions')
+                      : t('No complete observations', 'Aucune observation complète')}{' '}
+                    · {n(row?.assigned ?? 0)} {t('assigned', 'attribués')}
+                  </small>
+                </div>
+              );
+            })}
           </div>
-        ))}
+          <div className={s.effect}>
+            <small>{t('Observed difference', 'Écart observé')}</small>
+            <strong data-negative={points < 0}>{points == null ? '—' : signed(points, 2) + ' ' + t('points', 'points')}</strong>
+            <small>
+              {summary?.additional != null
+                ? signed(summary.additional) + ' ' + t('converting accounts (est.)', 'comptes convertis (est.)')
+                : definition.controlPercent === 0
+                  ? t('No control group', 'Sans groupe témoin')
+                  : t('Waiting for full observation', 'Observation en cours')}
+            </small>
+          </div>
+          <details>
+            <summary>{t('How to read results', 'Interpréter les résultats')}</summary>
+            <p>
+              {t(
+                'Conversion uses accounts with a full observation window, including missed deliveries. The difference in percentage points covers all channels together. The estimate applies the control rate to the campaign group. Small groups increase uncertainty.',
+                'La conversion inclut les comptes suivis sur toute la période, même sans livraison. L’écart en points couvre tous les canaux. L’estimation applique le taux témoin au groupe campagne. Les petits groupes augmentent l’incertitude.'
+              )}
+            </p>
+          </details>
+        </div>
+      )}
+      <div className={s.row}>
+        <b>
+          {n(run.people)} {t('unique accounts', 'comptes uniques')}
+        </b>
+        {!users && (
+          <small>
+            · {n(run.controls)} {t('in control', 'témoins')}
+          </small>
+        )}
+        <small>
+          · {n(run.contacts)} {t('channel contacts', 'contacts par canal')}
+        </small>
       </div>
       <Table
         caption={t('Channel results', 'Résultats par canal')}
@@ -142,40 +200,6 @@ function Results({ details }) {
             'Les tentatives incertaines sont isolées. Examinez-les avant toute action.'
           )}
         </p>
-      )}
-      {!users && (
-        <>
-          <Table
-            caption={t('Goal conversion', 'Conversion')}
-            headers={[
-              t('Group', 'Groupe'),
-              t('Assigned', 'Attribués'),
-              t('Full window', 'Période révolue'),
-              t('Converted', 'Convertis'),
-              t('Conversion', 'Conversion')
-            ]}
-            rows={outcomes.map((row) => [
-              row.control ? t('Holdout', 'Témoin') : t('Treatment', 'Traitement'),
-              n(row.assigned),
-              n(row.mature),
-              n(row.converted),
-              rate(row.converted, row.mature)
-            ])}
-          />
-          {liftPercentagePoints != null &&
-            [true, false].every((flag) => outcomes.some((row) => row.control === flag && row.mature > 0)) && (
-              <strong>
-                {t('Observed difference', 'Écart observé')} · {liftPercentagePoints > 0 ? '+' : ''}
-                {n(liftPercentagePoints, 2)} {t('percentage points', 'points de pourcentage')}
-              </strong>
-            )}
-          <small>
-            {t(
-              `Conversion includes assigned accounts after ${definition.windowDays} full days, including skips. Differences alone do not establish significance.`,
-              `La conversion inclut les comptes attribués après ${definition.windowDays} jours complets, même sans envoi. L’écart seul ne démontre pas de résultat significatif.`
-            )}
-          </small>
-        </>
       )}
     </section>
   );
@@ -410,6 +434,7 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
               {t('Refresh', 'Actualiser')}
             </button>
           </div>
+          {run.state !== 'DRAFT' && <Results details={query.data} />}
           <FilterSummary filter={plan.audience.filter} />
           <div className={s.tags}>
             <span>{label(plan.mode)}</span>
@@ -424,14 +449,16 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
             ) : (
               <>
                 <span>
-                  {plan.controlPercent}% {t('holdout', 'témoins')}
+                  {plan.controlPercent}% {t('control', 'témoins')}
                 </span>
                 <span>
                   {action(plan.goal)} · {plan.windowDays} {t('days', 'jours')}
                 </span>
               </>
             )}
-            <span>{plan.recurring ? t('Every 15 minutes', 'Toutes les 15 minutes') : t('One-time', 'Unique')}</span>
+            <span>
+              {plan.recurring ? t('New accounts every 15 min', 'Nouveaux comptes toutes les 15 min') : t('One-time', 'Unique')}
+            </span>
             <span>
               {t('Expires', 'Expiration')} · {date(plan.endAt)}
             </span>
@@ -451,7 +478,7 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
           {Object.entries(plan.messages || {}).map(([channel, copy]) => (
             <Message key={channel} channel={channel} copy={copy} locale={plan.audience.locale} catalog={catalog} />
           ))}
-          {run.state !== 'DRAFT' && <Results details={query.data} />}
+
           {['DRAFT', 'RUNNING', 'PAUSED'].includes(run.state) && (
             <Decision details={query.data} {...{ actor, catalog, intent, reload, busy, setBusy, blocked, readiness }} />
           )}
@@ -493,12 +520,7 @@ export function Campaigns({ actor, catalog, intent, create, selected, setSelecte
       <div className={s.between}>
         <div>
           <h2>{t('Campaigns', 'Campagnes')}</h2>
-          <p>
-            {t(
-              'Choose an audience, write a message, then ask another super admin to review it.',
-              'Choisissez une audience, rédigez un message, puis demandez la validation d’un autre super administrateur.'
-            )}
-          </p>
+          <p>{t('Drafts, reviews and results', 'Brouillons, validations et résultats')}</p>
         </div>
         <div className={s.row}>
           {actor.review && (
@@ -597,11 +619,13 @@ export function Campaigns({ actor, catalog, intent, create, selected, setSelecte
                 {row.name}
                 <small>{label(row.mode)}</small>
               </span>,
-              label(row.state),
+              <span className={s.state} key="state" data-state={row.state}>
+                {label(row.state)}
+              </span>,
               date(row.created_at),
               date(row.expires_at),
               <button key={row.id} className="btn-neutral btn-sm" onClick={() => setSelected(row.id)}>
-                {t('Open', 'Ouvrir')} →
+                {['RUNNING', 'FINISHED', 'PAUSED'].includes(row.state) ? t('Results', 'Résultats') : t('Open', 'Ouvrir')} →
               </button>
             ])}
           />

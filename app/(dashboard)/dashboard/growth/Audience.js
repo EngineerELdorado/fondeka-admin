@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogSelect } from '@/components/CatalogSelect';
-import { channels, buildPlan, modeOptions, draftBlocker, messageLimit, externalChannels } from '@/lib/growth';
-import { growth, useGrowth, useRead, ReadState, Table, FilterSummary, ActionField, Languages } from './shared';
+import {
+  channels,
+  buildPlan,
+  percent,
+  withoutCriterion,
+  modeOptions,
+  draftBlocker,
+  messageLimit,
+  externalChannels
+} from '@/lib/growth';
+import { growth, useGrowth, useRead, ReadState, FilterSummary, ActionField, Languages } from './shared';
 import s from './growth.module.css';
 
 import { ChannelStatus } from './Readiness';
@@ -33,35 +42,41 @@ export function useReach(selected, audience) {
 export function Reach({ selected, result, readiness, external }) {
   const { t, label, n } = useGrowth();
   if (!selected.length)
-    return (
-      <p>
-        {t(
-          'Select one or more channels to see who could receive your message.',
-          'Sélectionnez un ou plusieurs canaux pour voir qui pourrait recevoir votre message.'
-        )}
-      </p>
-    );
-  const title = t('Channel preview', 'Aperçu par canal');
+    return <small>{t('Select channels to preview reach.', 'Choisissez les canaux pour voir la portée.')}</small>;
+  const stages = [
+    ['matching', t('Matching', 'Ciblés')],
+    ['consented', t('Consented', 'Consentants')],
+    ['reachable', t('Reachable', 'Joignables')]
+  ];
   return (
     <div className={s.stack} aria-live="polite">
-      <Table
-        caption={title}
-        headers={[
-          t('Channel', 'Canal'),
-          t('Match filters', 'Selon les filtres'),
-          t('Opted in', 'Ont donné leur accord'),
-          t('Reachable', 'Joignables'),
-          external ? t('Contact exports', 'Exports de contacts') : t('Sending', 'Envoi')
-        ]}
-        rows={selected.map((code) => {
+      <div className={s.reach}>
+        {selected.map((code) => {
           const item = result.data?.find((row) => row.channel === code);
-          return [
-            label(code),
-            ...[item?.matching, item?.consented, item?.reachable].map((value) => (!item ? '…' : n(value))),
-            <ChannelStatus key={code} channel={code} data={readiness?.data} external={external} />
-          ];
+          return (
+            <section key={code} aria-label={t('Reach', 'Portée') + ' · ' + label(code)} className={s.reachRow}>
+              <div>
+                <h3>{label(code)}</h3>
+                <small>
+                  {external ? t('Export', 'Export') : t('Delivery', 'Diffusion')} ·{' '}
+                  <ChannelStatus data={readiness?.data} channel={code} external={external} />
+                </small>
+              </div>
+              <div className={s.funnel}>
+                {stages.map(([key, title]) => (
+                  <div key={key}>
+                    <small>{title}</small>
+                    <strong>{item ? n(item[key]) : '…'}</strong>
+                    <div className={s.track}>
+                      <i style={{ width: Math.min(100, percent(item?.[key], item?.matching) ?? 0) + '%' }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
         })}
-      />
+      </div>
       {result.data && !result.ready && (
         <div role="alert" className={s.row}>
           {t('Preview incomplete.', 'Aperçu incomplet.')}
@@ -70,12 +85,22 @@ export function Reach({ selected, result, readiness, external }) {
           </button>
         </div>
       )}
-      <small>
-        {t(
-          'Reachable accounts gave permission and passed safety and frequency checks. The same account can appear on several channels. Sending can still be off.',
-          'Les comptes joignables ont donné leur accord et passé les contrôles de sécurité et de fréquence. Un compte peut figurer sur plusieurs canaux. L’envoi peut rester désactivé.'
-        )}
-      </small>
+      <div className={s.between}>
+        <small>
+          {selected.length > 1
+            ? t('Channels overlap. Count each account once.', 'Les canaux se recoupent. Comptez chaque compte une fois.')
+            : t('Verified contacts still need permission.', 'Un contact vérifié doit aussi consentir.')}
+        </small>
+        <details>
+          <summary>{t('How reach works', 'Calcul de la portée')}</summary>
+          <p>
+            {t(
+              'Matching accounts fit the filters. Consent applies to this destination, topic and language. Reach also checks safety and frequency limits.',
+              'Les filtres déterminent la cible. Le consentement couvre cette destination, ce thème et cette langue. La portée tient aussi compte de la sécurité et de la fréquence.'
+            )}
+          </p>
+        </details>
+      </div>
     </div>
   );
 }
@@ -298,7 +323,21 @@ function saveGuidance(t, blocker) {
 
 const emptyCatalog = { topics: [], actions: [], channels: [], markets: [], routes: {} };
 
-export function Audience({ filter, query, settings, editFilter, apply, onCreated, intent, back, startWriting, readiness }) {
+export function Audience({
+  filter,
+  query,
+  settings,
+  editFilter,
+  apply,
+  onCreated,
+  intent,
+  back,
+  writing,
+  write,
+  readiness,
+  investigate,
+  openExport
+}) {
   const { t, n, locale: ui, label } = useGrowth();
   const catalog = settings.data || emptyCatalog;
   const refreshing = !settings.data && !settings.error;
@@ -306,7 +345,6 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
   const [chosenTopic, setTopic] = useState('');
   const topic = chosenTopic || catalog.topics[0] || '';
   const [selected, setSelected] = useState([]);
-  const [writing, setWriting] = useState(startWriting);
   const [draft, setDraft] = useState(empty);
   const copies = useRef({});
   const [error, setError] = useState('');
@@ -316,7 +354,9 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
   const audienceSection = useRef();
   const audience = useMemo(() => ({ filter, topic, locale }), [filter, topic, locale]);
   const reach = useReach(selected, settings.data ? audience : null);
+  const control = Number(draft.controlPercent);
   const external = draft.mode === 'CSV';
+  const singleExternalChannel = selected.length === 1 && externalChannels.includes(selected[0]);
   const unavailable = (filter.countries || []).filter(
     (code) => readiness?.data?.markets && !readiness.data.markets.includes(code)
   );
@@ -366,13 +406,36 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
         <div className={s.between}>
           <div>
             <h2>{writing ? t('Campaign draft', 'Brouillon de campagne') : t('Audience preview', 'Aperçu de l’audience')}</h2>
-            <p>
-              {t('Nothing is sent while you write or save a draft.', 'Aucun envoi pendant la rédaction ou l’enregistrement.')}
-            </p>
+            <p>{t('No messages sent', 'Aucun envoi')}</p>
           </div>
-          <button className="btn-neutral" disabled={busy} onClick={back}>
-            {t('Campaign list', 'Liste des campagnes')}
-          </button>
+          {writing ? (
+            <button type="button" className="btn-neutral" disabled={busy} onClick={back}>
+              {t('Campaign list', 'Liste des campagnes')}
+            </button>
+          ) : (
+            <div className={s.nextActions}>
+              <button type="button" className={s.choice} onClick={investigate}>
+                <b>
+                  {t('Investigate', 'Examiner')} <span aria-hidden>→</span>
+                </b>
+                <small>{t('Products & markets', 'Produits et marchés')}</small>
+              </button>
+              <button type="button" className={s.choice} onClick={write}>
+                <b>
+                  {t('Write draft', 'Rédiger')} <span aria-hidden>→</span>
+                </b>
+                <small>{t('Campaign for review', 'Campagne à valider')}</small>
+              </button>
+              {openExport && (
+                <button type="button" className={s.choice} onClick={() => openExport({ topic, locale })}>
+                  <b>
+                    {t('Export users', 'Exporter les utilisateurs')} <span aria-hidden>→</span>
+                  </b>
+                  <small>{t('Choose CSV columns', 'Choisir les colonnes CSV')}</small>
+                </button>
+              )}
+            </div>
+          )}
         </div>
         {writing && (
           <label>
@@ -394,10 +457,10 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
           <fieldset className={s.stack} disabled={busy}>
             <div className={s.between}>
               <div ref={audienceSection} tabIndex={-1}>
-                <h3>{t('Audience', 'Audience')}</h3>
                 {query.data ? (
                   <p>
-                    {n(query.data.totals.accounts)} {t('accounts match your filters', 'comptes correspondent aux filtres')}
+                    <strong className={s.matches}>{n(query.data.totals.accounts)}</strong>{' '}
+                    {t('matching accounts', 'comptes ciblés')}
                   </p>
                 ) : (
                   <ReadState query={query} />
@@ -408,7 +471,7 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
               </button>
             </div>
             {(Object.keys(filter).some((key) => key !== 'countries') || filter.countries?.length > 1) && (
-              <FilterSummary filter={filter} />
+              <FilterSummary filter={filter} remove={(key) => apply(withoutCriterion(filter, key))} />
             )}
             <div className={s.fields}>
               <CountryField {...{ filter, catalog, apply, editFilter, writing }} report={query.data} />
@@ -438,11 +501,7 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
               />
             </div>
             <div>
-              <h3>
-                {writing
-                  ? t('Choose channels to write your messages', 'Choisissez les canaux pour rédiger vos messages')
-                  : t('How do you want to reach them?', 'Comment les contacter ?')}
-              </h3>
+              <h3>{t('Channels', 'Canaux')}</h3>
               <div className={s.channels}>
                 {channels
                   .filter((code) => catalog.channels.includes(code) || selected.includes(code))
@@ -482,8 +541,8 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
             {selected.includes('ANNOUNCEMENT') && (
               <small>
                 {t(
-                  'Announcements stay in the app for seven days. Select Push separately for a notification.',
-                  'Les annonces restent sept jours dans l’application. Sélectionnez Push séparément pour une notification.'
+                  'In-app only · 7 days. Select Push separately.',
+                  'Dans l’application · 7 jours. Sélectionnez Push séparément.'
                 )}
               </small>
             )}
@@ -513,16 +572,6 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
             </div>
           </div>
         )}
-        {!writing && (
-          <div className={s.between}>
-            <small>
-              {t('You can keep adjusting the audience while writing.', 'Vous pourrez ajuster l’audience pendant la rédaction.')}
-            </small>
-            <button className="btn-primary" type="button" onClick={() => setWriting(true)}>
-              {t('Write draft', 'Rédiger')} →
-            </button>
-          </div>
-        )}
       </section>
       {writing && (
         <form id="growth-draft" onSubmit={save}>
@@ -531,12 +580,7 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
               <section className={s.card}>
                 <div>
                   <h2>{t('Messages', 'Messages')}</h2>
-                  <p>
-                    {t(
-                      'Write one message per channel. Choose where the link should open and Fondeka will add it.',
-                      'Rédigez un message par canal. Choisissez la destination et Fondeka ajoutera le lien.'
-                    )}
-                  </p>
+                  <p>{t('One per channel. Fondeka adds the links.', 'Un par canal. Fondeka ajoute les liens.')}</p>
                 </div>
                 {selected.map((channel) => {
                   const copy = draft.messages[channel] || {};
@@ -555,8 +599,8 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
                 <h2>{t('Goal and timing', 'Objectif et durée')}</h2>
                 <p>
                   {t(
-                    'Choose the transaction you want to measure and an end date within 90 days.',
-                    'Choisissez la transaction à mesurer et une date de fin dans les 90 jours.'
+                    'Choose a completed action and expire within 90 days.',
+                    'Choisissez une action et une expiration sous 90 jours.'
                   )}
                 </p>
               </div>
@@ -588,57 +632,70 @@ export function Audience({ filter, query, settings, editFilter, apply, onCreated
                     {modeOptions(catalog)
                       .filter((m) => ['INTERNAL', 'CSV'].includes(m))
                       .map((m) => (
-                        <option
-                          key={m}
-                          value={m}
-                          disabled={
-                            m === 'CSV' && !external && (selected.length !== 1 || !externalChannels.includes(selected[0]))
-                          }
-                        >
+                        <option key={m} value={m} disabled={m === 'CSV' && !external && !singleExternalChannel}>
                           {m === 'CSV' ? t('External CSV', 'CSV externe') : 'Fondeka'}
                         </option>
                       ))}
                   </select>
+                  {!external && modeOptions(catalog).includes('CSV') && !singleExternalChannel && (
+                    <small>
+                      {t(
+                        'For CSV, select just Email, SMS or WhatsApp.',
+                        'Pour un CSV, choisissez un seul canal parmi e-mail, SMS ou WhatsApp.'
+                      )}
+                    </small>
+                  )}
                 </label>
               </div>
-              <details>
-                <summary>
-                  {t('Audience limits', 'Limites de l’audience')} · {n(draft.maxPeople)} {t('accounts', 'comptes')} ·{' '}
-                  {draft.controlPercent}% {t('holdout', 'témoins')} · {draft.windowDays} {t('days', 'jours')}
-                </summary>
-                <div className={s.fields}>
-                  {[
-                    [t('Maximum accounts', 'Comptes maximum'), 'maxPeople', 1, 50000],
-                    [t('Holdout (%)', 'Groupe témoin (%)'), 'controlPercent', 0, 50],
-                    [t('Observation days', 'Jours d’observation'), 'windowDays', 1, 30]
-                  ].map(([name, key, min, max]) => (
-                    <label key={key}>
-                      {name}
-                      <input
-                        required
-                        type="number"
-                        step="1"
-                        min={min}
-                        max={max}
-                        value={draft[key]}
-                        onChange={(e) => change({ [key]: e.target.value })}
-                      />
-                    </label>
-                  ))}
+              <div className={s.fields}>
+                {[
+                  [t('Maximum accounts', 'Comptes maximum'), 'maxPeople', 1, 50000],
+                  [t('Control group (%)', 'Groupe témoin (%)'), 'controlPercent', 0, 50],
+                  [t('Observation days', 'Jours d’observation'), 'windowDays', 1, 30]
+                ].map(([name, key, min, max]) => (
+                  <label key={key}>
+                    {name}
+                    <input
+                      required
+                      type="number"
+                      step="1"
+                      min={min}
+                      max={max}
+                      value={draft[key]}
+                      onChange={(e) => change({ [key]: e.target.value })}
+                    />
+                  </label>
+                ))}
+              </div>
+              {draft.controlPercent !== '' && Number.isInteger(control) && control >= 0 && control <= 50 && (
+                <div className={s.allocation}>
+                  <div className={s.between}>
+                    <b>
+                      {t('Campaign', 'Campagne')} · {100 - control}%
+                    </b>
+                    <b>
+                      {t('Control', 'Témoins')} · {control}%
+                    </b>
+                  </div>
+                  <div className={s.track}>
+                    <i style={{ width: 100 - control + '%' }} />
+                  </div>
+                  <small>
+                    {control === 0
+                      ? t('No control group for comparison.', 'Pas de groupe témoin pour comparer.')
+                      : t(
+                          'Random assignment. The control group receives no messages.',
+                          'Répartition aléatoire. Le groupe témoin ne reçoit aucun message.'
+                        )}
+                  </small>
                 </div>
-                <small>
-                  {t(
-                    'Holdout accounts receive no campaign messages. Compare both groups after the observation period.',
-                    'Les comptes témoins ne reçoivent aucun message. Comparez les deux groupes après la période d’observation.'
-                  )}
-                </small>
-              </details>
+              )}
               {!external ? (
                 <label className={s.check}>
                   <input type="checkbox" checked={draft.recurring} onChange={(e) => change({ recurring: e.target.checked })} />
                   {t(
-                    'Add newly eligible accounts every 15 minutes until the limit or end date.',
-                    'Ajouter les nouveaux comptes éligibles toutes les 15 minutes jusqu’au plafond ou à la date de fin.'
+                    'Check every 15 minutes. Enroll each eligible account once.',
+                    'Vérifier toutes les 15 minutes. Inscrire chaque compte éligible une seule fois.'
                   )}
                 </label>
               ) : (

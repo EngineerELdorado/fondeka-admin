@@ -8,6 +8,12 @@ import s from './growth.module.css';
 
 export const growth = api.growth;
 const names = {
+  NEVER_USED: ['No successful transaction', 'Aucune transaction réussie'],
+  FAILED_FUNDING: ['Failed wallet funding', 'Échec de recharge'],
+  FORMER_REGULAR: ['Former regulars', 'Anciens habitués'],
+  RECENT_FAILURE: ['Recent failure', 'Échec récent'],
+  OPEN_SUPPORT: ['Open support case', 'Dossier en cours'],
+  LIVE_MERCHANT: ['Live merchants', 'Marchands en production'],
   anySignals: ['Any of these signals', 'Au moins un de ces signaux'],
   excludeSignals: ['Exclude signals', 'Signaux à exclure'],
   usedAny: ['Used any of', 'Au moins un produit utilisé'],
@@ -241,7 +247,7 @@ export function ActionField({ options, value, onChange, label, disabled, portal 
   );
 }
 
-export function FilterSummary({ filter }) {
+export function FilterSummary({ filter, remove }) {
   const { label, t, action, date } = useGrowth();
   function entries(obj) {
     return Object.entries(obj || {}).filter(([, v]) => v != null && v !== '' && (!Array.isArray(v) || v.length));
@@ -251,7 +257,13 @@ export function FilterSummary({ filter }) {
     if (Array.isArray(value)) return value.map((item) => format(key, item)).join(', ');
     if (key === 'activity')
       return entries(value)
-        .map(([field, item]) => label(field) + ' · ' + format(field, item))
+        .map(([field, item]) =>
+          field === 'actions'
+            ? format(field, item)
+            : field === 'days'
+              ? t('Last ' + item + ' days', 'Sur ' + item + ' jours')
+              : label(field) + ' · ' + format(field, item)
+        )
         .join(' / ');
     if (['used', 'neverUsed', 'lastSuccess', 'lastFailure', 'usedAny', 'usedNone', 'usedAll', 'actions', 'goals'].includes(key))
       return action(value);
@@ -266,6 +278,16 @@ export function FilterSummary({ filter }) {
       {filters.map(([key, value]) => (
         <span key={key}>
           {label(key)} · {format(key, value)}
+          {remove && (
+            <button
+              type="button"
+              className={s.remove}
+              aria-label={t('Remove', 'Retirer') + ' · ' + label(key)}
+              onClick={() => remove(key)}
+            >
+              ×
+            </button>
+          )}
         </span>
       ))}
     </div>

@@ -340,7 +340,7 @@ test('filter edits stay local until the operator applies them', async () => {
     props: { filter: { signals: ['DECLINING'] }, catalog, markets: [], apply: (value) => applied.push(value) },
     modules: {
       './shared': {
-        useGrowth: () => ({ t: (en) => en, label: (code) => code }),
+        useGrowth: () => ({ locale: 'en', t: (en) => en, label: (code) => code }),
         Dialog: 'dialog',
         ActionField: 'action-field'
       },
@@ -348,7 +348,7 @@ test('filter edits stay local until the operator applies them', async () => {
       './growth.module.css': { __esModule: true, default: {} }
     }
   });
-  await view.click('CD');
+  await view.click(new Intl.DisplayNames(['en'], { type: 'region' }).of('CD') + ' · CD');
   assert.equal(applied.length, 0);
   const submit = () =>
     view
@@ -477,7 +477,7 @@ test('campaign list and audience preview allow writing before settings, country 
   const editor = await mountComponent(path.join(folder, 'Audience.js'), {
     exportName: 'Audience',
     modules,
-    props: { settings, query: {}, filter: {}, startWriting: writing }
+    props: { settings, query: {}, filter: {}, writing }
   });
   const name = () => editor.nodes().find((node) => node.props.form === 'growth-draft').props;
   name().onChange({ target: { value: 'Our draft' } });
@@ -490,13 +490,21 @@ test('campaign list and audience preview allow writing before settings, country 
   assert.equal(editor.button('Save draft').disabled, true);
   assert.equal(editor.button('Save draft')['aria-describedby'], 'save-requirement');
   editor.unmount();
+  const previewProps = {
+    settings,
+    query: {},
+    filter: {},
+    write: () => {
+      previewProps.writing = true;
+    }
+  };
   const preview = await mountComponent(path.join(folder, 'Audience.js'), {
     exportName: 'Audience',
     modules,
-    props: { settings, query: {}, filter: {} }
+    props: previewProps
   });
-  assert.ok(!preview.button('Write draft →').disabled);
-  await preview.click('Write draft →');
+  assert.ok(!preview.button('Write draft →Campaign for review').disabled);
+  await preview.click('Write draft →Campaign for review');
   assert.equal(preview.button('Save draft').disabled, true);
   preview.unmount();
 });
@@ -632,4 +640,67 @@ test('a submitted WhatsApp template must keep the original body, permission topi
   assert.throws(() => build({ body: 'Edited' }));
   assert.throws(() => build({ route: 'BUSINESS' }));
   assert.throws(() => build({}, 'NEWS'));
+});
+
+test('Growth audience examples produce editable filters using supported catalog options only', async () => {
+  const { audienceExamples, withoutCriterion, buildFilter } = await helpers;
+  const full = {
+    ...catalog,
+    filters: [
+      'maxAgeDays',
+      'maxSuccesses',
+      'signals',
+      'stages',
+      'countries',
+      'emailVerified',
+      'minDaysSinceSuccess',
+      'usedNone',
+      'activity'
+    ],
+    activityFilters: ['days', 'minSuccesses', 'actions']
+  };
+  const presets = audienceExamples(full);
+  assert.deepEqual(
+    presets.map((row) => row.id),
+    ['activation', 'retention', 'reactivation', 'expansion']
+  );
+  assert.equal(presets[0].filter.maxSuccesses, 0);
+  assert.deepEqual(presets[1].filter.signals, ['SECOND_DAY_DUE']);
+  assert.deepEqual(presets[2].filter.stages, ['LAPSED_30']);
+  const example = presets[3].filter;
+  assert.deepEqual(example, {
+    countries: ['CD'],
+    emailVerified: true,
+    minDaysSinceSuccess: 21,
+    usedNone: ['SEND_DATA_BUNDLES'],
+    activity: { actions: ['SEND_AIRTIME'], days: 90, minSuccesses: 3 }
+  });
+  assert.deepEqual(buildFilter(example, full), example);
+  const edited = withoutCriterion(example, 'emailVerified');
+  assert.equal(edited.emailVerified, undefined);
+  assert.equal(example.emailVerified, true);
+  assert.deepEqual(edited.activity, example.activity);
+  assert.deepEqual(withoutCriterion({ event: 'GUIDE_VIEW', product: 'API' }, 'event'), {});
+  assert.deepEqual(withoutCriterion({ event: 'GUIDE_VIEW', excludeEvent: 'UNSAFE', product: 'API' }, 'event'), {
+    excludeEvent: 'UNSAFE',
+    product: 'API'
+  });
+  for (const override of [{ actions: ['SEND_AIRTIME'] }, { activityFilters: ['days'] }, { filters: ['stages'] }]) {
+    assert.ok(!audienceExamples({ ...full, ...override }).some((row) => row.id === 'expansion'));
+  }
+  assert.deepEqual(audienceExamples(null), []);
+});
+
+test('Growth compares mature accounts by assignment and waits for both full windows to estimate the change', async () => {
+  const { experimentSummary } = await helpers;
+  const campaign = { control: false, assigned: 900, mature: 900, converted: 108 };
+  const control = { control: true, assigned: 100, mature: 100, converted: 4 };
+  assert.deepEqual(experimentSummary([control, campaign]), { points: 8, additional: 72 });
+  assert.deepEqual(experimentSummary([{ ...campaign, assigned: 930 }, control]), { points: 8, additional: null });
+  assert.deepEqual(experimentSummary([campaign, { ...control, assigned: 101 }]), { points: 8, additional: null });
+  assert.deepEqual(experimentSummary([{ ...campaign, converted: 0 }, control]), { points: -4, additional: -36 });
+  assert.deepEqual(experimentSummary([{ ...campaign, converted: 36 }, control]), { points: 0, additional: 0 });
+  assert.equal(experimentSummary([campaign]), null);
+  assert.equal(experimentSummary([campaign, { ...control, mature: 0, converted: 0 }]), null);
+  assert.equal(experimentSummary([campaign, { ...control, converted: 101 }]), null);
 });
