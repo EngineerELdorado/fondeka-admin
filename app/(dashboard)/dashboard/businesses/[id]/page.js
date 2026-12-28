@@ -13,6 +13,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { livePaymentMode, livePaymentSettingsAvailable } from '@/lib/business-live-payments';
 import { SandboxHistoryLink } from '@/components/business-api-sandbox/Common';
+import { BusinessVerificationLink } from '@/components/BusinessVerificationLink';
 
 import { commerceTabKey } from '@/lib/commerce-review';
 import BusinessStores from '@/components/commerce/BusinessStores';
@@ -178,17 +179,14 @@ function BusinessDetails({ businessId }) {
   return <div className={styles.workspace}>
     <div className="card" style={{ display: 'grid', gap: '0.6rem' }}><div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap' }}><div><h1 style={{ margin: 0 }}>{business?.name || `Business ${businessId}`}</h1><p style={{ margin: '0.35rem 0 0', color: 'var(--muted)' }}>Business identity, owner access and API credentials are separate controls.</p></div><div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}><Link href="/dashboard/businesses" className="btn-neutral" style={{ textDecoration: 'none' }}>← Businesses</Link>{business ? <SandboxHistoryLink businessId={business.id} /> : null}{business?.ownerAccountId ? <Link href={`/dashboard/accounts/accounts/${encodeURIComponent(business.ownerAccountId)}#business-tools-access`} className="btn-primary" style={{ textDecoration: 'none' }}>Owner access and payments</Link> : null}<button type="button" className="btn-neutral" onClick={load} disabled={loading || liveSaving || statusSaving || saving}>{loading ? 'Refreshing…' : 'Refresh'}</button></div></div><div style={{ padding: '0.7rem', background: 'var(--accent-soft)', borderRadius: '10px', fontSize: '13px' }}>An enabled credential does not prove paid access or readiness to transact. Business operational/KYB status, owner entitlement, credential state and enforcement are independent.</div></div>
     {error ? <div className="alert alert-error" role="alert">{error}</div> : null}{info ? <div className="alert alert-success" role="status">{info}</div> : null}
-    {business && !notFound ? <><div className={styles.actions}><ReviewBadge>{formatEnum(business.status)}</ReviewBadge><ReviewBadge tone={business.kybStatus === 'APPROVED' ? 'success' : 'warning'}>KYB · {formatEnum(business.kybStatus)}</ReviewBadge></div><div className={styles.tabs} role="tablist" aria-label="Business sections">{[['overview', 'Overview & statuses'], ['stores', 'Stores & products'], ['api', 'LIVE API access'], ['credentials', 'Credentials']].map(([value, label]) => <button type="button" key={value} role="tab" tabIndex={tab === value ? 0 : -1} onKeyDown={(event) => commerceTabKey(event, ['overview', 'stores', 'api', 'credentials'], tab, setTab)} id={`business-tab-${value}`} aria-controls={`business-panel-${value}`} aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div></> : null}
-    {business && !notFound && tab === 'stores' ? <div role="tabpanel" id="business-panel-stores" aria-labelledby="business-tab-stores"><BusinessStores key={business.id} businessId={business.id} /></div> : null}
-    {business && !notFound && canManageBusiness && tab === 'api' ? (
-      <div className={`card ${styles.heading}`}>
-        <div>
-          <h2>Payment API verification</h2>
-          <p>Check document requirements for new LIVE payouts. Collections follow their existing rules.</p>
-        </div>
-        <Link className="btn-neutral" href={`/dashboard/businesses/verification?businessId=${encodeURIComponent(business.id)}`}>View verification →</Link>
+    {business && !notFound ? <>
+      <div className={styles.actions}>
+        <ReviewBadge>{formatEnum(business.status)}</ReviewBadge>
+        <ReviewBadge tone={business.kybStatus === 'APPROVED' ? 'success' : 'warning'}>KYB · {formatEnum(business.kybStatus)}</ReviewBadge>
+        <BusinessVerificationLink businessId={business.id} />
       </div>
-    ) : null}
+      <div className={styles.tabs} role="tablist" aria-label="Business sections">{[['overview', 'Overview & statuses'], ['stores', 'Stores & products'], ['api', 'LIVE API access'], ['credentials', 'Credentials']].map(([value, label]) => <button type="button" key={value} role="tab" tabIndex={tab === value ? 0 : -1} onKeyDown={(event) => commerceTabKey(event, ['overview', 'stores', 'api', 'credentials'], tab, setTab)} id={`business-tab-${value}`} aria-controls={`business-panel-${value}`} aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div></> : null}
+    {business && !notFound && tab === 'stores' ? <div role="tabpanel" id="business-panel-stores" aria-labelledby="business-tab-stores"><BusinessStores key={business.id} businessId={business.id} /></div> : null}
     {notFound ? <div className="card"><strong>Business not found</strong><p>This Business is no longer available.</p><Link href="/dashboard/businesses">Return to the Business directory</Link></div> : null}
     {business && !notFound ? <section hidden={tab !== 'api'} role="tabpanel" id="business-panel-api" aria-labelledby="business-tab-api" className="card" style={{ display: tab === 'api' ? 'grid' : 'none', gap: '0.85rem', minWidth: 0 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>

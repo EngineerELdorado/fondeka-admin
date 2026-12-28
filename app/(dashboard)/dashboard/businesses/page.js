@@ -10,6 +10,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
 import { livePaymentMode, livePaymentSettingsAvailable } from '@/lib/business-live-payments';
 import { SandboxHistoryLink } from '@/components/business-api-sandbox/Common';
+import { BusinessVerificationLink } from '@/components/BusinessVerificationLink';
 
 import { useLocale } from '@/contexts/LocaleContext';
 import { CatalogPagination, ReviewBadge } from '@/components/commerce/Catalog';
@@ -199,11 +200,12 @@ export default function BusinessesPage() {
   return (
     <div className={styles.workspace}>
       <div className="card" style={{ display: 'grid', gap: '0.6rem' }}>
-        <div>
-          <h1 style={{ margin: 0 }}>Businesses</h1>
-          <p style={{ margin: '0.35rem 0 0', color: 'var(--muted)' }}>
-            A workspace for each business: storefronts, verification records and API access.
-          </p>
+        <div className={styles.heading}>
+          <div>
+            <h1>Businesses</h1>
+            <p>Manage storefronts, verification records and API access for each business.</p>
+          </div>
+          <BusinessVerificationLink />
         </div>
         <div style={{ padding: '0.75rem', borderRadius: '10px', background: 'var(--accent-soft)', color: 'var(--text)', fontSize: '13px' }}>
           <strong>Compatibility phase:</strong> operational and KYB statuses are metadata only. They do not suspend owner accounts, disable stores, block payments, approve personal KYC, or trigger customer notifications.
