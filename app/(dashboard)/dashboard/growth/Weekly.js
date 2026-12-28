@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { GrowthInfo } from './GrowthInfo';
 import { ReportFacts } from './ReportFacts';
 import { attemptTotals, narrowRows, reasons, routeFields, routeValue, situations, weekRanges } from '@/lib/growth-diagnostics';
 import { useGrowth, Table } from './shared';
@@ -20,7 +21,10 @@ function WeeklyMetrics({ routes }) {
     <section className={d.metrics}>
       {items.map(([tone, name, value, total, prior]) => (
         <div key={tone} data-tone={tone}>
-          <b>{name}</b>
+          <b>
+            {name}
+            <GrowthInfo term={tone} label={name} />
+          </b>
           <div className={s.between}>
             <strong>{n(value)}</strong>
             <span>{ratio(value, total)}</span>
@@ -60,7 +64,10 @@ function AccountHistory({ data }) {
       <div className={d.history}>
         {situations.map((key) => (
           <div key={key}>
-            <span>{title(key)}</span>
+            <span>
+              {title(key)}
+              <GrowthInfo term={key} label={title(key)} />
+            </span>
             <Bar
               value={data[key]}
               total={data.accounts}
@@ -273,7 +280,10 @@ function Queue({ items, inspect }) {
               <b>
                 {n(item.affectedAccounts)} {t('accounts', 'comptes')}
               </b>
-              <small>{title(item.kind)}</small>
+              <small>
+                {title(item.kind)}
+                {type === 'situation' && <GrowthInfo term={item.kind.toLowerCase()} label={title(item.kind)} />}
+              </small>
             </div>
             <div>
               {type !== 'situation' && (

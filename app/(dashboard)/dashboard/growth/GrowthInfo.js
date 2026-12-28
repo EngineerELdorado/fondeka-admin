@@ -1,0 +1,191 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { useLocale } from '@/contexts/LocaleContext';
+import s from './growth.module.css';
+
+// Signal definitions follow GrowthFacts. Weekly diagnostics use different cohorts.
+const definitions = {
+  UNRESOLVED: [
+    'Each account counts once if it has a transaction awaiting a final result, such as a payment pending confirmation. An open support case alone doesn’t count.',
+    'Chaque compte est compté une seule fois si une transaction attend un résultat, par exemple un paiement à confirmer. Un dossier d’assistance ouvert ne suffit pas.'
+  ],
+  OPEN_SUPPORT: [
+    'The account has an open conversation with support. The issue can be unrelated to a transaction.',
+    'Le compte a une conversation en cours avec l’assistance. Le problème peut être sans lien avec une transaction.'
+  ],
+  FAILED_FUNDING: [
+    'The account has no completed transaction. Its most recent failed product transaction was a wallet deposit.',
+    'Le compte n’a aucune transaction réussie. Son dernier échec concernait une recharge du portefeuille.'
+  ],
+  SECOND_DAY_DUE: [
+    'The first successful transaction was 3 to 7 days ago. All successes so far fall on that same UTC date.',
+    'La première transaction réussie remonte à 3 à 7 jours. Toutes les réussites ont eu lieu le même jour UTC.'
+  ],
+  DECLINING: [
+    'The account completed at least four transactions in the previous 30 days. In the last 30 days it completed at least one, but no more than half as many.',
+    'Le compte a réussi au moins quatre transactions au cours des 30 jours précédents. Sur les 30 derniers jours, il en a réussi au moins une, mais au maximum la moitié.'
+  ],
+  SANDBOX_ONLY: [
+    'The business owner completed a test API payment and has yet to complete a live API payment.',
+    'Le propriétaire a réussi un paiement API de test et n’a encore réussi aucun paiement API en production.'
+  ],
+  QUIET: [
+    'The account has successful transactions on multiple days. Its last success was more than 14 days ago, within the last 30 days.',
+    'Le compte a réussi des transactions à plusieurs dates. La dernière réussite remonte à plus de 14 jours, dans les 30 derniers jours.'
+  ],
+  FORMER_REGULAR: [
+    'The account completed at least four product transactions in the previous 30 days and none in the latest 30 days.',
+    'Le compte a réussi au moins quatre transactions au cours des 30 jours précédents et aucune sur les 30 derniers jours.'
+  ],
+  NEVER_USED: [
+    'The account has never completed a qualifying product transaction. It may have tried to use a service.',
+    'Le compte n’a jamais réussi de transaction sur les services suivis. Il a pu faire des tentatives.'
+  ],
+  ONE_DAY: [
+    'All successful product transactions fall on a single UTC date, even if there were several transactions.',
+    'Toutes les transactions réussies ont eu lieu le même jour UTC, quel que soit leur nombre.'
+  ],
+  FIRST_SUCCESS: [
+    'The first successful product transaction on this account occurred in the last 30 days.',
+    'La première transaction réussie du compte a eu lieu au cours des 30 derniers jours.'
+  ],
+  RETURNED: [
+    'The account was active in the last 30 days, skipped the previous 30 days and had at least one success before that gap.',
+    'Le compte est actif sur les 30 derniers jours après 30 jours sans réussite. Il avait déjà réussi une transaction avant cette pause.'
+  ],
+  RECENT_FAILURE: [
+    'A product transaction failed within the last seven days and the account has had no successful transaction since.',
+    'Une transaction a échoué au cours des sept derniers jours et le compte n’a enregistré aucune réussite depuis.'
+  ],
+  UNRESPONSIVE: [
+    'The account has had no successes in 30 days and at least two campaign contact attempts in 90 days. Delivery and reading are unknown.',
+    'Aucune réussite depuis 30 jours et au moins deux tentatives de contact par campagne en 90 jours. La réception et la lecture restent inconnues.'
+  ],
+  REGULAR: [
+    'The account completed product transactions on at least four distinct UTC dates in the last 30 days.',
+    'Le compte a réussi des transactions sur au moins quatre jours UTC distincts au cours des 30 derniers jours.'
+  ],
+  SIGNUP: ['The account was created in the last 30 days.', 'Le compte a été créé au cours des 30 derniers jours.'],
+  REFERRED: ['Someone referred this account.', 'Ce compte a été parrainé.'],
+  INVITER: ['This account referred another account.', 'Ce compte a parrainé un autre compte.'],
+  SANDBOX_ACTIVE: ['The owner completed a test API payment.', 'Le propriétaire a réussi un paiement API de test.'],
+  LIVE_MERCHANT: ['The owner completed a live API payment.', 'Le propriétaire a réussi un paiement API en production.'],
+  ACTIVE: [
+    'The account completed a product transaction in the last 30 days. Signing in alone does not count.',
+    'Le compte a réussi une transaction sur les 30 derniers jours. Une connexion seule ne suffit pas.'
+  ],
+  REPEAT: [
+    'The account completed transactions on at least two UTC dates in the last 30 days. Ten transactions on one date still count as one day.',
+    'Le compte a réussi des transactions sur au moins deux jours UTC au cours des 30 derniers jours. Dix transactions le même jour comptent pour un seul jour.'
+  ],
+  RETAINED: [
+    'The account completed at least one product transaction in each of two periods, the last 30 days and the 30 days before them.',
+    'Le compte a réussi au moins une transaction sur chacune des deux périodes de 30 jours consécutives.'
+  ],
+  ACTIVATION_7D: [
+    'Of accounts created 7 to 37 days ago, this share completed a first product transaction within seven days of signup.',
+    'Parmi les comptes créés il y a 7 à 37 jours, cette part a réussi une première transaction dans les sept jours suivant l’inscription.'
+  ],
+  NO_RECORD: ['The account has no recorded transactions.', 'Le compte n’a aucune transaction enregistrée.'],
+  NO_COMPLETION: [
+    'The account has at least one recorded transaction, but none has completed successfully.',
+    'Le compte a au moins une transaction enregistrée, mais aucune n’a abouti.'
+  ],
+  OTHER_ONLY: [
+    'The account has completed transactions, but none counts toward product activity. For example, an administrator may have made the transaction.',
+    'Le compte a des transactions réussies, mais aucune ne compte dans l’activité suivie. Un administrateur peut par exemple avoir effectué la transaction.'
+  ],
+  pending: [
+    'These first attempts still await a final result. They may yet succeed or fail. Each account can have a first attempt for each product.',
+    'Ces premiers essais attendent encore un résultat. Ils peuvent réussir ou échouer. Un compte peut avoir un premier essai par produit.'
+  ],
+  recovery: [
+    'Of the previous week’s failed first attempts, these were followed by a success on the same product within seven days, through any route.',
+    'Parmi les premiers essais échoués de la semaine précédente, ceux-ci ont été suivis d’une réussite sur le même produit dans les sept jours, quel que soit le circuit.'
+  ],
+  unresolved_before_success: [
+    'The account has an open product transaction and no successful one yet. An account with both pending and failed attempts appears here.',
+    'Le compte a une transaction en cours et aucune réussite. S’il a aussi des échecs, il figure ici.'
+  ],
+  repeat_timing_unknown: [
+    'The account has several successes, but missing payment dates make it unclear whether it returned on a different day.',
+    'Le compte a plusieurs réussites, mais les dates manquantes empêchent de savoir si les paiements ont eu lieu sur plusieurs jours.'
+  ],
+  coverage: [
+    'The app reported it was ready before the first transaction for this share of signups. Missing reports can come from older app versions or late events.',
+    'Pour cette part des inscrits, l’application a signalé son démarrage avant la première transaction. Une ancienne version ou un événement tardif peut expliquer une absence de données.'
+  ]
+};
+
+export function GrowthInfo({ term, label }) {
+  const { locale } = useLocale();
+  const id = useId();
+  const trigger = useRef(null);
+  const tip = useRef(null);
+  const [open, setOpen] = useState(false);
+  const text = definitions[term]?.[locale === 'fr' ? 1 : 0];
+
+  useEffect(() => {
+    const button = trigger.current;
+    const panel = tip.current;
+    if (!open || !button || !panel) return;
+    // Keep help above scrollable cards and native filter dialogs.
+    if (panel.showPopover && !panel.matches(':popover-open')) panel.showPopover();
+    const rect = button.getBoundingClientRect();
+    const { width, height } = panel.getBoundingClientRect();
+    const left = rect.left + (rect.width - width) / 2;
+    const below = rect.bottom + 6;
+    const top = below + height > window.innerHeight - 10 ? rect.top - height - 6 : below;
+    panel.style.left = Math.max(10, Math.min(left, window.innerWidth - width - 10)) + 'px';
+    panel.style.top = Math.max(10, top) + 'px';
+    panel.style.visibility = 'visible';
+    const close = () => setOpen(false);
+    const outside = (event) => {
+      if (!button.contains(event.target) && !panel.contains(event.target)) close();
+    };
+    const escape = (event) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      event.preventDefault();
+      close();
+      button.focus({ preventScroll: true });
+    };
+    document.addEventListener('keydown', escape, true);
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside, true);
+    document.addEventListener('scroll', outside, true);
+    window.addEventListener('resize', close);
+    return () => {
+      document.removeEventListener('keydown', escape, true);
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside, true);
+      document.removeEventListener('scroll', outside, true);
+      window.removeEventListener('resize', close);
+    };
+  }, [open, text]);
+
+  if (!text) return null;
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        className={s.info}
+        aria-label={(locale === 'fr' ? 'En savoir plus sur ' : 'About ') + label}
+        aria-expanded={open}
+        aria-describedby={open ? id : undefined}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none">
+          <circle cx="10" cy="10" r="8" stroke="currentColor" strokeWidth="1.6" />
+          <circle cx="10" cy="6.4" r="1.1" fill="currentColor" />
+          <path d="M10 9.5V14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      </button>
+      {open && (
+        <span ref={tip} id={id} role="tooltip" className={s.definition} popover="manual">
+          {text}
+        </span>
+      )}
+    </>
+  );
+}

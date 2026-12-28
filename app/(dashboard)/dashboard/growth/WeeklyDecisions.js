@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { decisionCohort, fundingTargets, signupSummary } from '@/lib/growth-journeys';
 import { Dialog, useGrowth } from './shared';
 import { Bar, Rate, useEvidence } from './Evidence';
+import { GrowthInfo } from './GrowthInfo';
 import { JourneyFacts, useJourney } from './Journeys';
 import { Funding, Signups, Timing } from './JourneyCharts';
 import { VersionCoverage } from './VersionCoverage';
@@ -181,7 +182,10 @@ export function WeeklyDecisions({ filter }) {
                 <b>{n(customers.no_attempt_7d)}</b>
               </div>
               <div>
-                <span>{t('App coverage', 'Couverture de l’application')}</span>
+                <span>
+                  {t('App coverage', 'Couverture de l’application')}
+                  <GrowthInfo term="coverage" label={t('App coverage', 'Couverture de l’application')} />
+                </span>
                 <Rate value={customers.instrumented} base={customers.signups} />
               </div>
             </div>

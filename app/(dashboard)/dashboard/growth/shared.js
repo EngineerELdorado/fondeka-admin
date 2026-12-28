@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { transactionActionOption } from '@/lib/transaction-actions';
 import { CatalogSelect } from '@/components/CatalogSelect';
 import { api } from '@/lib/api';
 import { percent, localeOptions } from '@/lib/growth';
+import { GrowthInfo } from './GrowthInfo';
 import s from './growth.module.css';
 
 export const growth = api.growth;
@@ -128,7 +129,13 @@ const names = {
   FIRST_SUCCESS: ['First success', 'Première réussite'],
   DECLINING: ['Declining activity', 'Activité en baisse'],
   QUIET: ['Quiet', 'Inactif depuis 14 jours'],
-  UNRESOLVED: ['Unresolved', 'Non résolu'],
+  UNRESOLVED: ['Unresolved transactions', 'Transactions en attente'],
+  SIGNUP: ['Recent signup', 'Inscription récente'],
+  REGULAR: ['Regular activity', 'Activité régulière'],
+  REFERRED: ['Referred', 'Parrainé'],
+  INVITER: ['Inviter', 'Parrain'],
+  UNRESPONSIVE: ['Contacted, now inactive', 'Contacté et inactif'],
+  SANDBOX_ACTIVE: ['Sandbox active', 'Actif en test'],
   RETAINED: ['Retained', 'Fidélisés'],
   RETURNED: ['Returned', 'De retour'],
   ONE_DAY: ['One active day', 'Un seul jour actif'],
@@ -260,6 +267,15 @@ export function FilterSummary({ filter, remove }) {
   }
   function format(key, value) {
     if (typeof value === 'boolean') return value ? t('Yes', 'Oui') : t('No', 'Non');
+    if (Array.isArray(value) && ['signals', 'anySignals', 'excludeSignals', 'stages'].includes(key)) {
+      return value.map((code, index) => (
+        <Fragment key={code}>
+          {index > 0 && ', '}
+          {label(code)}
+          <GrowthInfo term={code} label={label(code)} />
+        </Fragment>
+      ));
+    }
     if (Array.isArray(value)) return value.map((item) => format(key, item)).join(', ');
     if (key === 'activity')
       return entries(value)

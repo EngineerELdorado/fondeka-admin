@@ -348,12 +348,46 @@ test('admin API uses private requests and separate CSV, preflight, template and 
   await assert.rejects(client.review('abc', { version: 0, operation: 'START' }, 'review-key'), (error) => error.status === 409);
 });
 
+test('Growth help explains unresolved accounts in both languages and opens without submitting a form', async () => {
+  for (const [locale, label, expected] of [
+    ['en', 'Unresolved transactions', /Each account counts once.*payment pending confirmation.*support case/],
+    ['fr', 'Transactions en attente', /une seule fois.*paiement à confirmer.*assistance/]
+  ]) {
+    const props = { term: 'UNRESOLVED', label };
+    const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/GrowthInfo.js'), {
+      exportName: 'GrowthInfo',
+      props,
+      modules: {
+        '@/contexts/LocaleContext': { useLocale: () => ({ locale }) },
+        './growth.module.css': { __esModule: true, default: {} }
+      }
+    });
+    const trigger = () => view.button('');
+    assert.equal(trigger().type, 'button');
+    assert.ok(trigger()['aria-label'].includes(label));
+    assert.equal(trigger()['aria-expanded'], false);
+    assert.equal(view.text(), '');
+    await view.click('');
+    assert.equal(trigger()['aria-expanded'], true);
+    const tip = view.nodes().find((node) => node.props.role === 'tooltip');
+    assert.equal(trigger()['aria-describedby'], tip.props.id);
+    assert.match(view.text(), expected);
+    await view.click('');
+    assert.equal(view.text(), '');
+    props.term = 'UNKNOWN_FUTURE_SIGNAL';
+    await view.flush();
+    assert.equal(view.nodes().length, 0);
+    view.unmount();
+  }
+});
+
 test('filter edits stay local until the operator applies them', async () => {
   const applied = [];
   const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/Filters.js'), {
     exportName: 'Filters',
     props: { filter: { signals: ['DECLINING'] }, catalog, markets: [], apply: (value) => applied.push(value) },
     modules: {
+      './GrowthInfo': { GrowthInfo: 'growth-info' },
       './shared': {
         useGrowth: () => ({ locale: 'en', t: (en) => en, label: (code) => code }),
         Dialog: 'dialog',
@@ -403,6 +437,7 @@ test('Growth explains the change in active accounts and uses the right base for 
     exportName: 'Overview',
     props: { report },
     modules: {
+      './GrowthInfo': { GrowthInfo: 'growth-info' },
       './shared': {
         useGrowth: () => ({
           t: (en) => en,

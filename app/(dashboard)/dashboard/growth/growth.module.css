@@ -79,7 +79,10 @@
 .comparison>div:first-child{color:var(--quiet)}
 .comparison>div:last-child{border-top:1px solid var(--border);padding-top:.6rem;}
 .comparison>div>b:last-child:not([data-negative=true]){color:var(--accent)}
-.alertItem{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.55rem .85rem;align-items:center;padding:.5rem .3rem;border:0;background:transparent;border-radius:.45rem;font-size:.89rem;text-align:left;color:var(--text)}
+.alertItem{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:.55rem .85rem;align-items:center;padding:.5rem .3rem;border:0;background:transparent;border-radius:.45rem;font-size:.89rem;text-align:left;color:var(--text)}
+.ideaLink{padding:0;border:0;background:transparent;color:inherit;text-align:left;}
+.ideaLink::after{content:'';position:absolute;inset:0;border-radius:.45rem;}
+.alertItem:has(.ideaLink:disabled)>:is(b,span){opacity:.5}
 .alertItem:hover,.choice:hover{background:var(--accent-soft)}
 .alertItem .track{grid-column:1/-1;height:.32rem}
 .alertItem span[aria-hidden]{color:var(--accent);font-size:1rem}
@@ -260,4 +263,24 @@
 @media(max-width:760px){
  .reportFacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .8rem}
  .reportFacts>div:nth-child(2){grid-column:1/-1;order:1}
+}
+
+.filterOption {display:flex;align-items:center;gap:.12rem;}
+.workspace button.info {
+  display:inline-grid;place-items:center;position:relative;vertical-align:middle;
+  width:1.55rem;height:1.55rem;padding:0;flex-shrink:0;margin:-.2rem 0 -.16rem .12rem;
+  color:var(--quiet);background:none;box-shadow:none;border:0;border-radius:50%;
+}
+.workspace button.info:is(:hover,:focus-visible,[aria-expanded=true]) {color:var(--accent);background:var(--accent-soft);}
+.workspace span.definition {
+  position:fixed;inset:auto;visibility:hidden;z-index:1000;
+  box-sizing:border-box;width:min(19rem,100vw - 20px);max-height:calc(100dvh - 20px);overflow:auto;
+  padding:.8rem .95rem;margin:0;font-size:.86rem;line-height:1.55;font-weight:450;
+  letter-spacing:normal;text-align:left;white-space:normal;
+  background:var(--surface);color:var(--text);border:1px solid var(--border);
+  border-radius:.7rem;box-shadow:0 6px 24px rgba(0,0,0,.18);
+}
+@media (pointer:coarse){
+  .workspace button.info{width:2rem;height:2rem;margin-block:-.3rem}
+  .info svg{width:1.1rem;height:1.1rem}
 }

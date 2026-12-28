@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { buildFilter, buildSearch, reportEvents, withoutCriterion, hasValue } from '@/lib/growth';
 import { Dialog, ActionField, useGrowth, FilterSummary } from './shared';
+import { GrowthInfo } from './GrowthInfo';
 import s from './growth.module.css';
 
 function localInput(value) {
@@ -36,14 +37,19 @@ export function Filters({ filter, catalog, markets = [], apply, close, search = 
         {help && <small>{help}</small>}
         <div className={s.checks}>
           {options.map((code) => (
-            <label key={code}>
-              <input
-                type="checkbox"
-                checked={items.includes(code)}
-                onChange={(event) => change(key, event.target.checked ? [...items, code] : items.filter((v) => v !== code))}
-              />
-              {label(code)}
-            </label>
+            <div className={s.filterOption} key={code}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={items.includes(code)}
+                  onChange={(event) => change(key, event.target.checked ? [...items, code] : items.filter((v) => v !== code))}
+                />
+                {label(code)}
+              </label>
+              {['signals', 'anySignals', 'excludeSignals', 'stages'].includes(key) && (
+                <GrowthInfo term={code} label={label(code)} />
+              )}
+            </div>
           ))}
         </div>
       </details>

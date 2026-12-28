@@ -1,5 +1,6 @@
 import { cohortWindows, percent, audienceExamples } from '@/lib/growth';
 import { useGrowth, Table } from './shared';
+import { GrowthInfo } from './GrowthInfo';
 import s from './growth.module.css';
 
 function Trends({ data, historyLength, metric: key, setMetric }) {
@@ -109,8 +110,14 @@ export function Overview({
     [t('Became inactive', 'Devenus inactifs'), a.lapsed, '−']
   ];
   const ratios = [
-    [t('Retained', 'Fidélisés'), a.retained, a.previous_active, t('previously active', 'actifs précédemment')],
-    [t('7-day activation', 'Activation en 7 jours'), a.activated_7d, a.matured, t('eligible signups', 'inscrits éligibles')]
+    [t('Retained', 'Fidélisés'), a.retained, a.previous_active, t('previously active', 'actifs précédemment'), 'RETAINED'],
+    [
+      t('7-day activation', 'Activation en 7 jours'),
+      a.activated_7d,
+      a.matured,
+      t('eligible signups', 'inscrits éligibles'),
+      'ACTIVATION_7D'
+    ]
   ];
   const share = percent(a.repeat, a.active);
   const attention = ideas.slice(0, 4);
@@ -120,7 +127,10 @@ export function Overview({
       <section className={s.kpis} aria-label={t('Last 30 days', '30 derniers jours')}>
         <div className={s.primaryKpi}>
           <div>
-            <h2>{t('Repeat activity', 'Activité récurrente')}</h2>
+            <h2>
+              {t('Repeat activity', 'Activité récurrente')}
+              <GrowthInfo term="REPEAT" label={t('Repeat activity', 'Activité récurrente')} />
+            </h2>
             <strong>{n(a.repeat)}</strong>
             <small>{t('Active on 2+ days', 'Actifs au moins 2 jours')}</small>
           </div>
@@ -136,6 +146,7 @@ export function Overview({
             {filtered
               ? t('Active accounts in this group', 'Comptes actifs de ce groupe')
               : t('Active accounts', 'Comptes actifs')}
+            <GrowthInfo term="ACTIVE" label={t('Active accounts', 'Comptes actifs')} />
           </h2>
           <strong>{n(a.active)}</strong>
           <small>
@@ -152,9 +163,12 @@ export function Overview({
             {a.previous_active > 0 && delta !== 0 ? ' (' + rate(Math.abs(delta), a.previous_active) + ')' : ''}
           </span>
         </div>
-        {ratios.map(([title, value, base, caption]) => (
+        {ratios.map(([title, value, base, caption, term]) => (
           <div key={title}>
-            <h2>{title}</h2>
+            <h2>
+              {title}
+              <GrowthInfo term={term} label={title} />
+            </h2>
             <strong>{rate(value, base)}</strong>
             <small>
               {base > 0 ? (
@@ -183,20 +197,24 @@ export function Overview({
           {ideas.length > 0 ? (
             <div className={s.alertList}>
               {attention.map((idea) => (
-                <button
-                  type="button"
-                  className={s.alertItem}
-                  key={idea.code}
-                  onClick={() => onSelect(idea.filterSignal)}
-                  disabled={!canPreview(idea, catalog, filter)}
-                >
-                  <span>{label(idea.filterSignal)}</span>
+                <div className={s.alertItem} key={idea.code}>
+                  <div>
+                    <button
+                      className={s.ideaLink}
+                      type="button"
+                      onClick={() => onSelect(idea.filterSignal)}
+                      disabled={!canPreview(idea, catalog, filter)}
+                    >
+                      {label(idea.filterSignal)}
+                    </button>
+                    <GrowthInfo term={idea.filterSignal} label={label(idea.filterSignal)} />
+                  </div>
                   <b>{n(idea.accounts)}</b>
                   <span aria-hidden>→</span>
                   <span className={s.track}>
                     <i style={{ width: (percent(idea.accounts, largestGroup) ?? 0) + '%' }} />
                   </span>
-                </button>
+                </div>
               ))}
             </div>
           ) : (
@@ -250,7 +268,10 @@ export function Overview({
           <div className={s.stages}>
             {stages.map((row) => (
               <div key={row.stage}>
-                <span>{label(row.stage)}</span>
+                <span>
+                  {label(row.stage)}
+                  <GrowthInfo term={row.stage} label={label(row.stage)} />
+                </span>
                 <div className={s.track}>
                   <i style={{ width: (percent(row.accounts, a.accounts) ?? 0) + '%' }} />
                 </div>
@@ -448,7 +469,10 @@ export function Opportunities({ ideas, onSelect, catalog, filter, onExample, tot
           return (
             <article className={s.opportunity} key={idea.code}>
               <div>
-                <h3>{label(idea.filterSignal)}</h3>
+                <h3>
+                  {label(idea.filterSignal)}
+                  <GrowthInfo term={idea.filterSignal} label={label(idea.filterSignal)} />
+                </h3>
                 <div className={s.row}>
                   <strong>{n(idea.accounts)}</strong>
                   <small>{rate(idea.accounts, total)}</small>
