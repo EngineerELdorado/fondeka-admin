@@ -175,7 +175,7 @@ export function Overview({
         <Trends data={monthly} historyLength={historyLength} metric={trendMetric} setMetric={setTrendMetric} />
         <section className={s.card}>
           <div className={s.between}>
-            <h2>{t('Needs attention', 'À examiner')}</h2>
+            <h2>{t('Campaign ideas', 'Idées de campagne')}</h2>
             <button className={s.link} onClick={seeIdeas}>
               {t('See all', 'Tout voir')} →
             </button>
@@ -439,7 +439,7 @@ export function Opportunities({ ideas, onSelect, catalog, filter, onExample, tot
     <div className={s.stack}>
       <section className={s.card}>
         <div className={s.between}>
-          <h2>{t('Who needs attention?', 'Qui a besoin d’attention ?')}</h2>
+          <h2>{t('Campaign ideas', 'Idées de campagne')}</h2>
           <small>{t('Groups can overlap', 'Les groupes peuvent se chevaucher')}</small>
         </div>
         {!ideas.length && <p>{t('No suggestions for this selection.', 'Aucune suggestion pour cette sélection.')}</p>}

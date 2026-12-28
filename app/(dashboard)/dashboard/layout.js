@@ -16,7 +16,7 @@ import navStyles from './navigation.module.css';
 
 const navItems = [
   { href: '/dashboard', labelKey: 'layout.nav.overview' },
-  { href: '/dashboard/growth', labelKey: 'layout.nav.growth', label: 'Growth', readRoles: ['ADMIN', 'SUPER_ADMIN'] },
+  { href: '/dashboard/growth', labelKey: 'layout.nav.growth', label: 'Growth Analysis', readRoles: ['ADMIN', 'SUPER_ADMIN'] },
   { href: '/dashboard/reports', labelKey: 'layout.nav.reports', label: 'Reports', adminOnly: true, children: [
     { href: '/dashboard/reports/profitability', labelKey: 'layout.nav.companyHealthReports', label: 'Company health report' },
     { href: '/dashboard/reports/revenue', labelKey: 'layout.nav.revenueReports', label: 'Revenue reports' },
@@ -218,7 +218,7 @@ export default function DashboardLayout({ children }) {
   }, [isAuthenticated, loading, initialized, router, supportWorkspace]);
 
   const isActive = (href) => {
-    return pathname === href || pathname.startsWith(`${href}/`);
+    return pathname === href || (href !== '/dashboard' && pathname.startsWith(`${href}/`));
   };
 
   const navLabel = (item) => {
@@ -307,6 +307,7 @@ export default function DashboardLayout({ children }) {
             <Link
               key={item.href}
               href={item.href}
+              aria-current={pathname === item.href ? 'page' : undefined}
               target={item.openInNewTab ? '_blank' : undefined}
               rel={item.openInNewTab ? 'noopener noreferrer' : undefined}
               onClick={() => setMenuOpen(false)}

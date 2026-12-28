@@ -181,6 +181,7 @@ export function Filters({ filter, catalog, markets = [], apply, close, search = 
       close={close}
     >
       <form className={s.stack} onSubmit={submit}>
+        {!search && <small>{t('Time basis · Transaction creation time', 'Base temporelle · Création des transactions')}</small>}
         {example && (
           <div className={s.between}>
             <h3>{example}</h3>

@@ -35,8 +35,14 @@ const names = {
   from: ['From', 'À partir du'],
   before: ['Before', 'Avant le'],
   maxSuccesses: ['Maximum successes', 'Réussites maximum'],
-  minDaysSinceSuccess: ['Min. days since last success', 'Jours min. depuis la dernière réussite'],
-  maxDaysSinceSuccess: ['Max. days since last success', 'Jours max. depuis la dernière réussite'],
+  minDaysSinceSuccess: [
+    'Min. days since last success · all products',
+    'Jours min. depuis la dernière réussite · tous produits'
+  ],
+  maxDaysSinceSuccess: [
+    'Max. days since last success · all products',
+    'Jours max. depuis la dernière réussite · tous produits'
+  ],
   minFailures: ['Minimum failures', 'Échecs minimum'],
   maxFailures: ['Maximum failures', 'Échecs maximum'],
   minActiveDays: ['Min. active days', 'Jours actifs minimum'],

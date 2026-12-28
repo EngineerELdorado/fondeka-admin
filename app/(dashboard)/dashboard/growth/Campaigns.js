@@ -124,7 +124,8 @@ function Results({ details }) {
         <h3>{t('Results', 'Résultats')}</h3>
         {!users && (
           <small>
-            {action(definition.goal)} · {definition.windowDays} {t('days', 'jours')}
+            {action(definition.goal)} · {definition.windowDays} {t('days', 'jours')} ·{' '}
+            {t('Time basis · Transaction creation time', 'Base temporelle · Création des transactions')}
           </small>
         )}
       </div>

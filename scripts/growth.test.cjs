@@ -300,6 +300,14 @@ test('admin API uses private requests and separate CSV, preflight, template and 
   await client.campaignSearch({ states: ['DRAFT'] }, 2);
   await client.previewUsers({ name: 'Export' });
   await client.createUserExport({ name: 'Export' }, 'export-key');
+  const reminder = { country: 'CD', biller: 'SOCODEE', channel: 'PUSH', locale: 'fr' };
+  await client.fundingJourney({ country: 'CD', weeks: 4 });
+  await client.signupJourney({});
+  await client.signupVersions({ country: 'CD', weeks: 4, channel: 'PUSH' });
+  await client.signupVersions({});
+  await client.billReminderBacktest(reminder);
+  await client.opportunities(audience.filter);
+  await client.previewBillReminders(reminder);
   await client.report({}, 6);
   assert.ok((await client.reportCsv(audience.filter, 24)) instanceof Blob);
   await client.preview('EMAIL', audience);
@@ -317,6 +325,13 @@ test('admin API uses private requests and separate CSV, preflight, template and 
     ['POST', '/campaigns/search?page=2&size=50', { states: ['DRAFT'] }, null],
     ['POST', '/users/exports/preview', { name: 'Export' }, null],
     ['POST', '/users/exports', { name: 'Export' }, 'export-key'],
+    ['GET', '/journeys/funding?country=CD&weeks=4', null, null],
+    ['GET', '/journeys/signups?weeks=8', null, null],
+    ['GET', '/journeys/signups/versions?country=CD&weeks=4', null, null],
+    ['GET', '/journeys/signups/versions?weeks=8', null, null],
+    ['GET', '/pilots/bill-reminders/backtest?country=CD&biller=SOCODEE', null, null],
+    ['POST', '/opportunities', audience.filter, null],
+    ['POST', '/pilots/bill-reminders/preview', reminder, null],
     ['POST', '/report?months=6', {}, null],
     ['POST', '/report.csv?months=24', audience.filter, null],
     ['POST', '/preview/EMAIL', audience, null],
@@ -703,4 +718,384 @@ test('Growth compares mature accounts by assignment and waits for both full wind
   assert.equal(experimentSummary([campaign]), null);
   assert.equal(experimentSummary([campaign, { ...control, mature: 0, converted: 0 }]), null);
   assert.equal(experimentSummary([campaign, { ...control, converted: 101 }]), null);
+});
+
+const diagnostics = load('lib/growth-diagnostics.js');
+test('weekly evidence uses two complete UTC weeks and keeps unavailable reports distinct from no attempts', async () => {
+  const { weekRanges, isWeeklyReport, attemptTotals } = await diagnostics;
+  const empty = {
+    asOf: '2026-12-30T12:30:45Z',
+    weekEndExclusive: '2026-12-28',
+    situations: { accounts: 50 },
+    firstAttempts: [],
+    habits: [],
+    queue: []
+  };
+  assert.ok(isWeeklyReport(empty));
+  assert.equal(isWeeklyReport(null), false);
+  assert.equal(isWeeklyReport({ ...empty, firstAttempts: null }), false);
+  assert.equal(isWeeklyReport({ ...empty, weekEndExclusive: '2026-12-29' }), false);
+  assert.deepEqual(weekRanges(empty.weekEndExclusive, 'en-US'), {
+    latest: 'Dec 21 – Dec 27',
+    prior: 'Dec 14 – Dec 20',
+    boundary: 'Dec 28'
+  });
+  assert.equal(attemptTotals([]).failed, 0);
+  const totals = attemptTotals([
+    { failed: 118, pending: 4, attempts: 148, prior_failed: 30, prior_recovered_7d: 9, prior_recovery_unknown: 2 },
+    { failed: 109, pending: 0, attempts: 140, prior_failed: 57, prior_recovered_7d: 11, prior_recovery_unknown: 1 }
+  ]);
+  assert.equal(totals.failed, 227);
+  assert.equal(totals.pending, 4);
+  assert.equal(totals.attempts, 288);
+  assert.equal(totals.completed, null);
+  assert.equal(totals.prior_failed, 87);
+  assert.equal(totals.prior_recovered_7d, 20);
+  assert.equal(totals.prior_recovery_unknown, 3);
+  assert.ok(!('recovered_7d' in totals));
+});
+
+test('route filters keep unknown fields and narrow evidence locally without changing totals or audience', async () => {
+  const { narrowRows } = await diagnostics;
+  const row = Object.freeze({
+    country: 'CD',
+    action: 'PAY_ELECTRICITY_BILL',
+    biller: 'SOCODEE',
+    operator: null,
+    payment_provider: 'AVADAPAY',
+    bill_provider: 'UMEME',
+    timeout: 3,
+    unclassified: 0,
+    failed: 3
+  });
+  const all = Object.freeze([row, { ...row, operator: 'Airtel Money', timeout: 0, unclassified: 3 }]);
+  assert.deepEqual(narrowRows(all, {}), all);
+  assert.deepEqual(narrowRows(all, { country: 'CD', operator: 'UNKNOWN', reason: 'timeout' }), [row]);
+  assert.deepEqual(
+    narrowRows(all, {
+      action: row.action,
+      biller: row.biller,
+      payment_provider: row.payment_provider,
+      bill_provider: row.bill_provider,
+      reason: 'unclassified'
+    }),
+    [all[1]]
+  );
+  assert.deepEqual(narrowRows(all, { reason: 'failed' }), []);
+  assert.deepEqual(narrowRows(all, { country: 'KE' }), []);
+});
+
+test('bill pilot sends only preview inputs, validates direct channels, gap bounds and paired absolute lift', async () => {
+  const { pilotRequest, isPilotPreview } = await diagnostics;
+  const form = {
+    country: 'cd',
+    biller: 'socODee ',
+    channel: 'PUSH',
+    locale: 'fr',
+    minGapDays: '21',
+    maxGapDays: 45,
+    topic: 'NEWS',
+    filter: { signals: ['DECLINING'] }
+  };
+  const base = { country: 'CD', biller: 'SOCODEE', channel: 'PUSH', locale: 'fr' };
+  assert.deepEqual(pilotRequest(form), base);
+  const request = pilotRequest({ ...form, baselinePercent: '30', liftPoints: '5', minGapDays: '7', maxGapDays: '60' });
+  assert.deepEqual(request, { ...base, minGapDays: 7, maxGapDays: 60, baselineRate: 0.3, minimumLift: 0.05 });
+  for (const patch of [
+    { channel: 'ANNOUNCEMENT' },
+    { locale: 'es' },
+    { country: 'CD,KE' },
+    { biller: ' ' },
+    { minGapDays: 6 },
+    { maxGapDays: 61 },
+    { minGapDays: 46 },
+    { maxGapDays: 30.5 },
+    { liftPoints: 5 },
+    { baselinePercent: 20 },
+    { baselinePercent: 30, liftPoints: 0.001 },
+    { baselinePercent: 90, liftPoints: 10 }
+  ])
+    assert.throws(() => pilotRequest({ ...form, ...patch }));
+  const preview = {
+    request,
+    previewOnly: true,
+    asOf: '2026-12-28T15:00:00Z',
+    minGapDays: 7,
+    maxGapDays: 60,
+    reviewRequired: ['VERIFY_BILLER_JOURNEY'],
+    counts: { reachable: 0, available: false },
+    sizing: { perArm: 1377, total: 2754, enoughReachable: false }
+  };
+  assert.ok(isPilotPreview(preview, request));
+  for (const patch of [
+    { previewOnly: false },
+    { counts: null },
+    { request: { ...request, channel: 'SMS' } },
+    { maxGapDays: 45 },
+    { request: { ...request, baselineRate: 0.2 } }
+  ])
+    assert.equal(isPilotPreview({ ...preview, ...patch }, request), false);
+});
+
+const journeys = load('lib/growth-journeys.js');
+test('journey filters keep complete Monday–Sunday UTC weeks, independent of report and message fields', async () => {
+  const { cohortBounds, journeyParams } = await journeys;
+  assert.deepEqual(cohortBounds('2027-01-03T23:59:59Z', 1), { start: '2026-12-21', end: '2026-12-27' });
+  assert.deepEqual(cohortBounds('2027-01-04T00:00:00Z', 1), { start: '2026-12-28', end: '2027-01-03' });
+  const values = { country: ' cd ', weeks: '4', biller: 'socODee', channel: 'PUSH', filter: { signals: ['DECLINING'] } };
+  assert.deepEqual(journeyParams('funding', values), { country: 'CD', weeks: 4 });
+  assert.deepEqual(journeyParams('signups', { ...values, country: '' }), { weeks: 4 });
+  assert.deepEqual(journeyParams('backtest', values), { country: 'CD', biller: 'SOCODEE' });
+  for (const patch of [{ country: 'CD,KE' }, { weeks: 0 }, { weeks: 13 }, { weeks: 1.5 }])
+    assert.throws(() => journeyParams('funding', { ...values, ...patch }));
+  for (const patch of [{ country: '' }, { biller: '' }, { biller: 'A&B' }])
+    assert.throws(() => journeyParams('backtest', { ...values, ...patch }));
+});
+test('funding sums each result once, preserving pending, unknown and all recovery routes without provisional rates', async () => {
+  const { fundingGroups, fundingSummary, windowState, fundingOutcomes } = await journeys;
+  const failed = {
+    week_start: '2026-12-14',
+    country: 'CD',
+    operator: 'Airtel',
+    provider: 'AVADAPAY',
+    observation_window_complete: true,
+    first_result: 'FAILED',
+    accounts: 30,
+    succeeded_first: 0,
+    recovered_same_route: 4,
+    recovered_other_route: 3,
+    recovered_unknown_route: 2,
+    pending: 7,
+    no_success_7d: 10,
+    timing_unknown: 4,
+    in_follow_up: 0,
+    any_pending: 12,
+    attempted_again: 12,
+    attempted_again_within_10m: 5,
+    additional_records: 16
+  };
+  const success = {
+    ...failed,
+    first_result: 'COMPLETED',
+    accounts: 10,
+    succeeded_first: 10,
+    recovered_same_route: 0,
+    recovered_other_route: 0,
+    recovered_unknown_route: 0,
+    pending: 0,
+    no_success_7d: 0,
+    timing_unknown: 0
+  };
+  const partial = { ...failed, week_start: '2026-12-21', observation_window_complete: false };
+  const all = fundingSummary([failed, success]);
+  assert.equal(all.accounts, 40);
+  assert.equal(all.statuses.FAILED, 30);
+  assert.equal(all.statuses.COMPLETED, 10);
+  assert.equal(
+    fundingOutcomes.reduce((sum, key) => sum + all[key], 0),
+    40
+  );
+  assert.equal(all.recoveryRate, null);
+  assert.equal(fundingSummary([failed]).recoveryRate, 0.3);
+  assert.equal(fundingSummary([failed, partial]).recoveryRate, null);
+  assert.equal(fundingSummary([partial]).recovered, 9);
+  assert.equal(windowState([failed, partial]), 'mixed');
+  const groups = fundingGroups([
+    failed,
+    success,
+    partial,
+    { ...failed, provider: null },
+    { ...failed, country: 'KE' },
+    { ...failed, operator: null }
+  ]);
+  assert.equal(groups.length, 5);
+  assert.equal(groups[0].summary.accounts, 40);
+});
+test('signup activation and app coverage have independent evidence and missing steps never become zero', async () => {
+  const { signupSummary } = await journeys;
+  const unknown = {
+    country: 'KE',
+    signups: 100,
+    activated: 25,
+    attempted: 50,
+    timing_unknown: 5,
+    no_attempt_7d: 50,
+    instrumented: 0,
+    observed_steps: null,
+    observation_window_complete: true
+  };
+  const measured = {
+    ...unknown,
+    country: 'CD',
+    signups: 150,
+    instrumented: 70,
+    observed_steps: {
+      home: 60,
+      selected: 45,
+      mobile_money_selected: 10,
+      mobile_money_then_viewed: 5,
+      mobile_money_then_submitted: 0,
+      attempted: 41,
+      activated: 20
+    }
+  };
+  assert.equal(signupSummary([unknown]).steps, null);
+  assert.equal(signupSummary([unknown]).activationRate, 0.25);
+  const summary = signupSummary([unknown, measured]);
+  assert.equal(summary.instrumented, 70);
+  assert.equal(summary.activationRate, 0.2);
+  assert.equal(summary.steps.home, 60);
+  assert.equal(summary.steps.activated, 20);
+  assert.equal(summary.steps.mobile_money_then_submitted, 0);
+  assert.equal(signupSummary([{ ...measured, observation_window_complete: false }]).activationRate, null);
+});
+test('timing compares equal anchors, rejects mismatches and separates empty from unavailable reports', async () => {
+  const { isJourneyReport } = await journeys;
+  const personal = {
+    anchor_from: '2026-07-31',
+    anchor_before: '2026-10-29',
+    rule: 'PERSONAL',
+    mature_accounts: 180,
+    mature_intervals: 240,
+    predictions: 140,
+    accounts: 120,
+    observation_window_complete: true
+  };
+  const fixed = { ...personal, rule: 'FIXED_30' };
+  const data = {
+    asOf: '2026-12-28T15:40:00Z',
+    timeBasis: 'RECONSTRUCTED_COMPLETED_RECEIPT_DAYS_UTC',
+    observationDays: 60,
+    rows: [fixed, personal]
+  };
+  assert.ok(isJourneyReport('backtest', data));
+  assert.ok(isJourneyReport('backtest', { ...data, rows: [] }));
+  assert.equal(isJourneyReport('backtest', null), false);
+  for (const patch of [{ predictions: 139 }, { accounts: 111 }, { anchor_before: '2026-10-28' }, { rule: 'PERSONAL' }])
+    assert.equal(isJourneyReport('backtest', { ...data, rows: [personal, { ...fixed, ...patch }] }), false);
+});
+
+test('weekly decisions pool only complete signup counts for the selected markets', async () => {
+  const { decisionCohort, signupSummary } = await journeys;
+  const rows = [
+    ['2026-11-30', 549, 166, 65],
+    ['2026-12-07', 401, 124, 50],
+    ['2026-12-14', 340, 95, 40],
+    ['2026-12-21', 1091, 300, 45]
+  ].map(([week_start, signups, attempted, activated], i) => ({
+    country: 'CD',
+    week_start,
+    signups,
+    attempted,
+    activated,
+    no_attempt_7d: signups - attempted,
+    observation_window_complete: i < 3
+  }));
+  rows.push({ ...rows[0], country: 'KE' });
+  const { mature, selected, weekCount } = decisionCohort(rows, ['CD']);
+  assert.equal(selected.length, 4);
+  assert.equal(weekCount, 3);
+  const counts = signupSummary(mature);
+  assert.equal(counts.signups, 1290);
+  assert.equal(counts.activationRate, 155 / 1290);
+  assert.equal(counts.attempted, 385);
+  assert.equal(counts.no_attempt_7d, 905);
+  assert.equal(decisionCohort(rows, []).mature.length, 4);
+  assert.equal(decisionCohort(rows, ['KE', 'UG']).mature.length, 1);
+  assert.equal(decisionCohort(rows, ['NG']).mature.length, 0);
+});
+
+test('first success and later funding have distinct denominators and exclude provisional attempts', async () => {
+  const { decisionCohort, fundingTargets } = await journeys;
+  const failed = {
+    country: 'CD',
+    first_result: 'FAILED',
+    observation_window_complete: true,
+    accounts: 87,
+    succeeded_first: 0,
+    recovered_same_route: 13,
+    recovered_other_route: 8,
+    recovered_unknown_route: 1,
+    no_success_7d: 63,
+    pending: 1,
+    timing_unknown: 1
+  };
+  const complete = {
+    ...failed,
+    first_result: 'COMPLETED',
+    accounts: 33,
+    succeeded_first: 33,
+    recovered_same_route: 0,
+    recovered_other_route: 0,
+    recovered_unknown_route: 0
+  };
+  const { mature } = decisionCohort([complete, failed, { ...failed, observation_window_complete: false }], []);
+  const totals = fundingTargets(mature);
+  assert.equal(totals.all.succeeded_first, 33);
+  assert.equal(totals.all.accounts, 120);
+  assert.equal(totals.failed.accounts, 87);
+  assert.equal(totals.failed.recoveryRate, 22 / 87);
+  assert.equal(totals.failed.no_success_7d, 63);
+  assert.equal(totals.failed.pending, 1);
+  assert.equal(totals.failed.timing_unknown, 1);
+  assert.equal(fundingTargets([complete]).failed.recoveryRate, null);
+});
+
+test('version coverage includes unmeasured accounts in the correct denominator and distinguishes both unknown buckets', async () => {
+  const { versionGroups, versionSteps, isJourneyReport } = await journeys;
+  const measured = {
+    country: 'CD',
+    week_start: '2026-12-14',
+    app_version: '4.2.0',
+    observation_window_complete: true,
+    signups: 100,
+    attempted: 40,
+    activated: 25,
+    instrumented: 72,
+    mobile_money_first_records: 30,
+    mobile_money_first_with_submission: 17,
+    mobile_money_first_funded: 12,
+    observed_steps: Object.fromEntries(versionSteps.map((step, i) => [step, [69, 52, 36, 28, 21, 19, 17, 9][i]]))
+  };
+  const missing = {
+    ...measured,
+    week_start: '2026-12-21',
+    observation_window_complete: false,
+    instrumented: 0,
+    observed_steps: null,
+    mobile_money_first_with_submission: 0
+  };
+  const rows = [
+    measured,
+    missing,
+    { ...missing, app_version: 'UNKNOWN' },
+    { ...missing, app_version: 'NO_ACCOUNT_OBSERVATION' }
+  ];
+  const report = {
+    asOf: '2026-12-28T15:40:00Z',
+    timeBasis: 'SIGNUP_FIRST_ACCOUNT_RESPONSE_AND_COMPLETED_RECEIPT_UTC',
+    observationDays: 7,
+    rows
+  };
+  assert.ok(isJourneyReport('versions', report));
+  assert.ok(!isJourneyReport('versions', { ...report, rows: [{ ...measured, app_version: null }] }));
+  assert.ok(!isJourneyReport('versions', { ...report, rows: [{ ...measured, mobile_money_first_records: null }] }));
+  const groups = versionGroups(rows, false);
+  assert.deepEqual(
+    groups.map((row) => row.version),
+    ['4.2.0', 'UNKNOWN', 'NO_ACCOUNT_OBSERVATION']
+  );
+  assert.equal(groups[0].instrumented, 72);
+  assert.equal(groups[0].signups, 200);
+  assert.equal(groups[0].mobile_money_first_with_submission, 17);
+  assert.equal(groups[0].mobile_money_first_records, 60);
+  assert.equal(groups[0].mobile_money_first_funded, 24);
+  assert.equal(groups[0].steps.first_record_funded, 9);
+  assert.equal(groups[0].complete, false);
+  assert.equal(groups[1].steps, null);
+  assert.equal(groups[2].steps, null);
+  const weeks = versionGroups(rows, true);
+  assert.equal(weeks.length, 4);
+  assert.equal(weeks[0].complete, true);
+  assert.deepEqual(weeks[0].steps, measured.observed_steps);
 });
