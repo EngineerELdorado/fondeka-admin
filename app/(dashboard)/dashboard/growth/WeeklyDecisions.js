@@ -4,13 +4,10 @@ import { Dialog, useGrowth } from './shared';
 import { Bar, Rate, useEvidence } from './Evidence';
 import { GrowthInfo } from './GrowthInfo';
 import { JourneyFacts, useJourney } from './Journeys';
-import { Funding, Signups, Timing } from './JourneyCharts';
+import { Funding, Signups } from './JourneyCharts';
 import { VersionCoverage } from './VersionCoverage';
-import { SocodeeHold } from './SocodeeHold';
 import s from './growth.module.css';
 import d from './diagnostics.module.css';
-
-const socodee = { country: 'CD', biller: 'SOCODEE' };
 
 function JourneyStatus({ query, cohort }) {
   const { t } = useGrowth();
@@ -35,29 +32,26 @@ function JourneyStatus({ query, cohort }) {
 
 function DecisionEvidence({ kind, params, countries, signup, funding, close }) {
   const { t } = useGrowth();
-  const timing = kind === 'backtest';
-  const options = timing ? socodee : params;
-  const extra = useJourney(kind, timing || kind === 'versions' ? options : null);
-  const query = kind === 'signups' ? signup : kind === 'funding' ? funding : extra;
+  const versions = useJourney('versions', kind === 'versions' ? params : null);
+  const query = { signups: signup, funding, versions }[kind];
   const { data } = query;
-  const cohort = decisionCohort(data?.rows || [], timing ? [] : countries);
+  const cohort = decisionCohort(data?.rows || [], countries);
   const rows = cohort.selected;
-  const facts = (visible, week) => <JourneyFacts report={data} params={options} rows={visible} kind={kind} week={week} />;
+  const facts = (visible, week) => <JourneyFacts report={data} params={params} rows={visible} kind={kind} week={week} />;
   const titles = {
     signups: t('First week after signup', 'Première semaine après inscription'),
     funding: t('First wallet funding', 'Première recharge'),
-    versions: t('Mobile Money coverage by app version', 'Couverture Mobile Money par version de l’application'),
-    backtest: t('SOCODEE reminder timing', 'Calendrier des rappels SOCODEE')
+    versions: t('Mobile Money coverage by app version', 'Couverture Mobile Money par version de l’application')
   };
   const Chart = { signups: Signups, funding: Funding, versions: VersionCoverage }[kind];
   return (
     <Dialog heading={titles[kind]} close={close}>
-      {!timing && <b>{countries.join(' · ') || t('All markets', 'Tous les marchés')}</b>}
-      {(!rows.length || timing) && facts(rows)}
+      <b>{countries.join(' · ') || t('All markets', 'Tous les marchés')}</b>
       {!rows.length ? (
-        <JourneyStatus {...{ query, cohort }} />
-      ) : timing ? (
-        <Timing rows={rows} params={options} />
+        <>
+          {facts(rows)}
+          <JourneyStatus {...{ query, cohort }} />
+        </>
       ) : (
         <Chart rows={rows} facts={facts} decision={!!cohort.mature.length} />
       )}
@@ -99,10 +93,7 @@ export function WeeklyDecisions({ filter }) {
   if (signup.error && funding.error)
     return (
       <section className={s.stack}>
-        <div className={s.between}>
-          <h2>{t('This week’s decisions', 'Décisions de la semaine')}</h2>
-          <span className={d.pause}>{t('SOCODEE on hold · Preview only', 'SOCODEE en attente · Simulation uniquement')}</span>
-        </div>
+        <h2>{t('This week’s decisions', 'Décisions de la semaine')}</h2>
         <div className={s.between} role="status">
           <small>
             {t('Signup and funding reports are unavailable.', 'Rapports d’inscription et de recharge indisponibles.')}
@@ -241,22 +232,6 @@ export function WeeklyDecisions({ filter }) {
           {attempts.selected.length > 0 && (
             <footer>{link('funding', t('Inspect funding routes', 'Examiner les circuits'))}</footer>
           )}
-        </article>
-        <article className={s.card}>
-          <div className={s.between}>
-            <span className={d.team}>{t('Growth', 'Croissance')}</span>
-            <span className={d.pause}>{t('On hold', 'En attente')}</span>
-          </div>
-          <h3>{t('SOCODEE reminders · CD', 'Rappels SOCODEE · CD')}</h3>
-          <b>{t('Preview only', 'Simulation uniquement')}</b>
-          <small>
-            {t(
-              'Check timing on fresh data, distinct reachable accounts and payment tracking for the same meter.',
-              'Vérifiez les dates sur de nouvelles données, le nombre de comptes distincts joignables et le suivi du même compteur.'
-            )}
-          </small>
-          <SocodeeHold />
-          <footer>{link('backtest', t('Compare reminder timing', 'Comparer les dates de rappel'))}</footer>
         </article>
       </div>
       {detail && <DecisionEvidence kind={detail} {...{ params, countries, signup, funding }} close={() => open(null)} />}

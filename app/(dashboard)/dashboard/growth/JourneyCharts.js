@@ -512,12 +512,7 @@ export function Timing({ rows, params }) {
         </h2>
         <small>{t('Same payment days · 21–45 day intervals', 'Mêmes dates de paiement · Intervalles de 21 à 45 jours')}</small>
       </div>
-      {params.biller === 'SOCODEE' && (
-        <div className={s.note}>
-          <b>{t('SOCODEE on hold · Preview only', 'SOCODEE en attente · Simulation uniquement')}</b>
-          <SocodeeHold />
-        </div>
-      )}
+      <SocodeeHold country={params.country} biller={params.biller} />
       <Summary
         complete={plans.every((row) => row.observation_window_complete)}
         items={[

@@ -131,7 +131,7 @@ function JourneyCard({ kind, countries, billers, showReport, period, setPeriod }
           <>
             <label>
               {t('Biller code', 'Code du facturier')}
-              <input required autoComplete="off" list="journey-billers" placeholder="SOCODEE" {...bind('biller')} />
+              <input required autoComplete="off" list="journey-billers" {...bind('biller')} />
             </label>
             <datalist id="journey-billers">
               {billers.map((code) => (

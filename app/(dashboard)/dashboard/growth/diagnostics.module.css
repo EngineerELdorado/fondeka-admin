@@ -89,8 +89,8 @@
 }
 
 .outcome{background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface) 68%)}
-.headline,.decisions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
-.headline{grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));gap:2rem;align-items:center}
+.decisions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
+.headline{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(2,minmax(0,1fr));gap:2rem;align-items:center}
 .headline strong{font-size:clamp(1.7rem,3vw,2.4rem);line-height:1.15;letter-spacing:-.04em;color:var(--accent)}
 .headline h3{margin-bottom:.45rem;line-height:1.4;font-size:1.02rem}
 .outcome dl{border-top:1px solid var(--border);padding-top:.75rem}
@@ -106,15 +106,11 @@
 .decisions footer{margin-top:auto}
 .decisions button{padding:.2rem 0;font-size:.85rem;text-align:left}
 .figures{display:grid;gap:.5rem}
-.figures>div>span{max-width:16rem}
 .figures>div>b{font-size:1.12rem}
 .figures>small{font-size:.77rem}
-.pause{background:color-mix(in srgb,#d59424 17%,transparent);font-size:.8rem;font-weight:650;padding:.2rem .55rem;border-radius:.42rem}
 .hold ol{display:grid;gap:.55rem;font-size:.84rem;line-height:1.5;padding-left:1.2rem}
 .hold ol li::marker{font-weight:650;color:var(--accent)}
 @media(max-width:1050px){
-  .decisions{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .decisions article:last-child{grid-column:1/-1}
   .headline{gap:1rem}
 }
 @media(max-width:760px){

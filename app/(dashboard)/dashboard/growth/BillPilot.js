@@ -46,7 +46,7 @@ function PilotResults({ preview, readiness }) {
           </h2>
           <span className={d.team}>{t('Preview only', 'Aperçu uniquement')}</span>
         </div>
-        {r.biller === 'SOCODEE' && <SocodeeHold />}
+        <SocodeeHold country={r.country} biller={r.biller} />
         <ReportFacts
           asOf={preview.asOf}
           basis={t('Attempt creation and receipt dates (UTC)', 'Tentatives et dates des reçus (UTC)')}
@@ -241,7 +241,7 @@ export function BillPilot({ billers, catalog, markets, readiness, showReport }) 
           </datalist>
           <label>
             {t('Biller code', 'Code du facturier')}
-            <input required autoComplete="off" placeholder="SOCODEE" list="pilot-billers" {...bind('biller')} />
+            <input required autoComplete="off" list="pilot-billers" {...bind('biller')} />
           </label>
           <datalist id="pilot-billers">
             {billers.map((code) => (

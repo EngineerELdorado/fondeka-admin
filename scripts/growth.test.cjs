@@ -1010,6 +1010,52 @@ test('timing compares equal anchors, rejects mismatches and separates empty from
     assert.equal(isJourneyReport('backtest', { ...data, rows: [personal, { ...fixed, ...patch }] }), false);
 });
 
+test('weekly decisions keep biller pilots out of the main view and the unavailable state', async () => {
+  const query = { data: { rows: [] } };
+  const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/WeeklyDecisions.js'), {
+    exportName: 'WeeklyDecisions',
+    props: { filter: {} },
+    modules: {
+      '@/lib/growth-journeys': await journeys,
+      './shared': { useGrowth: () => ({ t: (en) => en, date: String }) },
+      './Journeys': { useJourney: () => query, JourneyFacts: 'journey-facts' },
+      './Evidence': { useEvidence: () => ({}) },
+      './GrowthInfo': {},
+      './JourneyCharts': {},
+      './VersionCoverage': {},
+      './growth.module.css': {},
+      './diagnostics.module.css': {}
+    }
+  });
+  assert.match(view.text(), /Before the first transaction.*First wallet funding/);
+  assert.doesNotMatch(view.text(), /SOCODEE|reminder timing|on hold/i);
+  query.error = new Error('Unavailable');
+  await view.flush();
+  assert.match(view.text(), /Retry journeys/);
+  assert.doesNotMatch(view.text(), /SOCODEE|on hold/i);
+  view.unmount();
+});
+
+test('the reminder hold only applies to the selected SOCODEE pilot in DR Congo', async () => {
+  const props = { country: 'CD', biller: 'VIRUNGA' };
+  const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/SocodeeHold.js'), {
+    exportName: 'SocodeeHold',
+    props,
+    modules: {
+      './shared': { useGrowth: () => ({ t: (en) => en }) },
+      './diagnostics.module.css': {}
+    }
+  });
+  assert.equal(view.text(), '');
+  props.biller = 'SOCODEE';
+  await view.flush();
+  assert.match(view.text(), /reminder pilot is on hold.*Bill payments are unaffected/);
+  props.country = 'KE';
+  await view.flush();
+  assert.equal(view.text(), '');
+  view.unmount();
+});
+
 test('weekly decisions pool only complete signup counts for the selected markets', async () => {
   const { decisionCohort, signupSummary } = await journeys;
   const rows = [

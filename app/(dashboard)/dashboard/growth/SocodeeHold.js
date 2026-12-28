@@ -1,11 +1,18 @@
 import { useGrowth } from './shared';
 import d from './diagnostics.module.css';
 
-export function SocodeeHold() {
+export function SocodeeHold({ country, biller }) {
   const { t } = useGrowth();
+  if (country !== 'CD' || biller !== 'SOCODEE') return null;
   return (
     <details className={d.hold}>
-      <summary>{t('Three checks before reopening', 'Trois vérifications avant réexamen')}</summary>
+      <summary>{t('Why the reminder pilot is on hold', 'Pourquoi le test de rappels est en attente')}</summary>
+      <p>
+        {t(
+          'The initial preview found no eligible recipients and too little evidence to pick a reminder date. Bill payments are unaffected.',
+          'La première simulation n’a trouvé aucun destinataire éligible et trop peu de données pour choisir une date de rappel. Les paiements de factures restent inchangés.'
+        )}
+      </p>
       <ol>
         <li>
           {t(
@@ -28,8 +35,8 @@ export function SocodeeHold() {
       </ol>
       <small>
         {t(
-          'SOCODEE stays in preview. Launch requires independent approval.',
-          'SOCODEE reste en simulation. Le lancement exige une approbation indépendante.'
+          'The pilot stays in preview. Launch requires independent approval.',
+          'Le test reste en simulation. Le lancement exige une approbation indépendante.'
         )}
       </small>
     </details>
