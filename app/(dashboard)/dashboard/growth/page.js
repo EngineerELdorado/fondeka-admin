@@ -15,6 +15,7 @@ import { ReportFacts } from './ReportFacts';
 import { BillPilot } from './BillPilot';
 import { ReportDates } from './ReportDates';
 import { checkPeriod, isWeeklyReport } from '@/lib/growth-diagnostics';
+import { FollowUps } from './FollowUps';
 import { useReadiness } from './Readiness';
 import { UserExport } from './UserExport';
 import { Automation } from './Automation';
@@ -34,6 +35,7 @@ function Workspace({ actor }) {
   const [selected, setSelected] = useState(null);
   const [view, setView] = useState('weekly');
   const [decisionRevision, refreshDecisions] = useState(0);
+  const followUps = view === 'followUps' && actor.review;
   const automation = view === 'automation' && actor.review;
   const weekly = view === 'weekly';
   const experiment = view === 'experiment';
@@ -48,7 +50,7 @@ function Workspace({ actor }) {
     async (signal) => checkPeriod(await growth.report(filter, months, signal, period), period),
     [filter, months, period]
   );
-  const query = useRead(automation ? null : load);
+  const query = useRead(automation || followUps ? null : load);
   const report = query.data;
   const loadWeekly = useCallback(
     async (signal) => {
@@ -112,6 +114,7 @@ function Workspace({ actor }) {
     ideas: t('Campaign ideas', 'Idées de campagne'),
     audience: t('Audience', 'Audience'),
     campaigns: t('Campaigns', 'Campagnes'),
+    ...(actor.review && { followUps: t('Follow-ups', 'Relances') }),
     ...(actor.review && { automation: t('Automation', 'Automatisation') })
   };
   function apply(next) {
@@ -137,7 +140,7 @@ function Workspace({ actor }) {
       setExporting(false);
     }
   }
-  const showReports = !automation && !campaign && !audience && !experiment && !journeys;
+  const showReports = !automation && !followUps && !campaign && !audience && !experiment && !journeys;
   return (
     <div className={s.workspace + ' ' + c.palette}>
       <header className={s.between}>
@@ -269,7 +272,7 @@ function Workspace({ actor }) {
             </div>
           </div>
         )}
-        {catalog.error && !automation && !audience && !experiment && !journeys && (
+        {catalog.error && !automation && !followUps && !audience && !experiment && !journeys && (
           <div className={s.between}>
             <p>{t('Audience settings unavailable.', 'Réglages d’audience indisponibles.')}</p>
             <ReadState query={catalog} />
@@ -354,7 +357,9 @@ function Workspace({ actor }) {
             }
           />
         )}
-        {automation ? (
+        {followUps ? (
+          <FollowUps intent={intent} catalog={catalog} />
+        ) : automation ? (
           <Automation intent={intent} catalog={catalog.data} health={readiness} />
         ) : journeys ? (
           <Journeys range={period} catalog={catalog.data} markets={report?.markets} showReport={() => setView('overview')} />

@@ -67,8 +67,8 @@ const criteria = {
     'Inactifs depuis 30 à 59 jours après au moins quatre réussites. Dernier achat de crédit ou de données.'
   ],
   LONG_ABSENCE: [
-    'Inactive for 60+ days with fresh interest. From day 90, permission must also be recent.',
-    'Inactifs depuis au moins 60 jours avec un regain d’intérêt. Dès 90 jours, le consentement doit aussi être récent.'
+    'After 60 inactive days, regular contacts need fresh interest and, from day 90, recent permission. Recovered phones can receive one welcome by Push alone, even without a previous payment.',
+    'Après 60 jours d’inactivité, un regain d’intérêt est requis et, dès 90 jours, un consentement récent. Les téléphones récupérés peuvent recevoir un seul message de bienvenue par push seul, même sans paiement antérieur.'
   ]
 };
 

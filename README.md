@@ -137,6 +137,26 @@ Country, payment-method, bill-product, and provider-route selectors use a shared
 
 Catalog `options()` API helpers load every page and enrich routes with their method/product and country metadata. Ordinary directory `list()` requests remain paginated. These pickers retain existing IDs and change handlers, support keyboard navigation and mobile layouts, and follow the current admin's Regulator presentation without silently removing hidden selections.
 
+## Terms of Use
+
+An unrestricted Super Admin can open **Registration Policy Config → Edit terms**. Switch between **English** and **Français** and select an article. Enter one paragraph or numbered item per line. **Preview changes** lets you read the draft in both languages before **Publish both languages** updates the website and app together. Edits stay in the current browser tab until published. A stale draft cannot replace a newer edition. Copy your edits before reloading.
+
+The app requires agreement with the current terms to create an account. Customers choose marketing email separately. **Growth Analysis → Campaigns → Push and email consent** shows historical signup agreements separately from Home responses and current subscriptions.
+
+## Growth Analysis
+
+An unrestricted Super Admin can open **Growth Analysis → Follow-ups → New plan** to follow up with people who registered during a Meta or Google Ads campaign. See the [admin walkthrough for December signups](https://github.com/EngineerELdorado/fondeka-backend/blob/main/docs/marketing/admin-growth.md#follow-ups-after-external-ads) and the [schedule and example messages](https://github.com/EngineerELdorado/fondeka-backend/blob/main/docs/marketing/external-ad-follow-ups.md).
+
+Use **Download message examples** on the plans list for a standalone HTML file with six English and French examples. It contains only sample messages. Use **Preview messages** inside a plan to check its actual dates, languages, destinations and copy, including unsaved edits.
+
+1. Choose the markets, inclusive UTC signup dates and activation goal. For example, **Business API · paid access** stops after purchase, while **Business API · first live payment** helps with integration. Choose an individual bill product for an offer such as Canal+ Rwanda.
+2. Keep **All signups in selected markets** for past ads. This includes organic signups. To distinguish future Android campaigns, save a separate plan per source and use its **Google Play campaign link** in the ad. Measurement is optional.
+3. Review the six-month template. With both channels enabled, it offers three emails and six pushes. Open each step to change its timing, audience, messages, channel and limit. Use **Add step** to extend the sequence. **Save draft and preview** sends nothing.
+4. Choose **Start plan** after reviewing the audience and messages. Automatic steps require the shared master switch under **Automation**. For individual batch approval, choose **Set all to manual** before starting and use **Queue manual follow-up → Confirm batch** when a step opens.
+5. To revise a running plan, choose **Pause → Edit future steps → Save future steps → Resume**. Pausing discards queued messages. Opened steps and targeting stay locked. **End plan** is permanent.
+
+Check **Growth Analysis → Campaigns → Push and email consent** before launch. Push topics default on after the updated app confirms native notification permission and a trusted device binding. Earlier refusals and withdrawals remain in effect. Email requires a separate opt-in. Fondeka starts with zero historical email permissions. Signup and campaign measurement grant no contact permission. Follow-ups stop at activation and respect at least 14 days between contacts and at most two contacts per rolling 30 days, including overlapping plans. Stricter limits and cooldowns can reduce delivery.
+
 ## Background push campaigns
 
 The account and anonymous campaign launch screens accept HTTP 202, show the returned campaign ID as queued, and release the form while the worker prepares recipients. The initial counters are an acceptance receipt, not final audience size. Preparation status/errors, scanned/matched/enqueued/skipped counts and recipient processing remain visible as polling progresses. Failed preparation continues polling until recipient processing has finished. Processed jobs are acknowledged outbox work, not device delivery/read receipts. Existing targeting, announcements, navigation and pacing remain in use.

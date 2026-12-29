@@ -5,6 +5,7 @@ import { Filters } from './Filters';
 import { DeliveryStatus } from './Readiness';
 import { ExportPreview, useExportPreview } from './UserExport';
 import { Message, Reach, useReach } from './Audience';
+import { ConsentReport } from './ConsentReport';
 import { EmailReach } from './EmailReach';
 import s from './growth.module.css';
 
@@ -601,6 +602,7 @@ export function Campaigns({
         </div>
       </div>
       <DeliveryStatus readiness={readiness} />
+      <ConsentReport />
       <EmailReach />
       {catalog?.campaignFilters && (
         <form

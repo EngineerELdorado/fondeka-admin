@@ -82,6 +82,15 @@ export function Reach({ selected, result, readiness, external, paired }) {
                   </div>
                 ))}
               </div>
+              {code === 'PUSH' && !pair && item?.recoveredReachable > 0 && (
+                <small className={s.note}>
+                  <strong>{n(item.recoveredReachable)} {t('recovered accounts included in reach', 'comptes récupérés inclus dans la portée')}</strong>
+                  {' · '}{t(
+                    'Recovered phones receive one generic welcome instead of your campaign text. No private details or tracking links are sent.',
+                    'Les téléphones récupérés reçoivent un seul message de bienvenue à la place du texte de la campagne, sans données personnelles ni lien de suivi.'
+                  )}
+                </small>
+              )}
             </section>
           );
         })}
@@ -106,14 +115,16 @@ export function Reach({ selected, result, readiness, external, paired }) {
         <small>
           {selected.length > 1
             ? t('Channels overlap. Count each account once.', 'Les canaux se recoupent. Comptez chaque compte une fois.')
-            : t('Verified contacts still need permission.', 'Un contact vérifié doit aussi consentir.')}
+            : result.data?.some(row => row.recoveredReachable > 0)
+              ? t('Recovery does not add a recorded opt-in.', 'La récupération ne crée aucun consentement.')
+              : t('Verified contacts still need permission.', 'Un contact vérifié doit aussi consentir.')}
         </small>
         <details>
           <summary>{t('How reach works', 'Calcul de la portée')}</summary>
           <p>
             {t(
-              'Matching accounts fit the filters. Consent applies to this destination, topic and language. Reach also checks safety and frequency limits.',
-              'Les filtres déterminent la cible. Le consentement couvre cette destination, ce thème et cette langue. La portée tient aussi compte de la sécurité et de la fréquence.'
+              'Matching accounts fit the filters. Consented counts recorded preferences for the destination, topic and language. Reach includes eligible recovered phones for Push tips and applies safety and frequency limits.',
+              'Les filtres déterminent la cible. Les consentements enregistrés correspondent à la destination, au thème et à la langue. Pour les conseils par push, la portée inclut les téléphones récupérés éligibles et respecte les limites de sécurité et de fréquence.'
             )}
           </p>
         </details>

@@ -102,6 +102,15 @@ export function Simulation({ data, progress, health, proposal }) {
                 </div>
               ))}
             </div>
+            {key === 'LONG_ABSENCE' && rule.channels.includes('PUSH') && !rule.pushWithAnnouncement &&
+              Number.isInteger(row.recoveredPushEligible) && Number.isInteger(row.recoveredPushQueued) && (
+                <small>
+                  {t('Recovered push accounts included above', 'Comptes push récupérés inclus ci-dessus')} ·{' '}
+                  {n(row.recoveredPushEligible)} {t('eligible', 'éligibles')} ·{' '}
+                  {n(row.recoveredPushQueued)} {t('would queue', 'à contacter')}
+                  {' · '}{t('One welcome per recovered user', 'Un message de bienvenue par utilisateur récupéré')}
+                </small>
+              )}
             <Channels rule={rule} info={info} />
             <small>
               {t('Supported', 'Compatibles')} · {info.supported.map(name).join(', ')}

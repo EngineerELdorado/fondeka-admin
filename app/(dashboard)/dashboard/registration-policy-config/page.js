@@ -1,100 +1,118 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
+import TermsEditor from './TermsEditor';
+import s from './policy.module.css';
 
 export default function RegistrationPolicyConfigPage() {
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
-  const [info, setInfo] = useState(null);
-  const [forcePhoneVerificationBeforeNextStep, setForcePhoneVerificationBeforeNextStep] = useState(false);
+  const { adminProfile } = useAuth();
+  const { locale } = useLocale();
+  const t = (en, fr) => (locale === 'fr' ? fr : en);
+  const [saved, setSaved] = useState(null);
+  const [verifyPhone, setVerifyPhone] = useState(false);
+  const [status, setStatus] = useState('loading');
+  const busy = status === 'loading' || status === 'saving';
 
-  const loadConfig = async () => {
-    setLoading(true);
-    setError(null);
-    setInfo(null);
+  async function request(save = false) {
+    setStatus(save ? 'saving' : 'loading');
     try {
-      const res = await api.registrationPolicyConfig.get();
-      setForcePhoneVerificationBeforeNextStep(Boolean(res?.forcePhoneVerificationBeforeNextStep));
-    } catch (err) {
-      setError(err?.message || 'Failed to load registration policy config');
-    } finally {
-      setLoading(false);
+      const config = await (save
+        ? api.registrationPolicyConfig.update({ forcePhoneVerificationBeforeNextStep: verifyPhone })
+        : api.registrationPolicyConfig.get());
+      const value = config?.forcePhoneVerificationBeforeNextStep;
+      if (typeof value !== 'boolean') throw Error();
+      setSaved(value);
+      setVerifyPhone(value);
+      setStatus(save ? 'saved' : '');
+    } catch {
+      setStatus(save ? 'saveError' : 'loadError');
     }
-  };
+  }
 
   useEffect(() => {
-    loadConfig();
+    request();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const save = async () => {
-    setSaving(true);
-    setError(null);
-    setInfo(null);
-    try {
-      await api.registrationPolicyConfig.update({
-        forcePhoneVerificationBeforeNextStep: Boolean(forcePhoneVerificationBeforeNextStep)
-      });
-      setInfo('Registration policy config updated.');
-      await loadConfig();
-    } catch (err) {
-      setError(err?.message || 'Failed to save registration policy config');
-    } finally {
-      setSaving(false);
-    }
-  };
-
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: '760px' }}>
-      <div className="card" style={{ display: 'grid', gap: '0.3rem' }}>
-        <div style={{ fontSize: '20px', fontWeight: 800 }}>Registration Policy Config</div>
-        <div style={{ color: 'var(--muted)' }}>
-          Controls global registration-flow signals sent to the client app.
-        </div>
-        <div style={{ color: 'var(--muted)' }}>
-          This setting does not change Cognito callback handling. It only tells the app whether phone verification must happen before registration continues.
-        </div>
-      </div>
-
-      {error && <div className="card" style={{ color: '#b91c1c', fontWeight: 700 }}>{error}</div>}
-      {info && <div className="card" style={{ color: '#15803d', fontWeight: 700 }}>{info}</div>}
-
-      <div className="card" style={{ display: 'grid', gap: '0.75rem' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-          <div style={{ fontWeight: 700 }}>Phone Verification Gate</div>
-          <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
-            The app reads this policy through `GET /public/registration/policy`.
+    <div className={s.page}>
+      <h1>{t('Registration Policy Config', 'Politique d’inscription')}</h1>
+      <TermsEditor key={adminProfile?.id} />
+      <section className={'card ' + s.panel}>
+        <div className={s.line}>
+          <div className={s.heading}>
+            <div className={s.icon} aria-hidden="true">
+              <svg
+                width="21"
+                height="21"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+              >
+                <rect x="6" y="2" width="12" height="20" rx="3" />
+                <path d="M10 5h4M11 19h2" />
+              </svg>
+            </div>
+            <div>
+              <h2>{t('Phone verification', 'Vérification du téléphone')}</h2>
+              <p>{t('Applies to all new signups.', 'S’applique à toutes les nouvelles inscriptions.')}</p>
+            </div>
           </div>
-          <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
-            Disabled by default. This is currently a global setting and does not yet vary by country, account, or other criteria.
+          <div className={s.actions}>
+            <button type="button" className="btn-neutral" onClick={() => request()} disabled={busy}>
+              {status === 'loading' ? t('Refreshing…', 'Actualisation…') : t('Refresh', 'Actualiser')}
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => request(true)}
+              disabled={busy || saved === null || saved === verifyPhone}
+            >
+              {status === 'saving' ? t('Saving…', 'Enregistrement…') : t('Save', 'Enregistrer')}
+            </button>
           </div>
         </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', padding: '0.75rem', border: '1px solid var(--border)', borderRadius: '12px' }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700 }}>
-            <input
-              type="checkbox"
-              checked={forcePhoneVerificationBeforeNextStep}
-              onChange={(e) => setForcePhoneVerificationBeforeNextStep(e.target.checked)}
-              disabled={loading || saving}
-            />
-            Force Phone Verification Before Registration Continues
-          </label>
-          <div style={{ color: 'var(--muted)', fontSize: '12px' }}>
-            When enabled, the app must verify the user&apos;s phone number before proceeding to the next registration step. Disabled by default.
+        <label className={s.phone}>
+          <input
+            type="checkbox"
+            checked={verifyPhone}
+            disabled={busy || saved === null}
+            onChange={(event) => {
+              setVerifyPhone(event.target.checked);
+              setStatus('');
+            }}
+          />
+          {t(
+            'Require phone verification before registration continues',
+            'Exiger la vérification du téléphone avant de poursuivre l’inscription'
+          )}
+        </label>
+        {status === 'saved' && (
+          <div role="status" className={s.success}>
+            {t('Phone verification saved.', 'Vérification du téléphone enregistrée.')}
           </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <button type="button" className="btn-neutral" onClick={loadConfig} disabled={loading || saving}>
-            {loading ? 'Refreshing…' : 'Refresh'}
-          </button>
-          <button type="button" className="btn-primary" onClick={save} disabled={loading || saving}>
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        </div>
-      </div>
+        )}
+        {status === 'loadError' && (
+          <div role="alert" className={s.error}>
+            {t(
+              'Could not load phone verification. Refresh to retry.',
+              'Chargement impossible. Actualisez pour réessayer.'
+            )}
+          </div>
+        )}
+        {status === 'saveError' && (
+          <div role="alert" className={s.error}>
+            {t(
+              'Could not save phone verification. Refresh to check the current setting.',
+              'Enregistrement impossible. Actualisez pour vérifier le réglage actuel.'
+            )}
+          </div>
+        )}
+      </section>
     </div>
   );
 }

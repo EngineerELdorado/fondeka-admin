@@ -312,6 +312,13 @@ test('admin API uses private requests and separate CSV, preflight, template and 
   const client = api.growth;
   await client.catalog();
   await client.readiness();
+  await client.consent();
+  await client.pushRecovery();
+  await client.followUps(2);
+  await client.followUp('item');
+  await client.createFollowUp({ name: 'Meta' }, 'draft-key');
+  await client.reviseFollowUp('item', { version: 0, plan: { name: 'Cards' } }, 'revise-key');
+  await client.decideFollowUp('item', { version: 1, operation: 'QUEUE', step: 0, maxPeople: 2 }, 'queue-key');
   await client.campaignSearch({ states: ['DRAFT'] }, 2);
   await client.previewUsers({ name: 'Export' });
   await client.createUserExport({ name: 'Export' }, 'export-key');
@@ -341,6 +348,13 @@ test('admin API uses private requests and separate CSV, preflight, template and 
   assert.deepEqual(calls, [
     ['GET', '/catalog', null, null],
     ['GET', '/readiness', null, null],
+    ['GET', '/consent', null, null],
+    ['GET', '/push/recovery', null, null],
+    ['GET', '/follow-ups?page=2', null, null],
+    ['GET', '/follow-ups/item', null, null],
+    ['POST', '/follow-ups', { name: 'Meta' }, 'draft-key'],
+    ['POST', '/follow-ups/item/revision', { version: 0, plan: { name: 'Cards' } }, 'revise-key'],
+    ['POST', '/follow-ups/item/decision', { version: 1, operation: 'QUEUE', step: 0, maxPeople: 2 }, 'queue-key'],
     ['POST', '/campaigns/search?page=2&size=50', { states: ['DRAFT'] }, null],
     ['POST', '/users/exports/preview', { name: 'Export' }, null],
     ['POST', '/users/exports', { name: 'Export' }, 'export-key'],
@@ -574,6 +588,7 @@ test('campaign list and audience preview allow writing before settings, country 
     },
     './Audience': {},
     './EmailReach': { EmailReach: 'email-reach' },
+    './ConsentReport': { ConsentReport: 'consent-report' },
     './Readiness': { DeliveryStatus: 'delivery-status' },
     './UserExport': {},
     './Filters': {},
@@ -1700,4 +1715,352 @@ test('DR Congo operator review uses only mature first records grouped by provide
   assert.equal(rows[1].provider, 'two');
   assert.equal(rows[2].operator, 'Orange');
   assert.equal(rows[2].failed.provider_timeout, 3);
+});
+
+test('push and email consent count only viewed cards and keep the recovery subset separate', async () => {
+  for (const french of [false, true]) {
+    const t = (en, fr) => french ? fr : en;
+    const report = {
+      emailSignupAccepted: 13,
+      push: { viewed: 20, accepted: 5, declined: 2, current: 200, optedIn: 4, returnedOptedIn: 1 },
+      email: { viewed: 0, accepted: 0, declined: 0, current: 1200, optedIn: 0, returnedOptedIn: 0 }
+    };
+    const recovery = { recoveredAccounts: 71, supportedAccounts: 14, permittedAccounts: 0, candidateAccounts: 56 };
+    const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/ConsentReport.js'), {
+      exportName: 'ConsentReport',
+      props: {},
+      modules: {
+        './shared': {
+          useGrowth: () => ({ t, n: String, date: () => 'now', rate: (x, y) => 100*x/y + '%' }),
+          useRead: load => ({ data: load && (load.name === 'consent' ? report : recovery) })
+        },
+        './growth.module.css': { __esModule: true, default: {} }
+      }
+    });
+    assert.doesNotMatch(view.text(), /25%/);
+    await view.click(t('▸ Push and email consent', '▸ Consentements push et e-mail'));
+    assert.match(view.text(), french ? /Accord à l’inscription—13/ : /Agreed at signup—13/);
+    assert.match(view.text(), french ? /Comptes avec des thèmes actifs/ : /Accounts with active topics/);
+    assert.match(view.text(), french ? /activés par défaut/ : /device defaults/);
+    assert.match(view.text(), /5 · 25%/);
+    assert.match(view.text(), /2 · 10%/);
+    assert.doesNotMatch(view.text(), /NaN|Infinity/);
+    assert.match(view.text(), french ? /0 avec consentement/ : /0 with matching permission/);
+    assert.match(view.text(), french ? /56 candidats à la relance/ : /56 re-engagement candidates/);
+  }
+});
+
+const followPath = name => path.join(__dirname, '../app/(dashboard)/dashboard/growth/' + name + '.js');
+const followLabels = {
+  locale: 'en', t: en => en, n: String, rate: (part, total) => (part / total) * 100 + '%',
+  label: String, name: String, action: String, date: String
+};
+const followMocks = async () => ({
+  './FollowUpMessages': { MessagePreview: 'message-preview', DownloadExamples: 'download-examples' },
+  '@/lib/growth-follow-ups': await load('lib/growth-follow-ups.js'),
+  '@/lib/transaction-actions': await load('lib/transaction-actions.js'),
+  './shared': { useGrowth: () => followLabels, Dialog: 'dialog' },
+  './growth.module.css': {}, './GrowthCharts': { StackedCounts: 'stacked-counts' },
+  '@/components/CountrySelect': { CountrySelect: 'country-select' }
+});
+
+test('follow-up editor starts with the previous UTC month and a six-month automatic draft', async () => {
+  const view = await mountComponent(followPath('FollowUpEditor'), {
+    exportName: 'FollowUpEditor', props: { catalog, busy: false }, modules: await followMocks()
+  });
+  const { initialPlan, followUpDates, planIssue } = view.modules;
+  const draft = initialPlan(catalog, 'en', new Date('2027-01-01T00:00:00Z'));
+  assert.equal(draft.from, '2026-12-01');
+  assert.equal(draft.through, '2026-12-31');
+  assert.equal(draft.taggedOnly, false);
+  assert.equal(draft.goal, 'API_ACCESS');
+  assert.equal(draft.months, 6);
+  assert.ok(draft.steps.every(item => item.automatic));
+  assert.deepEqual(draft.steps.map(item => item.day), [0,14,35,60,81,102,120,141,162]);
+  const filled = { ...draft, name: 'December', steps: [0, 14, 59].map(day => ({
+    ...draft.steps[0], day, messages: { en: copy }
+  })) };
+  const problem = values => planIssue({ ...filled, ...values }, followLabels.t, '2026-12-29');
+  assert.equal(problem({}), '');
+  assert.match(problem({ from: '2025-12-30' }), /366/);
+  assert.match(problem({ months: 25 }), /24/);
+  assert.match(problem({ markets: [] }), /countries/);
+  assert.match(problem({ steps: [filled.steps[0], filled.steps[0]] }), /Step 2/);
+  assert.match(problem({ steps: [{ ...filled.steps[0], day: 181 }] }), /day/);
+  assert.match(problem({ steps: [{ ...filled.steps[0], limit: 50001 }] }), /50,000/);
+  assert.match(problem({ steps: [{ ...filled.steps[0], messages: { en: copy, fr: { ...copy, body:'www.example.com' } } }] }), /FR/);
+  assert.match(planIssue(filled, followLabels.t, '2027-07-01'), /already ended/);
+  assert.deepEqual(followUpDates(draft), { start: '2027-01-01', through: '2027-06-30', days: 181 });
+  assert.deepEqual(followUpDates({ through: '2028-01-30', months: 1 }), {
+    start: '2028-01-31', through: '2028-02-28', days: 29
+  });
+  assert.equal(view.button('Save draft and preview').disabled, true);
+  view.nodes().find(node => node.type === 'select' && node.props.value === 'API_ACCESS')
+      .props.onChange({ target: { value: 'BUY_CARD' } });
+  await view.flush();
+  assert.ok(view.nodes().some(node => node.type === 'select' && node.props.value === 'CARDS'));
+  await view.click('Add step');
+  assert.match(view.text(), /Step 10/);
+});
+
+test('manual follow-up needs a separate confirmation and automatic or paused steps cannot be fired manually', async () => {
+  const decisions = [];
+  const step = { segment: 'ALL', automatic: false, messages: { en: copy }, topic: 'TIPS', channel: 'EMAIL', limit: 50 };
+  const id = 'cf4baa11-a123-4aeb-b4ca-242362ef1043';
+  const data = {
+    row: { id, state: 'RUNNING', version: 3, plan: { name: 'Meta', markets: ['CD'], goal: 'BUY_CARD', steps: [step] } },
+    currentStep: 0, stages: [{ queued: 0 }], eligible: 9, available: 2, readiness: 'READY',
+    progress: { registrations: 90, tagged: 4, included: 90, activated: 45, contacted: 2, triedUnpaid: 3, activatedAfterContact: 1 }
+  };
+  const view = await mountComponent(followPath('FollowUps'), {
+    exportName: 'FollowUpReview', props: { data, busy: false, decide: input => decisions.push(input), refresh() {} },
+    modules: { ...await followMocks(), './AutomationFacts': { useAutomationLabels: () => followLabels },
+      './FollowUpEditor': { segments: { ALL: ['All unpaid'] } } }
+  });
+  const url = new URL(view.modules.playLink(id));
+  assert.equal(url.searchParams.get('referrer'), 'fd_campaign=' + id);
+  assert.equal(url.searchParams.get('id'), 'com.fondeka.app');
+  assert.match(view.text(), /50%/);
+  await view.click('Queue manual follow-up');
+  assert.equal(decisions.length, 0);
+  const batch = view.nodes().find(node => node.type === view.modules.BatchPreview);
+  const fresh = { ...data, available: 1 };
+  let previews = 0;
+  const preview = await mountComponent(followPath('FollowUps'), {
+    exportName: 'BatchPreview', props: batch.props, modules: {
+      ...await followMocks(), './AutomationFacts': {}, './FollowUpEditor': { segments: { ALL: ['All'] } },
+      './shared': { useGrowth: () => followLabels, useRead: load => ({ data: load() }),
+        growth: { followUp: value => { assert.equal(value, id); previews++; return fresh; } } }
+    }
+  });
+  assert.ok(previews > 0);
+  assert.equal(decisions.length, 0);
+  const setMax = async value => {
+    preview.nodes().find(node => node.type === 'input').props.onChange({ target: { value } });
+    await preview.flush();
+  };
+  await setMax('2');
+  assert.equal(preview.button('Confirm batch').disabled, true);
+  await setMax('1');
+  await preview.click('Confirm batch · 1');
+  assert.deepEqual(decisions, [{ version: 3, operation: 'QUEUE', step: 0, maxPeople: 1 }]);
+  for (const change of [{ currentStep: 1 }, { row: { ...data.row, version: 4 } }, { readiness: 'DAILY_LIMIT' }, { available: 0 }]) {
+    Object.assign(fresh, data, change);
+    await preview.flush();
+    assert.doesNotMatch(preview.text(), /Confirm batch/);
+  }
+  batch.props.close();
+  data.available = 0;
+  await view.flush();
+  assert.equal(view.button('Queue manual follow-up').disabled, true);
+  step.automatic = true;
+  await view.flush();
+  assert.doesNotMatch(view.text(), /Queue manual follow-up/);
+  step.automatic = false;
+  data.row.state = 'PAUSED';
+  await view.flush();
+  assert.doesNotMatch(view.text(), /Queue manual follow-up/);
+});
+
+test('revising a saved follow-up reuses the plan ID and version without starting it', async () => {
+  const calls = [];
+  const row = { id: 'existing', state: 'DRAFT', version: 5, plan: { name: 'December' } };
+  const editor = () => null;
+  const { intentStore } = await helpers;
+  const view = await mountComponent(followPath('FollowUps'), {
+    exportName: 'FollowUps',
+    props: { catalog: { data: catalog }, intent: intentStore(() => 'edit-key') },
+    modules: {
+      ...await followMocks(),
+      './AutomationFacts': {},
+      './FollowUpEditor': { FollowUpEditor: editor },
+      './shared': {
+        useGrowth: () => followLabels,
+        useRead: load => ({ data: load?.(), retry() {} }),
+        growth: {
+          followUps: () => [row],
+          followUp: id => { assert.equal(id, row.id); return { row }; },
+          reviseFollowUp: (...args) => { calls.push(args); return { id: row.id }; }
+        }
+      }
+    }
+  });
+  view.nodes().find(node => node.type === 'button' && node.props['aria-label'] === row.plan.name).props.onClick();
+  await view.flush();
+  await view.click('Edit draft');
+  const current = view.nodes().find(node => node.type === editor);
+  assert.deepEqual(current.props.draft, row.plan);
+  await current.props.save({ name: 'Revised' });
+  await view.flush();
+  assert.deepEqual(calls, [[row.id, { version: 5, plan: { name: 'Revised' } }, 'edit-key']]);
+  assert.ok(view.button('Edit draft'));
+});
+
+
+test('follow-up library distinguishes buying API access, going live and paying a specific bill', async () => {
+  const {templateSteps,goalLabel} = await load('lib/growth-follow-ups.js');
+  const {transactionActionOption} = await load('lib/transaction-actions.js');
+  const actionName = (code,locale) => transactionActionOption(code,locale).name;
+  const plans = [
+    ['BUY_CARD', null, 'CARDS'],['API_ACCESS', null, 'BUSINESS'],['BUSINESS_API',null,'BUSINESS'],
+    ['RESELLER',null,'RESELLER'],['BILL_PAYMENT',null,'BILLS'],['BILL_PRODUCT','CANAL_PLUS_RWANDA','BILLS'],
+    ['BILL_PRODUCT','SOCODEE','BILLS'],['E_SIM_PURCHASE',null,'ESIM']
+  ];
+  for (const [goal,code,route] of plans) {
+    const steps=templateSteps(catalog,goal,code,actionName);
+    assert.equal(steps.length,9);
+    assert.deepEqual(steps.filter(s=>s.channel==='EMAIL').map(s=>s.day),[0,60,120]);
+    for (const [i,s] of steps.entries()) {
+      if(i)assert.ok(s.day-steps[i-1].day>=14);
+      assert.ok(steps.filter(prior=>prior.day<=s.day && prior.day>s.day-30).length<=2);
+      for(const lang of ['en','fr']){
+        const m=s.messages[lang];
+        assert.equal(m.route,route);
+        assert.ok(m.subject && m.subject.length<=150 && m.body && m.body.length<=3000);
+        assert.doesNotMatch(m.body,/www[.]|https?:|[{}]/i);
+        if(code==='CANAL_PLUS_RWANDA')assert.match(m.body+m.subject,/Canal\+ Rwanda/);
+      }
+    }
+  }
+  const access=templateSteps(catalog,'API_ACCESS',null,actionName);
+  assert.match(access[0].messages.en.body,/Students/);
+  assert.match(access[0].messages.fr.body,/SANDBOX.*LIVE/);
+  assert.match(access[1].messages.en.body,/wallet.*Withdraw/);
+  assert.match(access[1].messages.fr.body,/portefeuille.*Retirez/);
+  assert.equal(goalLabel({goal:'BILL_PRODUCT',billCode:'CANAL_PLUS_RWANDA'},followLabels.t),'Canal+ Rwanda');
+  assert.deepEqual(templateSteps({...catalog,enabled:['EMAIL']},'API_ACCESS',null,actionName).map(s=>s.day),[0,60,120]);
+  assert.ok(templateSteps({...catalog,enabled:['PUSH']},'API_ACCESS',null,actionName).every(s=>s.channel==='PUSH'));
+  assert.deepEqual(templateSteps(catalog,'BUY_CARD',null,actionName,31).map(s=>s.day),[0,14]);
+});
+
+test('switching a customized plan requires confirmation and saves the exact bill code', async () => {
+  const saved = [];
+  const view = await mountComponent(followPath('FollowUpEditor'), {
+    exportName: 'FollowUpEditor',
+    props: { catalog: {...catalog,billProducts:[{code:'CANAL_PLUS_RWANDA',name:'Canal+'}]}, busy:false, save:plan=>saved.push(plan) },
+    modules: await followMocks()
+  });
+  const change = async (value, next) => {
+    view.nodes().find(n=>n.type==='select'&&n.props.value===value).props.onChange({target:{value:next}});
+    await view.flush();
+  };
+  await view.click('Set all to manual');
+  await change('API_ACCESS','BILL:CANAL_PLUS_RWANDA');
+  await view.click('Keep my edits');
+  assert.ok(view.nodes().some(n=>n.type==='select'&&n.props.value==='API_ACCESS'));
+  await change('API_ACCESS','BILL:CANAL_PLUS_RWANDA');
+  await view.click('Replace steps');
+  await view.click('Set all to manual');
+  view.nodes().find(n=>n.type==='input'&&n.props.maxLength===100).props.onChange({target:{value:'Canal+ Rwanda'}});
+  await view.flush();
+  view.nodes().find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
+  assert.equal(saved[0].billCode,'CANAL_PLUS_RWANDA');
+  assert.equal(saved[0].goal,'BILL_PRODUCT');
+  assert.ok(saved[0].steps.every(step=>!step.automatic));
+});
+
+test('paused edits keep the original audience and opened steps while allowing future delivery and end date changes', async () => {
+  const { templateSteps } = await load('lib/growth-follow-ups.js');
+  const steps = templateSteps(catalog, 'API_ACCESS');
+  const through = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
+  const draft = { name: 'Paid access', from: through, through, markets: ['CD'], taggedOnly: true, goal: 'API_ACCESS', months: 6, steps };
+  const saved = [];
+  const view = await mountComponent(followPath('FollowUpEditor'), {
+    exportName: 'FollowUpEditor',
+    props: { catalog, draft, paused: true, locked: 2, save: plan => saved.push(plan) },
+    modules: await followMocks()
+  });
+  const controls = type => view.nodes().filter(n => n.type === type).map(n => n.props);
+  assert.ok(controls('input').filter(p => p.type === 'date' || p.maxLength === 100).every(p => p.disabled));
+  assert.ok(controls('country-select')[0].disabled);
+  assert.ok(controls('select').slice(0, 2).every(p => p.disabled));
+  assert.deepEqual(controls('fieldset').slice(1, 4).map(p => p.disabled), [true, true, false]);
+  assert.doesNotMatch(view.text(), /Restore template/);
+  const changeNumber = async (value, next) => {
+    controls('input').find(p => p.type === 'number' && p.value === value).onChange({ target: { value: next } });
+    await view.flush();
+  };
+  await view.click('Future steps to manual');
+  await changeNumber(6, '7');
+  await changeNumber(35, '20');
+  assert.match(view.text(), /after today UTC/);
+  assert.equal(view.button('Save future steps').disabled, true);
+  await changeNumber(20, '36');
+  assert.equal(view.button('Save future steps').disabled, false);
+  controls('form')[0].onSubmit({preventDefault() {}});
+  const [result] = saved;
+  assert.deepEqual(result, {
+    ...draft, months: 7,
+    steps: steps.map((step, i) => i < 2 ? step : { ...step, day: i === 2 ? 36 : step.day, automatic: false })
+  });
+  assert.ok(steps.every(s => s.automatic));
+});
+
+test('preview reads edited messages in the selected language without substituting a template', async () => {
+  const plan = { name: 'Demo', steps: [
+    { day: 0, channel: 'EMAIL', messages: { en: { ...copy, body: 'Edited copy' }, fr: copy } },
+    { day: 14, channel: 'PUSH', messages: { en: copy } }
+  ] };
+  const view = await mountComponent(followPath('FollowUpMessages'), {
+    exportName: 'MessagePreview', props: { plan, starts: ['2027-01-01', '2027-01-15'] },
+    modules: { ...await followMocks(), '@/lib/growth-follow-up-examples': {} }
+  });
+  await view.click('Preview messages');
+  assert.match(view.text(), /Edited copy/);
+  await view.click('fr');
+  assert.match(view.text(), /Découvrez nos services/);
+  assert.match(view.text(), /language is off/);
+  assert.doesNotMatch(view.text(), /Edited copy/);
+});
+
+test('download uses only six bilingual December examples with both channels, independent of plan and deployment', async () => {
+  const { compileComponent } = require('./helpers/component-harness.cjs');
+  const compile = await compileComponent(path.join(__dirname, '../lib/growth-follow-up-examples.js'));
+  const { exampleHtml } = compile({}, { './growth-follow-ups': await load('lib/growth-follow-ups.js') });
+  const html = exampleHtml();
+  const data = JSON.parse(html.match(/const data = (.*);/)[1]);
+  assert.equal(data.length, 6);
+  assert.deepEqual(data.map(x => x.names[0]), [
+    'Business API · paid access', 'Business API · first live payment', 'Virtual cards · first purchase',
+    'Resellers · confirmed enrollment', 'Bill payments · any bill', 'Canal+ Rwanda'
+  ]);
+  assert.doesNotMatch(html, /<script[^>]+src=|fetch\(|admin-api|customer-api|fd_campaign/);
+  for (const offer of data) {
+    assert.equal(offer.steps.length, 9);
+    assert.deepEqual(offer.steps.filter(s => s.channel === 'EMAIL').map(s => s.day), [0, 60, 120]);
+    for (const step of offer.steps) {
+      for (const lang of ['en', 'fr']) {
+        assert.ok(step.messages[lang].subject && step.messages[lang].body);
+        assert.deepEqual(Object.keys(step.messages[lang]), ['subject', 'body']);
+      }
+    }
+  }
+});
+
+test('push reach separates the recovered subset from opt-ins and explains the welcome message', async () => {
+  for (const french of [true, false]) {
+    const t = (en, fr) => french ? fr : en;
+    const view = await mountComponent(followPath('Audience'), {
+      exportName: 'Reach',
+      props: {
+        selected: ['PUSH', 'EMAIL'],
+        result: { ready: true, data: [
+          { channel: 'PUSH', matching: 100, consented: 2, reachable: 9, recoveredReachable: 7 },
+          { channel: 'EMAIL', matching: 100, consented: 0, reachable: 0 }
+        ] }
+      },
+      modules: {
+        './shared': { useGrowth: () => ({ t, n: String, label: String }) },
+        './EmailReach': { EmailReach: 'email-reach' },
+        './Readiness': { ChannelStatus: 'channel-status' },
+        '@/components/CatalogSelect': { CatalogSelect: 'catalog-select' },
+        '@/lib/growth': await helpers,
+        './growth.module.css': { __esModule: true, default: {} }
+      }
+    });
+    assert.match(view.text(), french ? /7 comptes récupérés inclus/ : /7 recovered accounts included/);
+    assert.match(view.text(), french ? /un seul message de bienvenue/ : /one generic welcome/);
+    assert.match(view.text(), french ? /Joignables9/ : /Reachable9/);
+    view.unmount();
+  }
 });
