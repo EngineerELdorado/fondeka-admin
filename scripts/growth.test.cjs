@@ -629,6 +629,22 @@ test('campaign list and audience preview allow writing before settings, country 
   assert.match(editor.text(), /Choose at least one country/);
   assert.equal(editor.button('Save draft').disabled, true);
   assert.equal(editor.button('Save draft')['aria-describedby'], 'save-requirement');
+  settings.data = { ...catalog, enabled: ['PUSH','ANNOUNCEMENT','EMAIL'], pushWithAnnouncementAvailable: true };
+  await editor.flush();
+  const reach = () => editor.nodes().find(node => Array.isArray(node.props.selected) && 'paired' in node.props).props;
+  assert.equal(reach().paired, true);
+  assert.deepEqual(reach().selected, ['PUSH']);
+  const toggle = async (label) => {
+    const row = editor.nodes().find(node => node.type === 'label' && node.props.children?.includes?.(label));
+    row.props.children[0].props.onChange({ target: { checked: true } });
+    await editor.flush();
+  };
+  await toggle('EMAIL');
+  assert.equal(reach().paired, true);
+  assert.deepEqual(reach().selected, ['PUSH','EMAIL']);
+  await toggle('Announcement only');
+  assert.equal(reach().paired, false);
+  assert.deepEqual(reach().selected, ['EMAIL','ANNOUNCEMENT']);
   editor.unmount();
   const previewProps = {
     settings,
@@ -1969,6 +1985,24 @@ test('follow-up library distinguishes buying API access, going live and paying a
   assert.ok(templateSteps({...catalog,enabled:['EMAIL']},'API_ACCESS',null,actionName).every(s=>s.channel==='PUSH'));
   assert.ok(templateSteps({...catalog,enabled:['PUSH']},'API_ACCESS',null,actionName).every(s=>s.channel==='PUSH'));
   assert.deepEqual(templateSteps(catalog,'BUY_CARD',null,actionName,31).map(s=>s.day),[0,14]);
+});
+
+test('added steps use the pair even after an explicit email step and allow an announcement alone', async () => {
+  const view = await mountComponent(followPath('FollowUpEditor'), {
+    exportName: 'FollowUpEditor', props: { catalog, busy: false }, modules: await followMocks()
+  });
+  const choices = () => view.nodes().filter(node => node.type === 'select' &&
+      ['EMAIL', 'PUSH', 'ANNOUNCEMENT'].includes(node.props.value));
+  assert.equal(choices().length, 9);
+  assert.deepEqual(choices()[0].props.children.map(option => option.props.children), ['PUSH_PAIR','ANNOUNCEMENT','EMAIL']);
+  choices().at(-1).props.onChange({target:{value:'EMAIL'}});
+  await view.flush();
+  await view.click('Add step');
+  assert.deepEqual(choices().slice(-2).map(node => node.props.value), ['EMAIL','PUSH']);
+  choices().at(-1).props.onChange({target:{value:'ANNOUNCEMENT'}});
+  await view.flush();
+  assert.equal(choices().at(-1).props.value, 'ANNOUNCEMENT');
+  view.unmount();
 });
 
 test('switching a customized plan requires confirmation and saves the exact bill code', async () => {
