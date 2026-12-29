@@ -164,8 +164,8 @@ function StrategyFields({ strategy, rule, change, info, original, markets, recom
             </label>
             <small>
               {t(
-                'Puts Push first and replaces a separate announcement. One contact requires both permissions for the same topic, language and time zone.',
-                'Place le push en premier et remplace l’annonce séparée. Un seul contact exige les deux consentements pour le même thème, la même langue et le même fuseau horaire.'
+                'Push takes priority. Each eligible recipient also gets a private copy in the app. It counts as one contact and needs no separate announcement opt-in.',
+                'Le push passe en premier. Chaque destinataire éligible reçoit aussi une copie privée dans l’application. Cela compte pour un seul contact, sans accord supplémentaire pour l’annonce.'
               )}
             </small>
           </div>

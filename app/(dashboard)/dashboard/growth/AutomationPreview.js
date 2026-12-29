@@ -11,7 +11,7 @@ function Permissions({ progress, health }) {
       <small>
         {progress ? (
           <>
-            {n(progress.optedIn)} {t('people opted in to tips or reminders', 'personnes abonnées aux conseils ou rappels')} ·{' '}
+            {n(progress.optedIn)} {t('people with recorded tips or reminder preferences', 'personnes ayant enregistré leurs préférences pour les conseils ou rappels')} ·{' '}
             {date(progress.permissionsAsOf)}
           </>
         ) : (
@@ -20,7 +20,7 @@ function Permissions({ progress, health }) {
       </small>
       {health?.channels?.length > 0 && (
         <small>
-          {t('All topics, overlapping counts', 'Tous thèmes, comptes en commun')} ·{' '}
+          {t('Recorded preferences only, across all topics', 'Préférences enregistrées uniquement, tous thèmes confondus')} ·{' '}
           {health.channels.map((row) => name(row.channel) + ' ' + n(row.opted_in)).join(' · ')}
         </small>
       )}
@@ -102,7 +102,7 @@ export function Simulation({ data, progress, health, proposal }) {
                 </div>
               ))}
             </div>
-            {key === 'LONG_ABSENCE' && rule.channels.includes('PUSH') && !rule.pushWithAnnouncement &&
+            {key === 'LONG_ABSENCE' && rule.channels.includes('PUSH') &&
               Number.isInteger(row.recoveredPushEligible) && Number.isInteger(row.recoveredPushQueued) && (
                 <small>
                   {t('Recovered push accounts included above', 'Comptes push récupérés inclus ci-dessus')} ·{' '}

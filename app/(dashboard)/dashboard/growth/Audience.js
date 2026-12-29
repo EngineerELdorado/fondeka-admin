@@ -72,7 +72,7 @@ export function Reach({ selected, result, readiness, external, paired }) {
                 )}
               </div>
               <div className={s.funnel}>
-                {stages.map(([key, title]) => (
+                {stages.filter(([key]) => code !== 'ANNOUNCEMENT' || key !== 'consented').map(([key, title]) => (
                   <div key={key}>
                     <small>{title}</small>
                     <strong>{item ? n(item[key]) : '…'}</strong>
@@ -82,7 +82,7 @@ export function Reach({ selected, result, readiness, external, paired }) {
                   </div>
                 ))}
               </div>
-              {code === 'PUSH' && !pair && item?.recoveredReachable > 0 && (
+              {code === 'PUSH' && item?.recoveredReachable > 0 && (
                 <small className={s.note}>
                   <strong>{n(item.recoveredReachable)} {t('recovered accounts included in reach', 'comptes récupérés inclus dans la portée')}</strong>
                   {' · '}{t(
@@ -98,8 +98,8 @@ export function Reach({ selected, result, readiness, external, paired }) {
       {paired && (
         <small>
           {t(
-            'One contact, one message. Both permissions must match the topic, language and time zone. The private inbox copy can appear even if push delivery fails.',
-            'Un seul contact et un seul message. Les deux consentements doivent couvrir le même thème, la même langue et le même fuseau horaire. La copie privée peut apparaître même si le push échoue.'
+            'One contact includes a push and a private inbox copy. The copy needs no separate opt-in and can appear even if the push fails.',
+            'Un seul contact inclut le push et une copie privée dans l’application. La copie ne nécessite aucun accord supplémentaire et peut apparaître même si le push échoue.'
           )}
         </small>
       )}
@@ -115,9 +115,11 @@ export function Reach({ selected, result, readiness, external, paired }) {
         <small>
           {selected.length > 1
             ? t('Channels overlap. Count each account once.', 'Les canaux se recoupent. Comptez chaque compte une fois.')
-            : result.data?.some(row => row.recoveredReachable > 0)
-              ? t('Recovery does not add a recorded opt-in.', 'La récupération ne crée aucun consentement.')
-              : t('Verified contacts still need permission.', 'Un contact vérifié doit aussi consentir.')}
+            : selected.includes('ANNOUNCEMENT')
+              ? t('Private announcements need no separate opt-in.', 'Les annonces privées ne nécessitent aucun accord supplémentaire.')
+              : selected.includes('PUSH')
+                ? t('Reach includes eligible phones without a recorded preference.', 'La portée inclut les téléphones éligibles sans préférence enregistrée.')
+                : t('Verified contacts still need permission.', 'Un contact vérifié doit aussi consentir.')}
         </small>
         <details>
           <summary>{t('How reach works', 'Calcul de la portée')}</summary>
