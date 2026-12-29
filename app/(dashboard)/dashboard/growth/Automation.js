@@ -3,7 +3,7 @@ import { checkedSummary, orderedRules } from '@/lib/growth-automation';
 import { growth, ReadState, useRead } from './shared';
 import { StackedCounts } from './GrowthCharts';
 import { GrowthInfo } from './GrowthInfo';
-import { Channels, State, useAutomationLabels } from './AutomationFacts';
+import { AutomationBudget, Channels, State, useAutomationLabels } from './AutomationFacts';
 import { AutomationEditor } from './AutomationEditor';
 import { AutomationHistory, AutomationResults } from './AutomationResults';
 import s from './growth.module.css';
@@ -261,8 +261,7 @@ export function Automation({ intent, catalog, health }) {
                     {policy.version === 0 && <span className={a.state}>{t('Proposed rules', 'Règles proposées')}</span>}
                   </div>
                   <small>
-                    {n(data.dailyLimit)}{' '}
-                    {t('people per rolling 24 hours, including holdouts', 'personnes par 24 h glissantes, témoins compris')}
+                    <AutomationBudget settings={data} />
                   </small>
                   <small>
                     {!policy.enabled
@@ -270,7 +269,7 @@ export function Automation({ intent, catalog, health }) {
                           'You can edit rules and run simulations while automation is off.',
                           'Vous pouvez modifier et simuler les règles quand l’automatisation est désactivée.'
                         )
-                      : data.dailyLimit === 0
+                      : data.dailyLimit === 0 && !data.uncappedChannels?.length
                         ? t(
                             'Daily limit is zero. Enrollment and sending are paused.',
                             'Limite à zéro. Inscriptions et envois en pause.'

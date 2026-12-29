@@ -1578,7 +1578,7 @@ test('failure categories add across routes while unavailable categories stay unk
 });
 
 test('paired push keeps one message and one preview but requires two fresh transports', async () => {
-  const { buildPlan, planChannels, campaignActions, pairReady, draftBlocker } = await helpers;
+  const { buildPlan, planChannels, campaignActions, pairReady, draftBlocker, newCampaignLimits } = await helpers;
   const config = { ...catalog, pushWithAnnouncementAvailable: true };
   const proposal = { ...plan, messages: { PUSH: copy, ANNOUNCEMENT: copy, EMAIL: copy }, pushWithAnnouncement: true };
   const selected = ['PUSH', 'EMAIL'];
@@ -1612,6 +1612,14 @@ test('paired push keeps one message and one preview but requires two fresh trans
   const actions = (definition) => campaignActions({ ...draft, definition }, author, status, now);
   assert.equal(pairReady(status, now), true);
   assert.deepEqual(actions(paired), ['START', 'CANCEL']);
+  const noBudget = { ...status, dailyLimit: 0, uncappedChannels: ['PUSH', 'ANNOUNCEMENT'] };
+  const withoutEmail = { ...paired, messages: { PUSH: copy } };
+  assert.deepEqual(campaignActions({ ...draft, definition: withoutEmail }, author, noBudget, now), ['START', 'CANCEL']);
+  assert.deepEqual(campaignActions({ ...draft, definition: paired }, author, noBudget, now), ['CANCEL']);
+  for (const channel of noBudget.uncappedChannels)
+    assert.deepEqual(newCampaignLimits([channel], noBudget), { maxPeople: 50000, controlPercent: 0 });
+  assert.deepEqual(newCampaignLimits(['EMAIL', 'PUSH'], noBudget), { maxPeople: 100, controlPercent: 20 });
+  assert.deepEqual(newCampaignLimits(['PUSH'], status), { maxPeople: 100, controlPercent: 20 });
   status.channels[2].last_ready_at = new Date(now - 45000).toISOString();
   assert.equal(pairReady(status, now), false);
   assert.deepEqual(actions(paired), ['CANCEL']);

@@ -115,7 +115,9 @@ export function DeliveryStatus({ readiness, plan }) {
           )}
           <details>
             <summary>
-              {t('Channel status', 'État des canaux')} · {t('Daily limit', 'Limite quotidienne')} {n(data.dailyLimit)} ·{' '}
+              {t('Channel status', 'État des canaux')} · {data.uncappedChannels?.length
+                ? t('Daily limit for email, SMS and WhatsApp', 'Limite quotidienne pour les e-mails, SMS et WhatsApp')
+                : t('Daily limit', 'Limite quotidienne')} {n(data.dailyLimit)} ·{' '}
               {t('Contact exports', 'Exports de contacts')} {yes(data.exportsEnabled)}
             </summary>
             <p>
@@ -143,7 +145,7 @@ export function DeliveryStatus({ readiness, plan }) {
               ]}
               rows={data.channels.map((row) => [
                 label(row.channel),
-                n(row.opted_in),
+                row.channel === 'ANNOUNCEMENT' && data.uncappedChannels?.includes(row.channel) ? '—' : n(row.opted_in),
                 yes(row.enabled),
                 workerReady(row) ? t('Ready', 'Prêt') : t('Waiting', 'En attente'),
                 date(row.last_ready_at),

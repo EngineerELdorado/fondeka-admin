@@ -16,7 +16,7 @@ import {
   ruleChanges
 } from '@/lib/growth-automation';
 import { Dialog, growth, ReadState, useRead } from './shared';
-import { Channels, Differences, State, useAutomationLabels } from './AutomationFacts';
+import { AutomationBudget, Channels, Differences, State, useAutomationLabels } from './AutomationFacts';
 import { Simulation } from './AutomationPreview';
 import a from './automation.module.css';
 import s from './growth.module.css';
@@ -295,8 +295,7 @@ function Confirmation({ summary, decision, save, back, busy, error }) {
       {master && !stopping && (
         <>
           <b>
-            {summary.dailyLimit}{' '}
-            {t('people per rolling 24 hours, including holdouts', 'personnes par 24 h glissantes, témoins compris')}
+            <AutomationBudget settings={summary} />
           </b>
           {active.length ? (
             active.map((strategy) => (

@@ -3,6 +3,23 @@ import { useGrowth } from './shared';
 import s from './growth.module.css';
 import a from './automation.module.css';
 
+export function AutomationBudget({ settings }) {
+  const { t, n } = useGrowth();
+  if (!settings.uncappedChannels?.includes('PUSH')) {
+    return <>{n(settings.dailyLimit)} {t('people per rolling 24 hours, including holdouts', 'personnes par 24 h glissantes, témoins compris')}</>;
+  }
+  return (
+    <>
+      {t(
+        'Push and announcements reach all eligible people with no daily cap or automatic holdout.',
+        'Les push et annonces ciblent toutes les personnes éligibles, sans plafond quotidien ni groupe témoin automatique.'
+      )}
+      {' '}{t('Email, SMS and WhatsApp share a limit of', 'E-mail, SMS et WhatsApp partagent une limite de')}{' '}
+      {n(settings.dailyLimit)} {t('people per 24 h, including holdouts.', 'personnes par 24 h, témoins compris.')}
+    </>
+  );
+}
+
 const names = {
   FUNDING_HELP: ['Funding help', 'Aide à la recharge'],
   FIRST_USE: ['First use', 'Première utilisation'],

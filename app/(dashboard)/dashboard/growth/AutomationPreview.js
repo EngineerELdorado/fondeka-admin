@@ -1,6 +1,6 @@
 import { GrowthInfo } from './GrowthInfo';
 import { orderedRules } from '@/lib/growth-automation';
-import { Channels, PolicyFacts, useAutomationLabels } from './AutomationFacts';
+import { AutomationBudget, Channels, PolicyFacts, useAutomationLabels } from './AutomationFacts';
 import s from './growth.module.css';
 import a from './automation.module.css';
 
@@ -44,7 +44,7 @@ export function Simulation({ data, progress, health, proposal }) {
           )}
         </p>
         <small>
-          {n(settings.dailyLimit)} {t('people per 24 h, including holdouts', 'personnes par 24 h, témoins compris')}
+          <AutomationBudget settings={settings} />
         </small>
         {proposal?.limits && <small>{t('Proposed contact limits included', 'Limites proposées incluses')}</small>}
       </div>

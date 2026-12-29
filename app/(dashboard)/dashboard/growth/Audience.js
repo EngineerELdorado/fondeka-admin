@@ -7,6 +7,7 @@ import {
   withoutCriterion,
   modeOptions,
   draftBlocker,
+  newCampaignLimits,
   pairReady,
   messageLimit,
   externalChannels
@@ -255,8 +256,6 @@ const empty = {
   mode: 'INTERNAL',
   goal: '',
   recurring: false,
-  maxPeople: 100,
-  controlPercent: 20,
   windowDays: 14,
   endAt: ''
 };
@@ -373,7 +372,8 @@ export function Audience({
   const [chosenTopic, setTopic] = useState('');
   const topic = chosenTopic || catalog.topics[0] || '';
   const [selected, setSelected] = useState([]);
-  const [draft, setDraft] = useState(empty);
+  const [edits, setDraft] = useState(empty);
+  const draft = { ...newCampaignLimits(selected, readiness?.data), ...edits };
   const copies = useRef({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

@@ -67,6 +67,7 @@ export function AutomationHistory() {
 function Comparison({ row, info }) {
   const { t, n, name, goal } = useAutomationLabels();
   const { strategy, evidence, treatment, control, liftPercentagePoints: lift, lower95Points: low, upper95Points: high } = row;
+  const noControl = treatment.assigned > 0 && control.assigned === 0;
   const waiting = evidence === 'AWAITING_BOTH_GROUPS' || !treatment.mature || !control.mature;
   const sparse = evidence === 'INSUFFICIENT_SAMPLE';
   const signed = (value) => (value == null ? '—' : (value > 0 ? '+' : '') + n(value, 2));
@@ -98,8 +99,13 @@ function Comparison({ row, info }) {
           ))}
         </div>
         <div className={s.effect}>
-          <b>{name(waiting ? 'AWAITING_BOTH_GROUPS' : evidence)}</b>
-          {waiting ? (
+          <b>{noControl ? t('No comparison group', 'Sans groupe témoin') : name(waiting ? 'AWAITING_BOTH_GROUPS' : evidence)}</b>
+          {noControl ? (
+            <small>{t(
+              'Track conversions directly. The effect of the message cannot be isolated without a comparison group.',
+              'Suivez les conversions. Sans groupe témoin, on ne peut pas isoler l’effet du message.'
+            )}</small>
+          ) : waiting ? (
             <small>
               {t(
                 'Both groups need completed observation windows.',
