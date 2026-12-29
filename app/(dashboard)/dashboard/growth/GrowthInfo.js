@@ -122,6 +122,22 @@ const definitions = {
     'The account has several successes, but missing payment dates make it unclear whether it returned on a different day.',
     'Le compte a plusieurs réussites, mais les dates manquantes empêchent de savoir si les paiements ont eu lieu sur plusieurs jours.'
   ],
+  signupActivation: [
+    'First successful use within seven days of signup. Only signups with a complete observation window count. The funnel shows the share reaching each step from the previous one.',
+    'Première réussite dans les sept jours suivant l’inscription. Seules les périodes terminées comptent. Les pourcentages indiquent le passage d’une étape à la suivante.'
+  ],
+  failureReasons: [
+    'These categories come from provider responses and transaction errors. A balance signal cannot tell us whose balance was low. Unclassified responses have no reliable match.',
+    'Ces catégories viennent des réponses des prestataires et des erreurs de transaction. Un manque de fonds ne précise pas de quel solde il s’agit. Les réponses non classées n’ont pas de correspondance fiable.'
+  ],
+  firstFunding: [
+    'These accounts start with their first wallet funding attempt, regardless of signup date. Check timeouts and approvals by route.',
+    'Le suivi commence à la première tentative de recharge, quelle que soit la date d’inscription. Vérifiez les délais et autorisations par circuit.'
+  ],
+  fundingRecovery: [
+    'Among accounts whose first funding failed, how many funded their wallet within seven days by any route? Pending and undated payments remain separate.',
+    'Parmi les comptes dont le premier essai a échoué, combien ont rechargé sous sept jours, tous circuits confondus ? Les paiements en attente et sans date sont séparés.'
+  ],
   coverage: [
     'The app reported it was ready before the first transaction for this share of signups. Missing reports can come from older app versions or late events.',
     'Pour cette part des inscrits, l’application a signalé son démarrage avant la première transaction. Une ancienne version ou un événement tardif peut expliquer une absence de données.'

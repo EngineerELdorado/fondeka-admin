@@ -27,7 +27,17 @@
 .row,.between,.tags,.tabs,.segment,.workspace .period {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;}
 .between{justify-content:space-between;gap:.8rem;}
 .workspace .inline{width:auto;max-width:100%;font-size:.875rem;padding:.45rem .7rem;}
-.tabs {border-bottom:1px solid var(--border);gap:.25rem;}
+.navigation{display:flex;align-items:stretch;border-bottom:1px solid var(--border);min-width:0;}
+.navigation .tabs{position:relative;min-width:0;flex:1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:.22rem}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;white-space:nowrap}
+.navigation .tabs button:focus-visible{outline-offset:-3px}
+.viewMenu{display:none}
+@media(max-width:1250px){
+  .viewMenu{position:relative;display:grid;place-items:center;align-self:center;flex:none;width:2.2rem;height:2.2rem;color:var(--text);border-radius:.5rem;background:var(--surface);border:1px solid var(--border);box-shadow:-.55rem 0 .85rem var(--bg)}
+  .viewMenu:focus-within{outline:2px solid var(--accent)}
+  .viewMenu select {position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;cursor:pointer}
+}
 .tabs button,.link,.segment button{background:transparent;border:0;color:var(--quiet);font-size:.92rem;font-weight:650;padding:.75rem .9rem;}
 .tabs button {border-bottom:3px solid transparent;}
 .tabs button span{font-size:.76rem;padding:.15rem .4rem;border-radius:.35rem;background:var(--accent-soft);color:var(--accent);margin-left:.5rem;}
@@ -135,14 +145,10 @@
 .workspace h3+.channels{margin-top:.65rem;}
 .split{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(270px,1fr);gap:1rem;}
 .mtd{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.87rem;background:var(--bg);border-radius:.6rem;padding:.65rem .8rem;}
-.chart{display:flex;gap:.6rem;overflow-x:auto;min-width:0;padding:.3rem 0;}
-.column{display:grid;flex:1 0 4.7rem;text-align:center;gap:.45rem;font-size:.82rem;grid-template-rows:auto 138px auto;}
-.column>div{border-bottom:1px solid var(--border);display:flex;justify-content:center;align-items:flex-end;background:linear-gradient(var(--border) 1px,transparent 1px) 0 0 / 100% 33.333%;}
-.column>div span{width:62%;max-width:54px;background:var(--accent);border-radius:.35rem .35rem 0 0;}
-.scroll{overflow-x:auto;min-width:0;}
+ .scroll{overflow-x:auto;min-width:0;}
 .table,.heat{width:100%;font-size:.88rem;border-collapse:collapse;text-align:right;}
 .table th,.table td {padding:.8rem .7rem;border-bottom:1px solid var(--border);}
-.table thead th{color:var(--quiet);background:var(--bg);font-size:.8rem;}
+.table thead th{color:var(--quiet);background:var(--bg);font-size:.8rem;overflow-wrap:normal;}
 .table th:first-child{text-align:left;}
 .table tbody tr:hover{background:var(--accent-soft);}
 .table tr:last-child>*{border-bottom:0;}
@@ -170,9 +176,6 @@
 @media(min-width:1251px){
   .workspace .tabs button{padding-inline:.62rem}
 }
-@media(min-width:761px) and (max-width:1250px){
-  .workspace .tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch}
-}
 @media(max-width:1000px){
   .kpis,.examples{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   .tabs button{padding:.75rem .45rem;font-size:.85rem;}
@@ -195,10 +198,7 @@
   .funnel>div+div:before{left:-.95rem;font-size:.78rem}
   .funnel small{font-size:.74rem}
   .tabs button span{margin-left:.22rem}
-  .workspace .tabs{gap:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:stretch;}
-  .tabs button{grid-column:span 2}
-  .tabs button:nth-last-child(-n+4){grid-column:span 3}
-  .tabs button{padding:.45rem .2rem;font-size:.8rem;}
+  .tabs button{padding:.75rem .65rem;font-size:.85rem;}
   .tabs button span{display:none}
   .nextActions{width:100%;gap:.45rem}
   .table,.table tbody,.table tr,.table th,.table td{display:block;}
@@ -244,7 +244,6 @@
  .tabs button{font-size:.75rem}
  .workspace .tabs button:first-child{padding-left:.2rem}
  .tabs button span{font-size:.68rem}
- .column{flex-basis:3.85rem;font-size:.73rem}
  .workspace .choice{padding:.65rem .7rem}
  .workspace .nextActions{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
  .workspace .nextActions .choice{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.45rem .65rem;font-size:.82rem}

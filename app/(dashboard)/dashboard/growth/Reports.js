@@ -3,6 +3,7 @@ import { cohortWindows, percent, audienceExamples } from '@/lib/growth';
 import { useGrowth, Table } from './shared';
 import { GrowthInfo } from './GrowthInfo';
 import s from './growth.module.css';
+import { MonthlyChart, Rankings, ActivityChange } from './GrowthCharts';
 
 function Trends({ data, historyLength, metric: key, setMetric }) {
   const { t, n, month } = useGrowth();
@@ -15,7 +16,7 @@ function Trends({ data, historyLength, metric: key, setMetric }) {
   };
   const complete = data.filter((row) => !row.partial);
   const partialMonths = data.filter((row) => row.partial);
-  const max = Math.max(1, ...complete.map((row) => Number(row[key])));
+
   const partial = historyLength ? t('Month to date', 'Mois en cours') : t('Partial month', 'Mois partiel');
   const title = t('Monthly trends', 'Tendances mensuelles');
   return (
@@ -50,19 +51,7 @@ function Trends({ data, historyLength, metric: key, setMetric }) {
           </strong>
         </div>
       ))}
-      {complete.length > 0 && (
-        <div className={s.chart} role="list" aria-label={metrics[key]}>
-          {complete.map((row) => (
-            <div key={row.month} role="listitem" className={s.column}>
-              <strong>{n(row[key])}</strong>
-              <div>
-                <span style={{ height: (100 * row[key]) / max + '%' }} />
-              </div>
-              <span>{month(row.month)}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      {complete.length > 0 && <MonthlyChart key={key} data={complete} metric={key} title={metrics[key]} />}
       <details>
         <summary>{t('All monthly metrics', 'Tous les indicateurs mensuels')}</summary>
         <Table
@@ -238,45 +227,49 @@ export function Overview({
               {n(delta)}
             </b>
           </div>
-          <div className={s.comparison}>
-            <div>
-              <span>
-                {dates ? (
-                  <>
-                    {t('Previous period', 'Période précédente')} · {dates.prior}
-                  </>
-                ) : (
-                  <>
-                    {t('Previous 30 days', '30 jours précédents')} · {dateAgo(60)} – {dateAgo(30)}
-                  </>
-                )}
-              </span>
-              <strong>{n(a.previous_active)}</strong>
-            </div>
-            {changes.map(([name, value, sign]) => (
-              <div key={name}>
-                <span>{name}</span>
-                <b data-negative={sign === '−' && value > 0}>
-                  {value > 0 ? sign : ''}
-                  {n(value)}
-                </b>
+          <ActivityChange totals={a} />
+          <details>
+            <summary>{t('Counts and dates', 'Comptes et dates')}</summary>
+            <div className={s.comparison}>
+              <div>
+                <span>
+                  {dates ? (
+                    <>
+                      {t('Previous period', 'Période précédente')} · {dates.prior}
+                    </>
+                  ) : (
+                    <>
+                      {t('Previous 30 days', '30 jours précédents')} · {dateAgo(60)} – {dateAgo(30)}
+                    </>
+                  )}
+                </span>
+                <strong>{n(a.previous_active)}</strong>
               </div>
-            ))}
-            <div>
-              <b>
-                {dates ? (
-                  <>
-                    {t('Selected dates', 'Période choisie')} · {dates.latest}
-                  </>
-                ) : (
-                  <>
-                    {t('Last 30 days', '30 derniers jours')} · {dateAgo(30)} – {dateAgo(0)}
-                  </>
-                )}
-              </b>
-              <strong>{n(a.active)}</strong>
+              {changes.map(([name, value, sign]) => (
+                <div key={name}>
+                  <span>{name}</span>
+                  <b data-negative={sign === '−' && value > 0}>
+                    {value > 0 ? sign : ''}
+                    {n(value)}
+                  </b>
+                </div>
+              ))}
+              <div>
+                <b>
+                  {dates ? (
+                    <>
+                      {t('Selected dates', 'Période choisie')} · {dates.latest}
+                    </>
+                  ) : (
+                    <>
+                      {t('Last 30 days', '30 derniers jours')} · {dateAgo(30)} – {dateAgo(0)}
+                    </>
+                  )}
+                </b>
+                <strong>{n(a.active)}</strong>
+              </div>
             </div>
-          </div>
+          </details>
           {Number.isFinite(a.signup) && (
             <small>
               {t('New registrations', 'Inscriptions')} · {n(a.signup)}
@@ -400,6 +393,7 @@ export function Retention({ cohorts }) {
 export function Products({ report, showMarkets, setShowMarkets }) {
   const { t, n, locale, action } = useGrowth();
   const usd = new Intl.NumberFormat(locale, { style: 'currency', currency: 'USD', currencyDisplay: 'code' });
+  const dates = report.period && weekRanges(null, locale, report.period);
   const product = t('Product', 'Produit'),
     country = t('Market', 'Marché');
   return (
@@ -407,7 +401,7 @@ export function Products({ report, showMarkets, setShowMarkets }) {
       <div className={s.between}>
         <h2>
           {showMarkets ? t('Activity by country', 'Activité par pays') : t('Product use', 'Utilisation des produits')} ·{' '}
-          {report.period ? weekRanges(null, locale, report.period).latest : t('Last 30 days', '30 derniers jours')}
+          {dates?.latest || t('Last 30 days', '30 derniers jours')}
         </h2>
         <div className={s.segment}>
           <button aria-pressed={!showMarkets} onClick={() => setShowMarkets(false)}>
@@ -419,62 +413,89 @@ export function Products({ report, showMarkets, setShowMarkets }) {
         </div>
       </div>
       {showMarkets ? (
-        <Table
-          caption={country}
-          headers={[
-            country,
-            t('Accounts', 'Comptes'),
-            t('Active', 'Actifs'),
-            t('Active on 2+ days', 'Actifs au moins 2 jours'),
-            t('Became inactive', 'Devenus inactifs')
-          ]}
-          rows={report.markets.map((row) => [
-            row.country || t('Unknown', 'Inconnu'),
-            n(row.accounts),
-            n(row.active),
-            n(row.repeat_active),
-            n(row.lapsed)
-          ])}
+        <Rankings
+          key="markets"
+          labels={[t('Active', 'Actifs'), t('Active on 2+ days', 'Actifs au moins 2 jours')]}
+          rows={report.markets.map((row) => ({
+            label: row.country || t('Unknown', 'Inconnu'),
+            values: [row.active, row.repeat_active]
+          }))}
         />
       ) : (
-        <>
-          <p>
-            {t(
-              'Keep volumes separate. A deposit and a purchase can use the same funds.',
-              'Gardez les volumes séparés. Un dépôt et un achat peuvent utiliser les mêmes fonds.'
-            )}
-          </p>
+        <Rankings
+          key="products"
+          labels={
+            dates
+              ? [dates.latest, dates.prior]
+              : [t('Users now', 'Utilisateurs actuels'), t('Previous 30 days', '30 jours précédents')]
+          }
+          rows={report.products.map((row) => ({ label: action(row.action), values: [row.users, row.previous_users] }))}
+        />
+      )}
+      <details key={showMarkets ? 'countries' : 'items'} open={!(showMarkets ? report.markets : report.products).length}>
+        <summary>
+          {showMarkets
+            ? t('All market metrics', 'Tous les indicateurs par marché')
+            : t('All product metrics and USD volumes', 'Tous les indicateurs et volumes en USD')}
+        </summary>
+        {showMarkets ? (
           <Table
-            caption={product}
+            caption={country}
             headers={[
-              product,
-              report.period ? t('Users', 'Utilisateurs') : t('Users now', 'Utilisateurs actuels'),
-              report.period ? weekRanges(null, locale, report.period).prior : t('Previous 30 days', '30 jours précédents'),
-              t('Both periods', 'Les deux périodes'),
-              t('Became inactive', 'Devenus inactifs'),
-              t('Completed', 'Réussites'),
-              t('Failed', 'Échecs'),
-              t('Recorded volume', 'Volume enregistré')
+              country,
+              t('Accounts', 'Comptes'),
+              t('Active', 'Actifs'),
+              t('Active on 2+ days', 'Actifs au moins 2 jours'),
+              t('Became inactive', 'Devenus inactifs')
             ]}
-            rows={report.products.map((r) => [
-              action(r.action),
-              ...['users', 'previous_users', 'retained', 'lapsed', 'completed', 'failed'].map((k) => n(r[k])),
-              <span key="usd">
-                {r.principal_usd == null ? '—' : usd.format(r.principal_usd)}
-                <small>
-                  {n(r.missing_usd)} {t('missing USD', 'sans montant USD')}
-                </small>
-              </span>
+            rows={report.markets.map((row) => [
+              row.country || t('Unknown', 'Inconnu'),
+              n(row.accounts),
+              n(row.active),
+              n(row.repeat_active),
+              n(row.lapsed)
             ])}
           />
-          <small>
-            {t(
-              'Revenue is measured separately. Volume uses the positive historical USD amount, then the USD reference, then the original USD principal. Missing amounts are excluded.',
-              'Le chiffre d’affaires est mesuré séparément. Le volume utilise le montant historique positif en USD, puis la référence USD, puis le principal initial en USD. Les montants inconnus sont exclus.'
-            )}
-          </small>
-        </>
-      )}
+        ) : (
+          <>
+            <p>
+              {t(
+                'Keep volumes separate. A deposit and a purchase can use the same funds.',
+                'Gardez les volumes séparés. Un dépôt et un achat peuvent utiliser les mêmes fonds.'
+              )}
+            </p>
+            <Table
+              caption={product}
+              headers={[
+                product,
+                report.period ? t('Users', 'Utilisateurs') : t('Users now', 'Utilisateurs actuels'),
+                dates?.prior || t('Previous 30 days', '30 jours précédents'),
+                t('Both periods', 'Les deux périodes'),
+                t('Became inactive', 'Devenus inactifs'),
+                t('Completed', 'Réussites'),
+                t('Failed', 'Échecs'),
+                t('Recorded volume', 'Volume enregistré')
+              ]}
+              rows={report.products.map((r) => [
+                action(r.action),
+                ...['users', 'previous_users', 'retained', 'lapsed', 'completed', 'failed'].map((k) => n(r[k])),
+                <span key="usd">
+                  {r.principal_usd == null ? '—' : usd.format(r.principal_usd)}
+                  <small>
+                    {n(r.missing_usd)} {t('missing USD', 'sans montant USD')}
+                  </small>
+                </span>
+              ])}
+            />
+            <small>
+              {t(
+                'Revenue is measured separately. Volume uses the positive historical USD amount, then the USD reference, then the original USD principal. Missing amounts are excluded.',
+                'Le chiffre d’affaires est mesuré séparément. Le volume utilise le montant historique positif en USD, puis la référence USD, puis le principal initial en USD. Les montants inconnus sont exclus.'
+              )}
+            </small>
+          </>
+        )}
+      </details>
     </section>
   );
 }

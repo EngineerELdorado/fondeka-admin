@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { decisionCohort, fundingTargets, signupSummary } from '@/lib/growth-journeys';
 import { Dialog, useGrowth } from './shared';
-import { Bar, Rate, useEvidence } from './Evidence';
+import { useEvidence } from './Evidence';
 import { GrowthInfo } from './GrowthInfo';
 import { JourneyFacts, useJourney } from './Journeys';
 import { Funding, Signups } from './JourneyCharts';
 import { VersionCoverage } from './VersionCoverage';
 import s from './growth.module.css';
-import d from './diagnostics.module.css';
+import { BreakdownRing, ChartIcon, ChartTitle, SignupFlow } from './GrowthCharts';
+import c from './charts.module.css';
 
 function JourneyStatus({ query, cohort }) {
   const { t } = useGrowth();
@@ -59,20 +60,44 @@ function DecisionEvidence({ kind, params, countries, signup, funding, close }) {
   );
 }
 
-function Metric({ label, value, base }) {
+function FundingRecovery({ failed }) {
+  const { t, n } = useGrowth();
+  const { ratio } = useEvidence();
+  const items = [
+    { key: 'funded', value: failed.recovered, label: t('Funded', 'Rechargés'), tone: 'sea' },
+    { key: 'unfunded', value: failed.no_success_7d, label: t('Unfunded', 'Sans recharge'), tone: 'coral' },
+    { key: 'pending', value: failed.pending, label: t('Pending', 'En attente'), tone: 'gold' },
+    { key: 'unknown', value: failed.timing_unknown, label: t('Undated', 'Sans date'), tone: 'slate' }
+  ];
+  if (failed.in_follow_up)
+    items.push({
+      key: 'observing',
+      value: failed.in_follow_up,
+      label: t('Still observing', 'Observation en cours'),
+      tone: 'sky'
+    });
   return (
-    <div className={d.step}>
-      <div>
-        <span>{label}</span>
-        <Rate value={value} base={base} />
-      </div>
-      <Bar value={value} total={base} />
+    <div className={c.after}>
+      <b>
+        {t('7 days after a failed first attempt', '7 jours après un premier échec')} · {n(failed.accounts)}
+        <GrowthInfo term="fundingRecovery" label={t('Funding recovery', 'Reprise des recharges')} />
+      </b>
+      {failed.accounts ? (
+        <BreakdownRing
+          items={items}
+          total={failed.accounts}
+          center={ratio(failed.recovered, failed.accounts)}
+          caption={items[0].label}
+        />
+      ) : (
+        <small>{t('No baseline', 'Aucune référence')}</small>
+      )}
     </div>
   );
 }
 
 export function WeeklyDecisions({ filter, period }) {
-  const { t, n, date } = useGrowth();
+  const { t, n } = useGrowth();
   const { ratio, fraction } = useEvidence();
   const [detail, open] = useState(null);
   const countries = filter.countries || [];
@@ -86,8 +111,8 @@ export function WeeklyDecisions({ filter, period }) {
   const customers = registrations.mature.length ? signupSummary(registrations.mature) : null;
   const targets = attempts.mature.length ? fundingTargets(attempts.mature) : null;
   const link = (kind, text) => (
-    <button type="button" className={s.link} onClick={() => open(kind)}>
-      {text} →
+    <button type="button" className={c.action} onClick={() => open(kind)}>
+      {text} <ChartIcon kind="arrow" />
     </button>
   );
   if (signup.error && funding.error)
@@ -125,123 +150,135 @@ export function WeeklyDecisions({ filter, period }) {
             t(' · Other filters apply below', ' · Autres filtres appliqués plus bas')}
         </small>
       </div>
-      <div className={s.card + ' ' + d.outcome}>
-        <div className={d.headline}>
-          <div>
-            <h3>
-              {t('First successful use within seven days of signup', 'Première réussite dans les sept jours après inscription')}
-            </h3>
-            {customers ? (
-              <div className={s.row}>
-                <strong>{ratio(customers.activated, customers.signups)}</strong>
-                <small>
-                  {fraction(customers.activated, customers.signups)} {t('signups', 'inscriptions')}
-                  {!period && (
-                    <>
-                      {' · '}
-                      {registrations.weekCount} {registrations.weekCount === 1 ? t('week', 'semaine') : t('weeks', 'semaines')}
-                    </>
-                  )}
-                </small>
-              </div>
-            ) : (
-              <JourneyStatus query={signup} cohort={registrations} />
-            )}
-          </div>
-          {customers && (
-            <>
-              <Metric label={t('Made an attempt', 'Ont essayé')} value={customers.attempted} base={customers.signups} />
-              <Metric
-                label={t('Succeeded after attempting', 'Réussite après tentative')}
-                value={customers.activated}
-                base={customers.attempted}
-              />
-            </>
-          )}
-        </div>
-        <JourneyFacts
-          report={signup.data}
-          params={params}
-          kind="signups"
-          rows={customers ? registrations.mature : registrations.selected}
-          week={customers ? 'complete' : ''}
-        />
-      </div>
-      <div className={d.decisions}>
-        <article className={s.card}>
+      <div className={c.decisions}>
+        <article className={s.card + ' ' + c.decision}>
           <div className={s.between}>
-            <span className={d.team}>{t('Product', 'Produit')}</span>
-            {registrations.selected.length > 0 && link('signups', t('Signup steps', 'Étapes'))}
+            <ChartTitle kind="signup">{t('Signup activation', 'Activation après inscription')}</ChartTitle>
+            <span className={c.owner}>{t('Product', 'Produit')}</span>
           </div>
-          <h3>{t('Before the first transaction', 'Avant la première transaction')}</h3>
-          {customers && (
-            <div className={d.figures}>
-              <div>
-                <span>{t('No recorded attempt', 'Sans tentative enregistrée')}</span>
-                <b>{n(customers.no_attempt_7d)}</b>
+          {customers ? (
+            <>
+              <div className={c.headline}>
+                <strong>{ratio(customers.activated, customers.signups)}</strong>
+                <div>
+                  {t('First success in 7 days', 'Première réussite sous 7 jours')}
+                  <GrowthInfo
+                    term="signupActivation"
+                    label={t(
+                      'First successful use within seven days of signup',
+                      'Première réussite dans les sept jours après inscription'
+                    )}
+                  />
+                  <small>
+                    {fraction(customers.activated, customers.signups)} {t('signups', 'inscriptions')}
+                  </small>
+                </div>
               </div>
-              <div>
+              <SignupFlow summary={customers} />
+              <div className={c.support}>
                 <span>
-                  {t('App coverage', 'Couverture de l’application')}
+                  {t('No attempt', 'Sans essai')} <b>{n(customers.no_attempt_7d)}</b>
+                </span>
+                <span>
+                  {t('App coverage', 'Couverture de l’application')} <b>{ratio(customers.instrumented, customers.signups)}</b>
                   <GrowthInfo term="coverage" label={t('App coverage', 'Couverture de l’application')} />
                 </span>
-                <Rate value={customers.instrumented} base={customers.signups} />
               </div>
+            </>
+          ) : (
+            <div>
+              <small>{t('Before the first transaction', 'Avant la première transaction')}</small>
+              <JourneyStatus query={signup} cohort={registrations} />
             </div>
           )}
-          <small>
-            {t(
-              'Check coverage by version, then trace Mobile Money from home to confirmation. If only attempts rise, inspect the next step.',
-              'Vérifiez la couverture avant de suivre Mobile Money de l’accueil à la confirmation. Si seuls les essais augmentent, examinez la suite de l’envoi.'
-            )}
-          </small>
-          <footer>{link('versions', t('Compare app versions', 'Comparer les versions'))}</footer>
+          <footer>
+            {registrations.selected.length > 0 && link('signups', t('Signup steps', 'Étapes'))}
+            {link('versions', t('Compare app versions', 'Comparer les versions'))}
+          </footer>
         </article>
-        <article className={s.card}>
+        <article className={s.card + ' ' + c.decision}>
           <div className={s.between}>
-            <span className={d.team}>{t('Operations', 'Opérations')}</span>
-            {funding.data && (
-              <small>
-                {t('As of', 'Données au')} · {date(funding.data.asOf)}
-              </small>
-            )}
+            <ChartTitle kind="wallet">{t('First wallet funding', 'Première recharge')}</ChartTitle>
+            <span className={c.owner}>{t('Operations', 'Opérations')}</span>
           </div>
-          <h3>{t('First wallet funding', 'Première recharge')}</h3>
           {targets ? (
-            <div className={d.figures}>
-              <div>
-                <span>{t('Funded on the first attempt', 'Réussite au premier essai')}</span>
-                <Rate value={targets.all.succeeded_first} base={targets.all.accounts} />
+            <>
+              <div className={c.headline}>
+                <strong>{ratio(targets.all.succeeded_first, targets.all.accounts)}</strong>
+                <div>
+                  {t('Funded on the first attempt', 'Réussite au premier essai')}
+                  <GrowthInfo term="firstFunding" label={t('First wallet funding', 'Première recharge')} />
+                  <small>
+                    {fraction(targets.all.succeeded_first, targets.all.accounts)} {t('accounts', 'comptes')}
+                  </small>
+                </div>
               </div>
-              <div>
-                <span>
-                  {t(
-                    'Funded within seven days after a failed first attempt',
-                    'Recharge réussie sous sept jours après un premier échec'
-                  )}
-                </span>
-                <Rate value={targets.failed.recovered} base={targets.failed.accounts} />
-              </div>
-              <small>
-                {t('After failure', 'Après échec')} · {n(targets.failed.no_success_7d)} {t('unfunded', 'sans réussite')} ·{' '}
-                {n(targets.failed.pending)} {t('pending', 'en attente')} · {n(targets.failed.timing_unknown)}{' '}
-                {t('undated', 'sans date')}
-              </small>
-            </div>
+              <FundingRecovery failed={targets.failed} />
+            </>
           ) : (
             <JourneyStatus query={funding} cohort={attempts} />
           )}
-          <small>
-            {t(
-              'Start at the first funding attempt, regardless of signup. Check timeouts and missing approvals by route.',
-              'À partir du premier essai de recharge, quelle que soit l’inscription. Vérifiez les circuits en échec, les délais et les autorisations.'
-            )}
-          </small>
           {attempts.selected.length > 0 && (
             <footer>{link('funding', t('Inspect funding routes', 'Examiner les circuits'))}</footer>
           )}
         </article>
       </div>
+      {(signup.data || funding.data) && (
+        <details className={c.notes}>
+          <summary>{t('Cohort dates and definitions', 'Dates et définitions des cohortes')}</summary>
+          {signup.data && (
+            <div>
+              <b>
+                {t(
+                  'First successful use within seven days of signup',
+                  'Première réussite dans les sept jours après inscription'
+                )}
+              </b>
+              <JourneyFacts
+                report={signup.data}
+                params={params}
+                kind="signups"
+                rows={customers ? registrations.mature : registrations.selected}
+                week={customers ? 'complete' : ''}
+              />
+              {customers && (
+                <small>
+                  {t('App coverage', 'Couverture de l’application')} · {fraction(customers.instrumented, customers.signups)}
+                </small>
+              )}
+              <small>
+                {t(
+                  'Check coverage by app version, then trace Mobile Money from home to confirmation.',
+                  'Vérifiez la couverture par version puis suivez Mobile Money de l’accueil à la confirmation.'
+                )}
+              </small>
+            </div>
+          )}
+          {funding.data && (
+            <div>
+              <b>
+                {t(
+                  'Funded within seven days after a failed first attempt',
+                  'Recharge réussie sous sept jours après un premier échec'
+                )}
+              </b>
+              <JourneyFacts
+                report={funding.data}
+                params={params}
+                kind="funding"
+                rows={targets ? attempts.mature : attempts.selected}
+                week={targets ? 'complete' : ''}
+              />
+              <small>
+                {t(
+                  'Start at the first funding attempt, regardless of signup. Check timeouts and missing approvals by route.',
+                  'À partir du premier essai de recharge, quelle que soit l’inscription. Vérifiez les délais et les autorisations par circuit.'
+                )}
+              </small>
+            </div>
+          )}
+        </details>
+      )}
       {detail && <DecisionEvidence kind={detail} {...{ params, countries, signup, funding }} close={() => open(null)} />}
     </section>
   );

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { growthAccess, withSignal, withoutCriterion, intentStore, reportMonths } from '@/lib/growth';
 import { commerceTabKey } from '@/lib/commerce-review';
@@ -20,6 +20,8 @@ import { UserExport } from './UserExport';
 import { Automation } from './Automation';
 import { Campaigns } from './Campaigns';
 import s from './growth.module.css';
+import c from './charts.module.css';
+import { ChartIcon } from './GrowthCharts';
 
 function Workspace({ actor }) {
   const { t, n } = useGrowth();
@@ -82,6 +84,19 @@ function Workspace({ actor }) {
     else setView('audience');
   }
   const activeTab = users || view === 'draft' ? 'campaigns' : view;
+  const tabsRef = useRef(null);
+  useEffect(() => {
+    const strip = tabsRef.current;
+    const active = strip.querySelector('[aria-selected=true]');
+    function centerTab() {
+      if (active && strip.scrollWidth > strip.clientWidth) {
+        strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
+      }
+    }
+    centerTab();
+    window.addEventListener('resize', centerTab);
+    return () => window.removeEventListener('resize', centerTab);
+  }, [activeTab]);
   function created(id) {
     setSelected(id);
     setView('campaigns');
@@ -124,7 +139,7 @@ function Workspace({ actor }) {
   }
   const showReports = !automation && !campaign && !audience && !experiment && !journeys;
   return (
-    <div className={s.workspace}>
+    <div className={s.workspace + ' ' + c.palette}>
       <header className={s.between}>
         <div className={s.pageTitle}>
           <h1>{t('Growth Analysis', 'Analyse de la croissance')}</h1>
@@ -200,27 +215,43 @@ function Workspace({ actor }) {
           </div>
         )}
       </header>
-      <nav className={s.tabs} aria-label={t('Growth views', 'Vues de croissance')} role="tablist">
-        {Object.entries(tabs).map(([key, title]) => {
-          const current = activeTab === key;
-          return (
-            <button
-              type="button"
-              role="tab"
-              id={'growth-' + key}
-              key={key}
-              aria-selected={current}
-              tabIndex={current ? 0 : -1}
-              aria-controls="growth-panel"
-              onClick={() => setView(key)}
-              onKeyDown={(e) => commerceTabKey(e, Object.keys(tabs), key, setView)}
-            >
-              {title}
-              {!period && key === 'ideas' && report?.ideas.length > 0 && <span>{report.ideas.length}</span>}
-            </button>
-          );
-        })}
-      </nav>
+      <div className={s.navigation}>
+        <nav ref={tabsRef} className={s.tabs} aria-label={t('Growth views', 'Vues de croissance')} role="tablist">
+          {Object.entries(tabs).map(([key, title]) => {
+            const current = activeTab === key;
+            return (
+              <button
+                type="button"
+                role="tab"
+                id={'growth-' + key}
+                key={key}
+                aria-selected={current}
+                tabIndex={current ? 0 : -1}
+                aria-controls="growth-panel"
+                onClick={() => setView(key)}
+                onKeyDown={(e) => commerceTabKey(e, Object.keys(tabs), key, setView)}
+              >
+                {title}
+                {!period && key === 'ideas' && report?.ideas.length > 0 && <span>{report.ideas.length}</span>}
+              </button>
+            );
+          })}
+        </nav>
+        <div className={s.viewMenu}>
+          <ChartIcon kind="down" />
+          <select
+            aria-label={t('All Growth views', 'Toutes les vues de croissance')}
+            value={activeTab}
+            onChange={(e) => setView(e.target.value)}
+          >
+            {Object.entries(tabs).map(([key, title]) => (
+              <option key={key} value={key}>
+                {title}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
       <div className={s.stack} role="tabpanel" aria-labelledby={'growth-' + activeTab} id="growth-panel">
         {weekly && <WeeklyDecisions key={decisionRevision} filter={filter} period={period} />}
         {weekly && diagnostics.error && (

@@ -1,6 +1,15 @@
 .choices,.stats,.columns{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem}
 .choices button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
-.choices button[aria-pressed=true] b:after{content:'✓'}
+.choices button {display:flex;align-items:center;gap:.7rem;line-height:1.28}
+.choices button svg {flex:none;color:var(--accent)}
+.columns h3+div{margin-top:.75rem}
+.signup{display:grid;align-items:center;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);gap:1.5rem;}
+.signupRates{display:grid;gap:.85rem;padding:1rem;border-radius:.72rem;background:var(--bg)}
+.signupRates b{font-size:1.45rem;letter-spacing:-.03em}
+@media(max-width:780px){
+ .signup{grid-template-columns:minmax(0,1fr);gap:1rem;}
+ .signupRates{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .form,.selectors{display:flex;align-items:flex-end;flex-wrap:wrap;gap:.8rem;padding-bottom:1rem;border-bottom:1px solid var(--border)}
 .form>div,.form>label,.selectors label{flex:1 1 11rem;min-width:0;max-width:15rem}
 .form>div,.form>label{align-self:stretch;grid-template-rows:auto 1fr}
@@ -42,9 +51,8 @@
  .counts>div{grid-template-columns:minmax(0,1.7fr) minmax(0,.75fr) minmax(2rem,auto)}
 }
 @media(max-width:600px){
- .choices{grid-template-columns:minmax(0,1fr);gap:.35rem}
- .choices button{font-size:.84rem}
- .choices small{display:none}
+ .choices{gap:.4rem}
+ .choices button{font-size:.78rem;gap:.4rem}
  .form{gap:.6rem}
  .form button{font-size:.86rem}
  .form>div,.form>label{flex-basis:43%;font-size:.77rem}

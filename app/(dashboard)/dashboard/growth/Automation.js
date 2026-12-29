@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { checkedSummary, orderedRules } from '@/lib/growth-automation';
 import { growth, ReadState, useRead } from './shared';
+import { StackedCounts } from './GrowthCharts';
 import { GrowthInfo } from './GrowthInfo';
 import { Channels, State, useAutomationLabels } from './AutomationFacts';
 import { AutomationEditor } from './AutomationEditor';
@@ -14,10 +15,12 @@ async function summary(signal) {
 
 function Progress({ data }) {
   const { t, date, n } = useAutomationLabels();
+  const active = [
+    { key: 'first', tone: 'sky', label: t('First-time', 'Nouveaux actifs'), value: data.first },
+    { key: 'retained', tone: 'sea', label: t('Retained', 'Fidélisés'), value: data.retained },
+    { key: 'returned', tone: 'violet', label: t('Returning', 'Réactivés'), value: data.returned }
+  ];
   const metrics = [
-    ['first', t('First-time', 'Nouveaux actifs')],
-    ['retained', t('Retained', 'Fidélisés')],
-    ['returned', t('Returning', 'Réactivés')],
     ['lapsed', t('Lapsed', 'Devenus inactifs')],
     ['optedIn', t('Opted in now', 'Consentements actuels')]
   ];
@@ -51,15 +54,18 @@ function Progress({ data }) {
           <b style={{ left: data.targetPercent + '%' }} />
         </div>
       </div>
-      <div className={a.stats}>
-        {metrics.map(([key, title]) => (
-          <div key={key}>
-            <small>
-              {title} {key === 'optedIn' && <GrowthInfo term="AUTOMATION_OPTED_IN" label={title} />}
-            </small>
-            <b>{n(data[key])}</b>
-          </div>
-        ))}
+      <div className={a.breakdown}>
+        <StackedCounts items={active} total={data.active} />
+        <div className={a.stats}>
+          {metrics.map(([key, title]) => (
+            <div key={key}>
+              <small>
+                {title} {key === 'optedIn' && <GrowthInfo term="AUTOMATION_OPTED_IN" label={title} />}
+              </small>
+              <b>{n(data[key])}</b>
+            </div>
+          ))}
+        </div>
       </div>
       <details>
         <summary>{t('How people are counted', 'Mode de calcul')}</summary>
@@ -107,13 +113,17 @@ function Strategies({ summary, open }) {
               <span className={a.rank}>{i + 1}</span>
               <div className={a.ruleTitle}>
                 <b>{name(key)}</b>
-                <small>{audience(key)}</small>
+                <details>
+                  <summary>{t('Who qualifies?', 'Qui est éligible ?')}</summary>
+                  <small>{audience(key)}</small>
+                  <small>{goal(key, info)}</small>
+                </details>
               </div>
               <div className={a.route}>
                 <small>
                   {rule.markets.length ? rule.markets.join(' · ') : t('No countries', 'Aucun pays')} · {name(info.topic)}
                 </small>
-                {rule.channels.length ? <Channels rule={rule} info={info} /> : <small>{goal(key, info)}</small>}
+                {rule.channels.length ? <Channels rule={rule} info={info} /> : <small>{t('No channels', 'Aucun canal')}</small>}
               </div>
               <div className={a.manage}>
                 {rule.enabled && !policy.enabled ? (

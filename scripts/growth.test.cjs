@@ -450,6 +450,7 @@ test('filter edits stay local until the operator applies them', async () => {
     props: { filter: { signals: ['DECLINING'] }, catalog, markets: [], apply: (value) => applied.push(value) },
     modules: {
       './GrowthInfo': { GrowthInfo: 'growth-info' },
+      './GrowthCharts': { ActivityChange: 'activity-change' },
       '@/lib/growth-diagnostics': await diagnostics,
       './shared': {
         useGrowth: () => ({ locale: 'en', t: (en) => en, label: (code) => code }),
@@ -501,6 +502,7 @@ test('Growth explains the change in active accounts and uses the right base for 
     props: { report },
     modules: {
       './GrowthInfo': { GrowthInfo: 'growth-info' },
+      './GrowthCharts': { ActivityChange: 'activity-change' },
       '@/lib/growth-diagnostics': await diagnostics,
       './shared': {
         useGrowth: () => ({
@@ -1147,6 +1149,8 @@ test('weekly decisions keep biller pilots out of the main view and the unavailab
       './Evidence': { useEvidence: () => ({}) },
       './GrowthInfo': {},
       './JourneyCharts': {},
+      './GrowthCharts': { ChartTitle: 'h3', ChartIcon: 'svg' },
+      './charts.module.css': {},
       './VersionCoverage': {},
       './growth.module.css': {},
       './diagnostics.module.css': {}
@@ -1452,4 +1456,89 @@ test('automation review saves only the confirmed change and retries an uncertain
   await view.flush();
   assert.deepEqual(requests[2], { strategy: null, body: { expectedVersion: 1, cooldownDays: 15 }, key: '2' });
   assert.equal(saves.at(-1).enabled, false);
+});
+
+function growthChart(exportName, props) {
+  const ratio = (value, total) => (total > 0 ? (value / total) * 100 + '%' : 'No baseline');
+  const ui = { t: (en) => en, n: (value) => String(value ?? '—'), month: String, rate: ratio };
+  return mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/GrowthCharts.js'), {
+    exportName,
+    props,
+    modules: {
+      './shared': { useGrowth: () => ui },
+      './Evidence': { useEvidence: () => ({ ratio }) },
+      './charts.module.css': {}
+    }
+  });
+}
+
+test('signup funnel uses step denominators and withholds conversion rates for provisional cohorts', async () => {
+  const props = { summary: { signups: 200, attempted: 80, activated: 20 }, complete: true };
+  const flow = await growthChart('SignupFlow', props);
+  assert.match(flow.text(), /40% of signups.*25% of attempts/);
+  props.complete = false;
+  await flow.flush();
+  assert.doesNotMatch(flow.text(), /%/);
+  assert.match(flow.text(), /Successful20/);
+  props.complete = true;
+  props.summary = { signups: 0, attempted: 0, activated: 0 };
+  await flow.flush();
+  assert.match(flow.text(), /No baseline/);
+  assert.equal(flow.nodes().some((node) => node.type === 'path'), false);
+  flow.unmount();
+});
+
+test('outcome charts keep unknowns and draw proportions only when counts add up', async () => {
+  const items = [
+    { key: 'funded', label: 'Funded', tone: 'sea', value: 30 },
+    { key: 'pending', label: 'Pending', tone: 'gold', value: 10 }
+  ];
+  const props = { items, total: 40, center: '75%', caption: 'Funded' };
+  const ring = await growthChart('BreakdownRing', props);
+  const stack = await growthChart('StackedCounts', props);
+  const slices = () => ring.nodes().filter((node) => node.props.strokeDasharray);
+  assert.equal(slices().length, 2);
+  assert.equal(stack.nodes().filter((node) => node.props.style?.flex).length, 2);
+  await ring.click('Pending10');
+  assert.match(ring.text(), /^25%Pending/);
+  for (const value of [null, 8]) {
+    items[1].value = value;
+    await ring.flush();
+    await stack.flush();
+    assert.equal(slices().length, 0);
+    assert.equal(stack.nodes().filter((node) => node.props.style?.flex).length, 0);
+    assert.match(ring.text(), /Pending/);
+  }
+  ring.unmount();
+  stack.unmount();
+});
+
+test('the monthly trend breaks at missing observations and allows inspection of a zero month', async () => {
+  const chart = await growthChart('MonthlyChart', {
+    metric: 'active',
+    title: 'Active',
+    data: [
+      { month: '2026-01', active: 0 },
+      { month: '2026-02', active: null },
+      { month: '2026-03', active: 7 }
+    ]
+  });
+  const slider = () => chart.nodes().find((node) => node.type === 'input').props;
+  assert.equal(chart.nodes().filter((node) => node.type === 'g').length, 2);
+  assert.equal(slider()['aria-valuetext'], '2026-03 · 7 Active');
+  slider().onChange({ target: { value: '1' } });
+  await chart.flush();
+  assert.equal(slider()['aria-valuetext'], '2026-02 · — Active');
+  slider().onChange({ target: { value: '0' } });
+  await chart.flush();
+  assert.equal(slider()['aria-valuetext'], '2026-01 · 0 Active');
+  chart.unmount();
+});
+
+test('failure categories add across routes while unavailable categories stay unknown', async () => {
+  const { attemptTotals } = await diagnostics;
+  const result = attemptTotals([{ timeout: 1, authentication: 0, unavailable: 2 }, { timeout: 8, authentication: 0 }]);
+  assert.equal(result.timeout, 9);
+  assert.equal(result.authentication, 0);
+  assert.equal(result.unavailable, null);
 });

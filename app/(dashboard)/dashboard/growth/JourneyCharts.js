@@ -13,6 +13,7 @@ import {
   signupSummary,
   shiftDay
 } from '@/lib/growth-journeys';
+import { SignupFlow, StackedCounts } from './GrowthCharts';
 import { SocodeeHold } from './SocodeeHold';
 import { Table, useGrowth, Dialog } from './shared';
 import { Bar, Rate, useEvidence } from './Evidence';
@@ -192,6 +193,17 @@ export function Breakdown({ rows, caption, headers, cells, detail }) {
   );
 }
 
+const fundingColors = {
+  succeeded_first: 'pine',
+  recovered_same_route: 'sea',
+  recovered_other_route: 'sky',
+  recovered_unknown_route: 'violet',
+  no_success_7d: 'coral',
+  pending: 'gold',
+  timing_unknown: 'slate',
+  in_follow_up: 'sea-light'
+};
+
 function FundingStats({ summary: a, failedOnly }) {
   const { n, t } = useGrowth();
   const { ratio, fraction } = useEvidence();
@@ -222,7 +234,10 @@ function FundingStats({ summary: a, failedOnly }) {
       <div className={j.columns}>
         <div>
           <h3>{t('Funding outcomes', 'Résultats de recharge')}</h3>
-          <Counts keys={fundingOutcomes} values={a} total={a.accounts} />
+          <StackedCounts
+            total={a.accounts}
+            items={fundingOutcomes.map((key) => ({ key, label: t(...names[key]), tone: fundingColors[key], value: a[key] }))}
+          />
         </div>
         <div>
           <h3>{t('Further activity', 'Activité ultérieure')}</h3>
@@ -356,38 +371,25 @@ export function Funding({ rows, facts, decision = false, period }) {
 
 function SignupStats({ summary: a }) {
   const { n, t } = useGrowth();
-  const { ratio } = useEvidence();
   return (
     <>
-      <Summary
-        complete={a.complete}
-        items={[
-          [t('Signups', 'Inscriptions'), n(a.signups)],
-          [t('Attempted', 'Tentative'), n(a.attempted)],
-          [
-            t('Activated', 'Activés'),
-            n(a.activated),
-            a.complete ? ratio(a.activated, a.signups) + (a.signups ? ' ' + t('of signups', 'des inscrits') : '') : null
-          ],
-          [
-            t('App coverage', 'Couverture de l’application'),
-            ratio(a.instrumented, a.signups),
-            n(a.instrumented) + ' / ' + n(a.signups)
-          ]
-        ]}
-      />
-      {a.complete && (
-        <div className={j.columns}>
-          <div className={s.between}>
-            <b>{t('Attempted after signup', 'Tentative après inscription')}</b>
-            <Rate value={a.attempted} base={a.signups} />
-          </div>
-          <div className={s.between}>
-            <b>{t('Successful among those who attempted', 'Réussite parmi les comptes ayant essayé')}</b>
-            <Rate value={a.activated} base={a.attempted} />
+      <div className={j.signup}>
+        <SignupFlow summary={a} complete={a.complete} />
+        <div className={j.signupRates}>
+          {a.complete ? (
+            <div>
+              <small>{t('7-day activation', 'Activation en 7 jours')}</small>
+              <Rate value={a.activated} base={a.signups} />
+            </div>
+          ) : (
+            <small>{t('Provisional counts · Still observing', 'Chiffres provisoires · Observation en cours')}</small>
+          )}
+          <div>
+            <small>{t('App coverage', 'Couverture de l’application')}</small>
+            <Rate value={a.instrumented} base={a.signups} />
           </div>
         </div>
-      )}
+      </div>
       <div className={j.columns}>
         <div>
           <h3>{t('Transaction evidence', 'Transactions observées')}</h3>

@@ -15,49 +15,117 @@ import { useGrowth, Table } from './shared';
 import { Bar, Evidence, Rate, RouteName, useEvidence } from './Evidence';
 import s from './growth.module.css';
 import d from './diagnostics.module.css';
+import { ChartIcon, ChartTitle, Measure } from './GrowthCharts';
+import c from './charts.module.css';
 
-function WeeklyMetrics({ routes, complete }) {
+function WeeklyMetrics({ routes, complete, filterReason }) {
   const { t, n } = useGrowth();
-  const { ratio, fraction } = useEvidence();
+  const { title, ratio, fraction } = useEvidence();
   const a = attemptTotals(routes);
-  const items = [
-    ['failed', t('Failed first attempts', 'Premiers essais échoués'), a.failed, a.attempts, a.prior_failed],
-    ['pending', t('Pending first attempts', 'Premiers essais en attente'), a.pending, a.attempts],
-    ['completed', t('Completed first attempts', 'Premiers essais réussis'), a.completed, a.attempts, a.prior_completed],
-    ['recovery', t('Recovered in 7 days', 'Rétablis en 7 jours'), a.prior_recovered_7d, a.prior_failed]
-  ];
+  const breakdown = reasons.filter((key) => a[key] > 0).sort((aKey, bKey) => a[bKey] - a[aKey]);
+  const missing = reasons.some((key) => a[key] == null);
+  const current = t('Current period', 'Période étudiée');
+  const previous = t('Prior period', 'Période précédente');
   return (
-    <section className={d.metrics}>
-      {items.map(([tone, name, value, total, prior]) => (
-        <div key={tone} data-tone={tone}>
-          <b>
-            {name}
-            <GrowthInfo term={tone} label={name} />
-          </b>
-          <div className={s.between}>
-            <strong>{n(value)}</strong>
-            <span>{tone === 'recovery' && !complete ? t('Still observing', 'Observation en cours') : ratio(value, total)}</span>
-          </div>
-          {(tone !== 'recovery' || complete) && <Bar value={value} total={total} tone={tone} />}
+    <div className={c.decisions}>
+      <section className={s.card}>
+        <div className={s.between}>
+          <ChartTitle kind="attempts">{t('First attempts', 'Premiers essais')}</ChartTitle>
           <small>
-            {tone === 'recovery'
-              ? t('of ' + n(total) + ' prior failures', 'sur ' + n(total) + ' échecs précédents')
-              : t('of ' + n(total) + ' attempts', 'sur ' + n(total) + ' essais')}
-          </small>
-          <small>
-            {tone === 'pending'
-              ? t('Outcome still open', 'Résultat encore inconnu')
-              : tone === 'recovery'
-                ? t('Unknown recovery', 'Reprise incertaine') + ' · ' + n(a.prior_recovery_unknown)
-                : t('Prior period', 'Période précédente') +
-                  ' · ' +
-                  fraction(prior, a.prior_attempts) +
-                  ' · ' +
-                  ratio(prior, a.prior_attempts)}
+            {n(a.attempts)} {t('attempts', 'essais')}
           </small>
         </div>
-      ))}
-    </section>
+        <div className={c.pairs}>
+          <div className={c.keys}>
+            <span>{current}</span>
+            <span>{previous}</span>
+          </div>
+          {[
+            [t('Failed', 'Échecs'), a.failed, a.prior_failed, 'coral'],
+            [t('Completed', 'Réussites'), a.completed, a.prior_completed, 'sea']
+          ].map(([label, latest, prior, tone]) => (
+            <div className={c.pair} key={tone}>
+              <b>{label}</b>
+              {[
+                [latest, a.attempts, tone, current],
+                [prior, a.prior_attempts, 'slate', previous]
+              ].map(([value, total, color, period]) => (
+                <div key={color}>
+                  <Measure value={value} total={total} tone={color} />
+                  <span>
+                    <span className={c.sr}>{period} </span>
+                    {fraction(value, total)}
+                  </span>
+                  <strong>{ratio(value, total)}</strong>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className={c.followup}>
+          <div>
+            <small>
+              {t('Pending', 'En attente')}
+              <GrowthInfo term="pending" label={t('Pending first attempts', 'Premiers essais en attente')} />
+            </small>
+            <b>{n(a.pending)}</b> · {ratio(a.pending, a.attempts)}
+          </div>
+          <div>
+            <small>
+              {t('Recovered in 7 days', 'Rétablis en 7 jours')}
+              <GrowthInfo term="recovery" label={t('Recovered in 7 days', 'Rétablis en 7 jours')} />
+            </small>
+            <b>{fraction(a.prior_recovered_7d, a.prior_failed)}</b> ·{' '}
+            {complete ? ratio(a.prior_recovered_7d, a.prior_failed) : t('Still observing', 'Observation en cours')}
+            <small>
+              {t('Prior failures', 'Échecs précédents')} · {n(a.prior_recovery_unknown)} {t('unknown', 'inconnus')}
+            </small>
+          </div>
+        </div>
+      </section>
+      <section className={s.card}>
+        <div className={s.between}>
+          <ChartTitle kind="reasons">{t('Failure reasons', 'Motifs d’échec')}</ChartTitle>
+          <small>
+            {n(a.failed)} {t('failures', 'échecs')}
+          </small>
+        </div>
+        {breakdown.length > 0 && (
+          <div className={c.reasonList}>
+            {breakdown.map((key) => (
+              <a
+                key={key}
+                href="#weekly-routes"
+                onClick={() => filterReason(key)}
+                aria-label={t('Show routes', 'Voir les circuits') + ' · ' + title(key) + ' · ' + n(a[key])}
+              >
+                <span>{title(key)}</span>
+                <Measure value={a[key]} total={a[breakdown[0]]} tone={key === 'unclassified' ? 'slate' : 'coral'} />
+                <b>{n(a[key])}</b>
+                <ChartIcon kind="arrow" />
+              </a>
+            ))}
+          </div>
+        )}
+        {missing ? (
+          <small>{t('Some reason counts are unavailable.', 'Certains motifs ne sont pas disponibles.')}</small>
+        ) : (
+          !breakdown.length && (
+            <p className={s.empty}>
+              {a.failed
+                ? t('No reasons recorded.', 'Aucun motif enregistré.')
+                : t('No failed first attempts.', 'Aucun premier essai échoué.')}
+            </p>
+          )
+        )}
+        {breakdown.length > 0 && (
+          <small>
+            {t('Choose a reason to filter routes.', 'Filtrez les circuits par motif.')}
+            <GrowthInfo term="failureReasons" label={t('Failure reasons', 'Motifs d’échec')} />
+          </small>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -168,26 +236,37 @@ function LocalFilters({ rows, values, change, habit }) {
   );
 }
 
-function RouteList({ routes, inspect }) {
+function RouteList({ routes, inspect, values, change, offset, setOffset }) {
   const { t, n } = useGrowth();
   const { title } = useEvidence();
-  const [values, setValues] = useState({});
-  const [offset, setOffset] = useState(0);
   const size = 4;
   const rows = narrowRows(routes, values).sort((a, b) => b.failed - a.failed || b.attempts - a.attempts);
   return (
-    <section className={s.card}>
+    <section id="weekly-routes" tabIndex={-1} className={s.card}>
       <div className={s.between}>
         <h2>{t('First attempts by route', 'Premiers essais par circuit')}</h2>
         <small>
           {n(rows.length)} {rows.length === 1 ? t('route', 'circuit') : t('routes', 'circuits')}
         </small>
       </div>
+      {values.reason && (
+        <div>
+          <button
+            className="btn-neutral btn-sm"
+            onClick={() => {
+              change({ ...values, reason: '' });
+              setOffset(0);
+            }}
+          >
+            {title(values.reason)} ×
+          </button>
+        </div>
+      )}
       <LocalFilters
         rows={routes}
         values={values}
         change={(next) => {
-          setValues(next);
+          change(next);
           setOffset(0);
         }}
       />
@@ -308,9 +387,10 @@ function Queue({ items, inspect, period }) {
                 </b>
               )}
               <div>{item.nextStep}</div>
-              <small>
-                {t('Uncertainty', 'Incertitude')} · {item.unknown}
-              </small>
+              <details>
+                <summary>{t('Uncertainty', 'Incertitude')}</summary>
+                <small>{item.unknown}</small>
+              </details>
             </div>
             <button className={s.link} type="button" onClick={() => inspect({ type, row, item })}>
               {t('View evidence', 'Voir les données')} →
@@ -380,6 +460,12 @@ function Habits({ habits, inspect }) {
 export function Weekly({ data, filtered }) {
   const { t, n, locale } = useGrowth();
   const [selection, inspect] = useState(null);
+  const [filters, setFilters] = useState({});
+  const [offset, setOffset] = useState(0);
+  function filterReason(reason) {
+    setFilters((current) => ({ ...current, reason }));
+    setOffset(0);
+  }
   const { latest, prior, boundary } = weekRanges(data.weekEndExclusive, locale, data.period);
   const complete = recoveryComplete(data.period, data.asOf);
   return (
@@ -399,28 +485,16 @@ export function Weekly({ data, filtered }) {
           <a href="#weekly-habits">{t('Product habits', 'Habitudes')} ↓</a>
         </div>
       </div>
-      <ReportFacts
-        asOf={data.asOf}
-        basis={
-          data.timing === 'ATTEMPT_CREATED_AND_COMPLETED_RECEIPT_UTC'
-            ? t('Attempt creation and receipt time (UTC)', 'Création de la tentative et date du reçu (UTC)')
-            : t('Unknown', 'Inconnue')
-        }
-        days={7}
-        observation={
-          data.period
-            ? complete
-              ? t('Prior period complete', 'Période précédente complète')
-              : t('Still observing', 'Observation en cours')
-            : t(
-                'Recovery · Prior week complete, latest still observing',
-                'Reprise · Semaine précédente complète, dernière en cours'
-              )
-        }
-      />
-      <WeeklyMetrics routes={data.firstAttempts} complete={complete} />
+      <WeeklyMetrics routes={data.firstAttempts} complete={complete} filterReason={filterReason} />
       <div className={d.investigation}>
-        <RouteList routes={data.firstAttempts} inspect={inspect} />
+        <RouteList
+          offset={offset}
+          setOffset={setOffset}
+          routes={data.firstAttempts}
+          inspect={inspect}
+          values={filters}
+          change={setFilters}
+        />
         <AccountHistory data={data.situations} />
       </div>
       <details className={s.card}>
@@ -434,6 +508,26 @@ export function Weekly({ data, filtered }) {
           )}{' '}
           <time dateTime={data.weekEndExclusive}>{boundary} UTC</time>
         </summary>
+        <ReportFacts
+          asOf={data.asOf}
+          basis={
+            data.timing === 'ATTEMPT_CREATED_AND_COMPLETED_RECEIPT_UTC'
+              ? t('Attempt creation and receipt time (UTC)', 'Création de la tentative et date du reçu (UTC)')
+              : t('Unknown', 'Inconnue')
+          }
+          days={7}
+          observation={
+            data.period
+              ? complete
+                ? t('Prior period complete', 'Période précédente complète')
+                : t('Still observing', 'Observation en cours')
+              : t(
+                  'Recovery · Prior week complete, latest still observing',
+                  'Reprise · Semaine précédente complète, dernière en cours'
+                )
+          }
+        />
+
         <p>
           {t(
             'Each account contributes its first recorded attempt per product. Retries and abandoned forms are excluded. Pending comes before failed in account history. Recovery tracks the same product on any route for 168 hours.',

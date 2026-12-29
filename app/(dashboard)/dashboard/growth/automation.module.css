@@ -82,3 +82,12 @@ label.check.check {cursor:pointer;min-height:2rem;}
   .stats {grid-template-columns:repeat(2,minmax(0,1fr));}
   .stats > div:last-child:nth-child(odd) {grid-column:1/-1;}
 }
+
+.breakdown{display:grid;grid-template-columns: minmax(0,1.9fr) minmax(0,1fr);align-items:center;gap:1.8rem;}
+.breakdown .stats{grid-template-columns:repeat(2,minmax(0,1fr));align-self:stretch;}
+.rules .ruleTitle details{padding:0;border:0}
+.rules .ruleTitle summary{font-size:.8rem}
+.rules .ruleTitle details small {margin-top:.3rem}
+@media(max-width:760px){
+ .breakdown{grid-template-columns:minmax(0,1fr);gap:.9rem;}
+}

@@ -3,6 +3,7 @@ import { useState, useCallback, useMemo } from 'react';
 import { cohortBounds, isJourneyReport, journeyParams, windowState, shiftDay } from '@/lib/growth-journeys';
 import { useGrowth, useRead, growth } from './shared';
 import { ReportPickers } from './ReportPickers';
+import { ChartIcon } from './GrowthCharts';
 import { ReportFacts } from './ReportFacts';
 import { Funding, Signups, Timing } from './JourneyCharts';
 import { VersionCoverage } from './VersionCoverage';
@@ -210,30 +211,18 @@ export function Journeys({ catalog, markets, showReport, range }) {
   const [kind, setKind] = useState('funding');
   const [period, setPeriod] = useState({ weeks: 8 });
   const cards = [
-    [
-      'funding',
-      t('First wallet funding', 'Première recharge'),
-      t('First attempt and later deposits', 'Premières recharges et suivantes')
-    ],
-    [
-      'signups',
-      t('First week after signup', 'Première semaine après inscription'),
-      t('Activation and app steps', 'Activation et étapes')
-    ],
-    [
-      'versions',
-      t('Mobile Money coverage by app version', 'Couverture Mobile Money par version de l’application'),
-      t('Event coverage', 'Couverture des événements')
-    ],
-    ['backtest', t('Bill reminder timing', 'Calendrier des rappels'), t('Personal vs 30 days', 'Personnalisé ou 30 jours')]
+    ['funding', 'wallet', t('First wallet funding', 'Première recharge')],
+    ['signups', 'signup', t('First week after signup', 'Première semaine après inscription')],
+    ['versions', 'phone', t('Mobile Money by version', 'Mobile Money par version')],
+    ['backtest', 'clock', t('Bill reminder timing', 'Calendrier des rappels')]
   ];
   return (
     <div className={s.stack}>
       <div className={j.choices} role="group" aria-label={t('Journeys', 'Parcours')}>
-        {cards.map(([id, name, description]) => (
+        {cards.map(([id, icon, name]) => (
           <button className={s.choice} key={id} type="button" aria-pressed={kind === id} onClick={() => setKind(id)}>
+            <ChartIcon kind={icon} />
             <b>{name}</b>
-            <small>{description}</small>
           </button>
         ))}
       </div>
