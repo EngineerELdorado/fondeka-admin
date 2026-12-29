@@ -7,7 +7,7 @@ import { JourneyFacts, useJourney } from './Journeys';
 import { Funding, Signups } from './JourneyCharts';
 import { VersionCoverage, VersionName } from './VersionCoverage';
 import s from './growth.module.css';
-import { BreakdownRing, ChartIcon, ChartTitle, Measure, SignupFlow } from './GrowthCharts';
+import { BreakdownRing, ChartIcon, ChartTitle, Measure, SignupFlow, StackedCounts } from './GrowthCharts';
 import c from './charts.module.css';
 
 function JourneyStatus({ query, cohort }) {
@@ -108,13 +108,35 @@ function MobileMoney({ steps, versions, cohort }) {
   );
 }
 
-function FundingRoutes({ rows }) {
+function firstAttemptItems({ succeeded_first: funded, statuses }, t) {
+  const items = [
+    { key: 'funded', label: t('Funded', 'Réussite'), value: funded, tone: 'sea' },
+    { key: 'failed', label: t('Failed', 'Échec'), value: statuses.FAILED, tone: 'coral' }
+  ];
+  if (statuses.PENDING)
+    items.push({ key: 'pending', label: t('Pending', 'En attente'), value: statuses.PENDING, tone: 'gold' });
+  if (statuses.CANCELED)
+    items.push({ key: 'canceled', label: t('Canceled', 'Annulation'), value: statuses.CANCELED, tone: 'slate' });
+  if (statuses.REFUNDED)
+    items.push({ key: 'refunded', label: t('Refunded', 'Remboursement'), value: statuses.REFUNDED, tone: 'violet' });
+  // A completion needs a dated receipt inside the seven-day window to count as first-attempt funding.
+  if (funded != null && statuses.COMPLETED > funded)
+    items.push({
+      key: 'unverified',
+      label: t('Late or undated', 'Hors délai ou sans date'),
+      value: statuses.COMPLETED - funded,
+      tone: 'sky'
+    });
+  return items;
+}
+
+export function FundingRoutes({ rows }) {
   const { t, n } = useGrowth();
   const { fraction, ratio } = useEvidence();
   const routes = congoFunding(rows);
   return (
     <div className={c.investigation}>
-      <b>{t('DR Congo · first wallet funding', 'RD Congo · première recharge')}</b>
+      <b>{t('DR Congo · first funding attempts', 'RD Congo · premières tentatives de recharge')}</b>
       {routes.length > 0 ? (
         routes.map(({ operator, provider, all, failed }) => (
           <div key={operator + provider}>
@@ -122,14 +144,19 @@ function FundingRoutes({ rows }) {
               <b>
                 {operator} · {provider || t('Unknown provider', 'Prestataire inconnu')}
               </b>
-              <span>
-                {fraction(failed.accounts, all.accounts)} {t('failed', 'échecs')} · {ratio(failed.accounts, all.accounts)}
-              </span>
+              <small>
+                {n(all.accounts)} {t('accounts', 'comptes')}
+              </small>
             </div>
-            <Measure value={failed.accounts} total={all.accounts} tone="coral" />
+            <StackedCounts
+              items={firstAttemptItems(all, t)}
+              total={all.accounts}
+              formatValue={(value) => (value == null ? '—' : `${n(value)} (${ratio(value, all.accounts)})`)}
+            />
             {failed.accounts > 0 && (
               <small>
-                {t('Funded in 7 days', 'Recharge sous 7 jours')} {fraction(failed.recovered, failed.accounts)} ·{' '}
+                {t('After failure', 'Après échec')} · {fraction(failed.recovered, failed.accounts)}{' '}
+                {t('funded in 7 days', 'rechargés sous 7 jours')} ·{' '}
                 {n(failed.no_success_7d)} {t('unfunded', 'sans recharge')} · {n(failed.pending)} {t('pending', 'en attente')} ·{' '}
                 {n(failed.timing_unknown)} {t('undated', 'sans date')} · {n(failed.provider_timeout)}{' '}
                 {t('timeouts', 'délais dépassés')}

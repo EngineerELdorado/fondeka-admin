@@ -271,7 +271,7 @@ function FundingStats({ summary: a, failedOnly }) {
 export function Funding({ rows, facts, decision = false, period }) {
   const { t, n } = useGrowth();
   const { selected, select, range, week } = useCohorts(rows, decision ? 'complete' : '', period);
-  const [result, setResult] = useState(decision && selected.some((row) => row.first_result === 'FAILED') ? 'FAILED' : '');
+  const [result, setResult] = useState('');
   const all = fundingSummary(selected);
   const visible = selected.filter((row) => !result || result === row.first_result);
   const failed = result === 'FAILED';
@@ -319,8 +319,9 @@ export function Funding({ rows, facts, decision = false, period }) {
               t('Week · market · operator · provider', 'Semaine · marché · opérateur · prestataire'),
               t('Window', 'Observation'),
               t('Accounts', 'Comptes'),
+              ...(!result ? [t('First-attempt success', 'Réussite initiale')] : []),
               !result
-                ? t('Failed first', 'Échec initial')
+                ? t('First-attempt failure', 'Échec initial')
                 : failed
                   ? t('Funded later', 'Recharge ultérieure')
                   : t('Later success', 'Réussite ultérieure'),
@@ -333,6 +334,9 @@ export function Funding({ rows, facts, decision = false, period }) {
               </div>,
               <Completion key="status" complete={a.complete} />,
               n(a.accounts),
+              ...(!result
+                ? [a.complete ? <Rate key="funded" value={a.succeeded_first} base={a.accounts} /> : n(a.succeeded_first)]
+                : []),
               !result ? (
                 <Rate key="first" value={a.statuses.FAILED} base={a.accounts} />
               ) : failed && a.recoveryRate != null ? (

@@ -1161,25 +1161,31 @@ test('timing compares equal anchors, rejects mismatches and separates empty from
     assert.equal(isJourneyReport('backtest', { ...data, rows: [personal, { ...fixed, ...patch }] }), false);
 });
 
-test('weekly decisions keep biller pilots out of the main view and the unavailable state', async () => {
-  const query = { data: { rows: [] } };
-  const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/WeeklyDecisions.js'), {
-    exportName: 'WeeklyDecisions',
-    props: { filter: {} },
+async function weeklyView(exportName, props, query) {
+  return mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/WeeklyDecisions.js'), {
+    exportName,
+    props,
     modules: {
       '@/lib/growth-journeys': await journeys,
-      './shared': { useGrowth: () => ({ t: (en) => en, date: String }) },
+      './shared': { useGrowth: () => ({ t: (en) => en, date: String, n: String }) },
       './Journeys': { useJourney: () => query, JourneyFacts: 'journey-facts' },
-      './Evidence': { useEvidence: () => ({}) },
+      './Evidence': {
+        useEvidence: () => ({ fraction: (a, b) => a + ' / ' + b, ratio: (a, b) => (100 * a) / b + '%' })
+      },
       './GrowthInfo': {},
       './JourneyCharts': {},
-      './GrowthCharts': { ChartTitle: 'h3', ChartIcon: 'svg' },
+      './GrowthCharts': { ChartTitle: 'h3', ChartIcon: 'svg', StackedCounts: 'stacked-counts' },
       './charts.module.css': {},
       './VersionCoverage': {},
       './growth.module.css': {},
       './diagnostics.module.css': {}
     }
   });
+}
+
+test('weekly decisions keep biller pilots out of the main view and the unavailable state', async () => {
+  const query = { data: { rows: [] } };
+  const view = await weeklyView('WeeklyDecisions', { filter: {} }, query);
   assert.match(view.text(), /Before the first transaction.*First wallet funding/);
   assert.doesNotMatch(view.text(), /SOCODEE|reminder timing|on hold/i);
   query.error = new Error('Unavailable');
@@ -1715,6 +1721,29 @@ test('DR Congo operator review uses only mature first records grouped by provide
   assert.equal(rows[1].provider, 'two');
   assert.equal(rows[2].operator, 'Orange');
   assert.equal(rows[2].failed.provider_timeout, 3);
+});
+
+test('first funding bars count confirmed successes separately from failures and later recoveries', async () => {
+  const base = { country: 'CD', operator: 'Airtel', provider: 'one', observation_window_complete: true, succeeded_first: 0 };
+  const rows = [
+    { ...base, first_result: 'COMPLETED', accounts: 7, succeeded_first: 5 },
+    { ...base, first_result: 'FAILED', accounts: 10, recovered_same_route: 2, recovered_other_route: 1, recovered_unknown_route: 0 },
+    ...['PENDING', 'CANCELED', 'REFUNDED'].map((first_result) => ({ ...base, first_result, accounts: 1 })),
+    { ...base, first_result: 'COMPLETED', accounts: 20, succeeded_first: 20, observation_window_complete: false },
+    { ...base, provider: 'two', first_result: 'COMPLETED', accounts: 8, succeeded_first: 8 }
+  ];
+  const view = await weeklyView('FundingRoutes', { rows });
+  const [mixed, funded] = view.nodes().filter((node) => node.type === 'stacked-counts').map((node) => node.props);
+  const chart = await growthChart('StackedCounts', mixed);
+  assert.equal(mixed.total, 20);
+  assert.match(chart.text(), /Funded5 \(25%\)Failed10 \(50%\)/);
+  assert.match(chart.text(), /Pending1 .*Canceled1 .*Refunded1 .*Late or undated2 /);
+  assert.match(view.text(), /3 \/ 10 funded in 7 days/);
+  assert.equal(view.text().split('After failure').length - 1, 1);
+  assert.deepEqual(funded.items.map((item) => item.value), [8, 0]);
+  assert.equal(funded.formatValue(8), '8 (100%)');
+  chart.unmount();
+  view.unmount();
 });
 
 test('push and email consent count only viewed cards and keep the recovery subset separate', async () => {

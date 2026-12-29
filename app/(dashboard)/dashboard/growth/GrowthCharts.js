@@ -306,8 +306,9 @@ export function Rankings({ rows, labels }) {
   );
 }
 
-export function StackedCounts({ items, total }) {
+export function StackedCounts({ items, total, formatValue }) {
   const { n } = useGrowth();
+  const format = formatValue ?? n;
   return (
     <div className={c.stackChart}>
       {isPartition(items, total) && (
@@ -322,7 +323,7 @@ export function StackedCounts({ items, total }) {
           <div key={key}>
             <span style={{ background: 'var(--' + tone + ')' }} />
             {label}
-            <b>{n(value)}</b>
+            <b>{format(value)}</b>
           </div>
         ))}
       </div>

@@ -180,6 +180,12 @@
 .steps>div{display:grid;grid-template-rows:1fr auto auto;gap:.28rem}
 .steps b{font-size:1.04rem}
 .investigation .measure{height:.38rem;margin-block:.28rem}
+.investigation .stackChart{gap:.35rem;margin-block:.28rem;font-variant-numeric:tabular-nums}
+.investigation .segments{height:.5rem;border-radius:.2rem;gap:1px}
+.investigation .segmentKey{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.22rem .7rem;font-size:.81rem}
+.investigation .segmentKey>div{gap:.32rem}
+.investigation .segmentKey span{width:.55rem;height:.55rem;border-radius:50%}
+.investigation .segmentKey b{font-size:inherit}
 .release{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(4.5rem,auto);gap:.65rem;align-items:center;font-size:.8rem}
 .release>b{text-align:right}
 .advisory{padding:.68rem .9rem;background:var(--surface);border-left:3px solid var(--gold);line-height:1.5}

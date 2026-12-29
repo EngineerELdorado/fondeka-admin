@@ -24,6 +24,7 @@
 .route>span{font-size:1.15rem;font-weight:650;color:var(--accent)}
 .identity small,.rate small{font-weight:400;line-height:1.4}
 .rate{font-variant-numeric:tabular-nums;font-size:.92rem}
+td .rate{min-width:max-content}
 .rate[data-tone=failed] b{color:var(--negative)}
 .route .reason{display:inline-block;font-size:.76rem;line-height:1.35;color:var(--quiet);background:var(--bg);margin-top:.25rem;padding:.1rem .35rem}
 .history{gap:.93rem;font-size:.86rem}
