@@ -3,12 +3,23 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { transactionActionOption } from '@/lib/transaction-actions';
 import { CatalogSelect } from '@/components/CatalogSelect';
 import { api } from '@/lib/api';
-import { percent, localeOptions } from '@/lib/growth';
+import { appReturnPreview, percent, localeOptions } from '@/lib/growth';
 import { GrowthInfo } from './GrowthInfo';
 import s from './growth.module.css';
 
 export const growth = api.growth;
+
+export async function readAppReturn(audience, channels, signal) {
+  const response = await growth.appReturn({ audience, channels }, signal);
+  return appReturnPreview(response, audience.appReturn, channels);
+}
+
 const names = {
+  REPEAT_DAYS: ['Success on multiple days', 'Réussite sur plusieurs jours'],
+  ONE_DAY_SUCCESS: ['Success on one day', 'Réussite sur un seul jour'],
+  TRIED_ONLY: ['Attempted without success', 'Tentative sans réussite'],
+  RECENT_UNUSED: ['No attempt · joined in the last 30 days', 'Aucun essai · inscription ces 30 derniers jours'],
+  OLDER_UNUSED: ['No attempt · earlier signup', 'Aucun essai · inscription plus ancienne'],
   NEVER_USED: ['No successful transaction', 'Aucune transaction réussie'],
   FAILED_FUNDING: ['Failed wallet funding', 'Échec de recharge'],
   FORMER_REGULAR: ['Former regulars', 'Anciens habitués'],

@@ -4,6 +4,14 @@ import s from './growth.module.css';
 
 // Signal definitions follow GrowthFacts. Weekly diagnostics use different cohorts.
 const definitions = {
+  missingPush: [
+    'Accounts in the selected markets and product filter. None of their owner’s accounts has a current or recovered push registration.',
+    'Comptes correspondant aux pays et au produit choisis. Aucun compte de leur titulaire ne possède de jeton push actuel ou récupéré.'
+  ],
+  returnEligible: [
+    'Each person counts once, before the cap and control group. They need Tips permission in the message language and must pass safety checks. Delivery readiness is separate.',
+    'Chaque personne compte une fois, avant plafond et groupe témoin. Il faut un consentement aux conseils dans la langue choisie et satisfaire aux contrôles de sécurité. La disponibilité des envois est distincte.'
+  ],
   AUTOMATION_OPTED_IN: [
     'People with permission for tips or reminders on at least one channel. Each person counts once. A dry run checks who can be reached.',
     'Personnes ayant accepté les conseils ou les rappels sur au moins un canal. Chaque personne compte une fois. La simulation vérifie qui peut être contacté.'

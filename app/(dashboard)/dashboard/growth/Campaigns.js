@@ -1,6 +1,24 @@
 import { useCallback, useMemo, useEffect, useRef, useState } from 'react';
-import { experimentSummary, percent, campaignActions, parseBatch, userExportPayload, planChannels } from '@/lib/growth';
-import { Dialog, downloadCsv, FilterSummary, growth, ReadState, Table, useGrowth, useRead } from './shared';
+import {
+  appReturnTotals,
+  experimentSummary,
+  percent,
+  campaignActions,
+  parseBatch,
+  userExportPayload,
+  planChannels
+} from '@/lib/growth';
+import {
+  Dialog,
+  downloadCsv,
+  FilterSummary,
+  growth,
+  readAppReturn,
+  ReadState,
+  Table,
+  useGrowth,
+  useRead
+} from './shared';
 import { Filters } from './Filters';
 import { DeliveryStatus } from './Readiness';
 import { ExportPreview, useExportPreview } from './UserExport';
@@ -112,10 +130,11 @@ function Batch({ id }) {
   );
 }
 
-function Results({ details }) {
+export function Results({ details }) {
   const { t, label, n, rate, action } = useGrowth();
-  const { run, deliveries, outcomes, definition, liftPercentagePoints } = details;
+  const { run, deliveries, outcomes = [], definition, liftPercentagePoints } = details;
   const users = definition.mode === 'USER_CSV';
+  const returning = definition.audience?.appReturn;
   const manual = !users && !details.automation;
   const summary = manual ? experimentSummary(outcomes) : null;
   const points = summary ? liftPercentagePoints ?? summary.points : null;
@@ -126,8 +145,11 @@ function Results({ details }) {
         <h3>{t('Results', 'Résultats')}</h3>
         {manual && (
           <small>
-            {action(definition.goal)} · {definition.windowDays} {t('days', 'jours')} ·{' '}
-            {t('Time basis · Transaction creation time', 'Base temporelle · Création des transactions')}
+            {returning ? t('New push registration', 'Nouvel enregistrement push') : action(definition.goal)} ·{' '}
+            {definition.windowDays} {t('days', 'jours')} ·{' '}
+            {returning
+              ? t('From assignment', 'Depuis l’affectation')
+              : t('Time basis · Transaction creation time', 'Base temporelle · Création des transactions')}
           </small>
         )}
       </div>
@@ -146,10 +168,24 @@ function Results({ details }) {
                   <div className={s.track} data-control={control}>
                     <i style={{ width: (value ?? 0) + '%' }} />
                   </div>
+                  {returning && (
+                    <small>
+                      {t('Mobile activity so far', 'Activité mobile à ce jour')} · {n(row ? row.seen : 0)}
+                      {' · '}
+                      {t('New push registrations so far', 'Nouveaux enregistrements push à ce jour')} ·{' '}
+                      {n(row ? row.registered : 0)}
+                    </small>
+                  )}
                   <small>
-                    {row?.mature
-                      ? n(row.converted) + ' / ' + n(row.mature) + ' ' + t('converted', 'conversions')
-                      : t('No complete observations', 'Aucune observation complète')}{' '}
+                    {returning
+                      ? n(row?.converted ?? 0) +
+                        ' / ' +
+                        n(row?.mature ?? 0) +
+                        ' ' +
+                        t('registered in complete windows', 'enregistrements sur périodes terminées')
+                      : row?.mature
+                        ? n(row.converted) + ' / ' + n(row.mature) + ' ' + t('converted', 'conversions')
+                        : t('No complete observations', 'Aucune observation complète')}{' '}
                     · {n(row?.assigned ?? 0)} {t('assigned', 'attribués')}
                   </small>
                 </div>
@@ -158,7 +194,9 @@ function Results({ details }) {
           </div>
           <div className={s.effect}>
             <small>{t('Observed difference', 'Écart observé')}</small>
-            <strong data-negative={points < 0}>{points == null ? '—' : signed(points, 2) + ' ' + t('points', 'points')}</strong>
+            <strong data-negative={points < 0}>
+              {points == null ? '—' : signed(points, 2) + ' ' + t('points', 'points')}
+            </strong>
             <small>
               {summary?.additional != null
                 ? signed(summary.additional) + ' ' + t('converting accounts (est.)', 'comptes convertis (est.)')
@@ -170,6 +208,11 @@ function Results({ details }) {
           <details>
             <summary>{t('How to read results', 'Interpréter les résultats')}</summary>
             <p>
+              {returning &&
+                t(
+                  'Opening the app can leave push disabled. Activity and registrations include ongoing windows. Brief changes can go unobserved, and a return can happen without the invitation. ',
+                  'Un client peut ouvrir l’appli sans activer les notifications. Les visites et enregistrements incluent les périodes en cours. Un changement bref peut passer inaperçu et le retour peut se faire sans invitation. '
+                )}
               {t(
                 'Conversion uses accounts with a full observation window, including missed deliveries. The difference in percentage points covers all channels together. The estimate applies the control rate to the campaign group. Small groups increase uncertainty.',
                 'La conversion inclut les comptes suivis sur toute la période, même sans livraison. L’écart en points couvre tous les canaux. L’estimation applique le taux témoin au groupe campagne. Les petits groupes augmentent l’incertitude.'
@@ -227,16 +270,29 @@ function Results({ details }) {
   );
 }
 
-function Decision({ details, actor, catalog, readiness, intent, reload, busy, setBusy, blocked }) {
-  const { t, label } = useGrowth();
+export function Decision({ details, actor, catalog, readiness, intent, reload, busy, setBusy, blocked }) {
+  const { t, label, n, date } = useGrowth();
   const { run, definition: plan } = details;
   const users = plan.mode === 'USER_CSV';
   const selected = useMemo(() => planChannels(plan), [plan]);
-  const preview = useReach(selected, run.state === 'RUNNING' || users ? null : plan.audience, plan.pushWithAnnouncement);
+  const returning = plan.audience.appReturn;
+  const loadReturn = useCallback((signal) => readAppReturn(plan.audience, selected, signal), [plan.audience, selected]);
+  const invitations = useRead(returning && run.state !== 'RUNNING' ? loadReturn : null);
+  const totals = invitations.data && appReturnTotals(invitations.data.tiers, returning, selected);
+  const preview = useReach(
+    selected,
+    run.state === 'RUNNING' || users || returning ? null : plan.audience,
+    plan.pushWithAnnouncement
+  );
   const pairUnavailable = plan.pushWithAnnouncement && catalog?.pushWithAnnouncementAvailable !== true;
   const payload = useMemo(() => (users ? userExportPayload(plan) : null), [users, plan]);
   const userPreview = useExportPreview(payload);
-  const previewReady = users ? userPreview.data?.selected > 0 : preview.ready;
+  const oneTimeStart = run.state === 'DRAFT' && !plan.recurring;
+  const previewReady = users
+    ? userPreview.data?.selected > 0
+    : returning
+      ? !!totals && (!oneTimeStart || totals.eligible > 0)
+      : preview.ready;
   const [operation, setOperation] = useState('');
   const [error, setError] = useState('');
   const lock = useRef(false);
@@ -361,6 +417,56 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
                 <p>{t('No eligible contacts to download.', 'Aucun contact éligible au téléchargement.')}</p>
               )}
             </>
+          ) : returning ? (
+            totals ? (
+              <div className={s.stack}>
+                <div className={s.between}>
+                  <h3>{t('Current app return audience', 'Audience de retour actuelle')}</h3>
+                  <small>{date(invitations.data.asOf)}</small>
+                </div>
+                <div className={s.tags}>
+                  {selected.map((channel) => (
+                    <span key={channel}>
+                      {label(channel)} · {n(totals.routes[channel])}
+                    </span>
+                  ))}
+                </div>
+                <p>
+                  {t(
+                    'Eligible people before the cap and control group',
+                    'Personnes éligibles avant plafond et groupe témoin'
+                  )}
+                  {' · '}
+                  <b>{n(totals.eligible)}</b>
+                </p>
+                {run.state === 'PAUSED' && (
+                  <small>
+                    {t(
+                      'A fresh preview can differ from the pending queue.',
+                      'Un nouvel aperçu peut différer des invitations en attente.'
+                    )}
+                  </small>
+                )}
+                {!totals.eligible && oneTimeStart && (
+                  <small role="status">
+                    {t(
+                      'A one-time invitation needs at least one eligible person to start.',
+                      'Un envoi unique nécessite au moins une personne éligible pour démarrer.'
+                    )}
+                  </small>
+                )}
+                {!totals.eligible && plan.recurring && (
+                  <small>
+                    {t(
+                      'After approval, newly eligible people can join until expiry.',
+                      'Après validation, les nouvelles personnes éligibles pourront rejoindre la campagne jusqu’à expiration.'
+                    )}
+                  </small>
+                )}
+              </div>
+            ) : (
+              <ReadState query={invitations} />
+            )
           ) : (
             <>
               <h3>{t('Current audience preview', 'Aperçu de l’audience actuelle')}</h3>
@@ -371,11 +477,15 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
                 external={plan.mode === 'CSV'}
                 paired={plan.pushWithAnnouncement}
               />
-              {pairUnavailable && <p role="status">{t('Push + announcement is unavailable.', 'Push + annonce indisponible.')}</p>}
+              {pairUnavailable && (
+                <p role="status">{t('Push + announcement is unavailable.', 'Push + annonce indisponible.')}</p>
+              )}
               {plan.mode === 'INTERNAL' && plan.messages?.EMAIL && (
                 <EmailReach audience={plan.audience} route={plan.messages.EMAIL.route} />
               )}
-              <small>{t('These counts can change before approval.', 'Les effectifs peuvent évoluer avant validation.')}</small>
+              <small>
+                {t('These counts can change before approval.', 'Les effectifs peuvent évoluer avant validation.')}
+              </small>
             </>
           )}
           <DeliveryStatus readiness={readiness} plan={plan} />
@@ -410,6 +520,7 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
               className={requiresPreview(code) ? 'btn-primary' : code === 'CANCEL' ? 'btn-danger' : 'btn-neutral'}
               onClick={() => {
                 setError('');
+                if (returning && requiresPreview(code)) invitations.retry();
                 setOperation(code);
               }}
             >
@@ -469,6 +580,30 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness, openAut
           )}
           {run.state !== 'DRAFT' && <Results details={query.data} />}
           <FilterSummary filter={plan.audience.filter} />
+          {plan.audience.appReturn && (
+            <div className={s.note}>
+              <b>
+                {t(
+                  'App return · no current or recovered token',
+                  'Retour dans l’appli · aucun jeton actuel ou récupéré'
+                )}
+              </b>
+              <p>
+                {[...new Set([...(catalog?.appReturnPriorities || []), ...plan.audience.appReturn])]
+                  .filter((priority) => plan.audience.appReturn.includes(priority))
+                  .map(label)
+                  .join(' · ')}
+              </p>
+              <small>
+                {t(
+                  'One invitation per person, first eligible channel only',
+                  'Une invitation par personne, premier canal éligible uniquement'
+                )}
+                {' · '}
+                {planChannels(plan).map(label).join(' → ')}
+              </small>
+            </div>
+          )}
           <div className={s.tags}>
             <span>{label(plan.mode)}</span>
             <span>
@@ -486,13 +621,16 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness, openAut
                 </span>
                 {!query.data.automation && (
                   <span>
-                    {action(plan.goal)} · {plan.windowDays} {t('days', 'jours')}
+                    {plan.audience.appReturn ? t('Push registration', 'Enregistrement push') : action(plan.goal)} ·{' '}
+                    {plan.windowDays} {t('days', 'jours')}
                   </span>
                 )}
               </>
             )}
             <span>
-              {plan.recurring ? t('New accounts every 15 min', 'Nouveaux comptes toutes les 15 min') : t('One-time', 'Unique')}
+              {plan.recurring
+                ? t('Newly eligible every 15 min', 'Nouveaux éligibles toutes les 15 min')
+                : t('One-time', 'Unique')}
             </span>
             <span>
               {t('Expires', 'Expiration')} · {date(plan.endAt)}

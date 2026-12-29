@@ -1,0 +1,147 @@
+.numbers {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-radius: 0.8rem;
+  background: var(--bg);
+}
+.numbers > div {
+  padding: 0.9rem 1rem;
+  display: grid;
+  align-content: space-between;
+  gap: 0.3rem;
+}
+.numbers strong {
+  font-size: clamp(1.15rem, 3vw, 1.65rem);
+  letter-spacing: -0.025em;
+}
+.numbers > div:last-child {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 0.8rem;
+}
+.settings {
+  align-items: end;
+}
+.rank {
+  flex: 0 0 1.65rem;
+  line-height: 1.65rem;
+  text-align: center;
+  font-size: 0.8rem;
+  border-radius: 50%;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+@media (max-width: 550px) {
+  .numbers > div {
+    padding: 0.6rem 0.45rem;
+  }
+  .numbers small {
+    font-size: 0.74rem;
+  }
+}
+.priorities {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-size: 0.88rem;
+}
+.priorities :is(td, th) {
+  padding: 0.68rem 0.8rem;
+  border-bottom: 1px solid var(--border);
+}
+.priorities thead {
+  color: var(--quiet);
+  font-size: 0.8rem;
+}
+.priorities th:first-child {
+  text-align: left;
+}
+.priorities td:last-child {
+  font-weight: 700;
+  color: var(--accent);
+}
+.priorities td small {
+  display: none;
+}
+.priorities tr[data-selected='true'] {
+  background: color-mix(in srgb, var(--accent-soft) 46%, transparent);
+}
+.priorities tr[data-selected='true'] .rank {
+  background: var(--accent);
+  color: white;
+}
+.priorities tbody tr:hover {
+  background: var(--accent-soft);
+}
+.share {
+  display: inline-block;
+  vertical-align: middle;
+  width: clamp(2rem, 5vw, 5rem);
+  margin-right: 0.55rem;
+  border-radius: 0.25rem;
+  background: var(--grid);
+  overflow: hidden;
+}
+.share > i {
+  display: block;
+  height: 0.42rem;
+  background: var(--slate);
+}
+.priorities tr[data-selected='true'] i {
+  background: var(--sea);
+}
+.public {
+  display: grid;
+  gap: 0.55rem;
+  font-size: 0.88rem;
+  margin-top: 0.75rem;
+}
+@media (max-width: 860px) {
+  .priorities,
+  .priorities tbody {
+    display: block;
+  }
+  .priorities thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .priorities tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-bottom: 1px solid var(--border);
+    gap: 0.5rem;
+    padding: 0.75rem 0.45rem;
+  }
+  .priorities tbody :is(td, th) {
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .priorities tbody th {
+    grid-column: 1 / -1;
+  }
+  .priorities td {
+    display: grid;
+    align-content: space-between;
+    gap: 0.18rem;
+  }
+  .priorities td small {
+    display: block;
+    font-size: 0.73rem;
+    line-height: 1.25;
+  }
+  .share {
+    display: none;
+  }
+}
+@media (max-width: 390px) {
+  .priorities tbody tr {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .numbers strong {
+    font-size: 1.02rem;
+  }
+}

@@ -159,33 +159,32 @@ export function Message({ channel, copy, locale, catalog, paired }) {
   );
 }
 
-function CopyFields({ channel, copy, change, catalog, locale, topic, paired }) {
+export function CopyFields({ channel, copy, change, catalog, locale, topic, paired, homeOnly }) {
   const { t, label } = useGrowth();
+  const templates = catalog.whatsappTemplates?.filter(
+    (entry) => entry.locale === locale && entry.topic === topic && (!homeOnly || entry.copy.route === 'HOME')
+  );
   return (
     <div className={s.copy}>
       <h3>{label(paired && channel === 'PUSH' ? 'PUSH_PAIR' : channel)}</h3>
-      {channel === 'WHATSAPP' && !!catalog.whatsappTemplates?.length && (
+      {channel === 'WHATSAPP' && !!templates?.length && (
         <label>
           {t('Submitted WhatsApp templates', 'Modèles WhatsApp soumis')}
           <select
             value=""
             onChange={(event) => {
-              const match = catalog.whatsappTemplates.find(
-                (entry) => entry.locale === locale && entry.topic === topic && entry.copy.template === event.target.value
-              );
+              const match = templates.find((entry) => entry.copy.template === event.target.value);
               if (match) change({ ...match.copy });
             }}
           >
             <option value="">
               {t('Load a template for this language and topic', 'Charger un modèle pour cette langue et ce thème')}
             </option>
-            {catalog.whatsappTemplates
-              .filter((entry) => entry.locale === locale && entry.topic === topic)
-              .map(({ copy }) => (
-                <option value={copy.template} key={copy.template}>
-                  {copy.subject} · {copy.template}
-                </option>
-              ))}
+            {templates.map(({ copy }) => (
+              <option value={copy.template} key={copy.template}>
+                {copy.subject} · {copy.template}
+              </option>
+            ))}
           </select>
           <small>
             {t(
@@ -204,7 +203,7 @@ function CopyFields({ channel, copy, change, catalog, locale, topic, paired }) {
           {t('Approved destination', 'Destination approuvée')}
           <select
             required
-            disabled={!Object.keys(catalog.routes || {}).length}
+            disabled={homeOnly || !Object.keys(catalog.routes || {}).length}
             value={Object.hasOwn(catalog.routes || {}, copy.route) ? copy.route : ''}
             onChange={(e) => change({ route: e.target.value })}
           >
@@ -260,7 +259,7 @@ const empty = {
   endAt: ''
 };
 
-export function CountryField({ filter, catalog, report, apply, editFilter, writing }) {
+export function CountryField({ filter, catalog, report, apply, editFilter, writing, placeholder }) {
   const { t, locale } = useGrowth();
   // Keep the other choices when a narrowed report returns only selected markets.
   const [known, setKnown] = useState([]);
@@ -291,7 +290,7 @@ export function CountryField({ filter, catalog, report, apply, editFilter, writi
             apply(next);
           }}
         >
-          <option value="">{t('Choose countries', 'Choisir les pays')}</option>
+          <option value="">{placeholder || t('Choose countries', 'Choisir les pays')}</option>
           {codes.map((code) => (
             <option key={code} value={code}>
               {names.of(code)}

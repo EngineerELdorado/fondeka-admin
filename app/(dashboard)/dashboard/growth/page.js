@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { growthAccess, withSignal, withoutCriterion, intentStore, reportMonths } from '@/lib/growth';
+import { growthAccess, withSignal, withoutCriterion, intentStore, reportMonths, hasAppReturn } from '@/lib/growth';
 import { commerceTabKey } from '@/lib/commerce-review';
 import { useGrowth, useRead, growth, ReadState, FilterSummary, downloadCsv } from './shared';
 import { Filters } from './Filters';
 import { Overview, Retention, Products, Opportunities } from './Reports';
+import { AppReturn } from './AppReturn';
 import { Audience } from './Audience';
 import { WeeklyDecisions } from './WeeklyDecisions';
 import { Weekly } from './Weekly';
@@ -37,6 +38,7 @@ function Workspace({ actor }) {
   const [decisionRevision, refreshDecisions] = useState(0);
   const followUps = view === 'followUps' && actor.review;
   const automation = view === 'automation' && actor.review;
+  const returning = view === 'appReturn' && hasAppReturn(catalog.data);
   const weekly = view === 'weekly';
   const experiment = view === 'experiment';
   const journeys = view === 'journeys';
@@ -50,7 +52,7 @@ function Workspace({ actor }) {
     async (signal) => checkPeriod(await growth.report(filter, months, signal, period), period),
     [filter, months, period]
   );
-  const query = useRead(automation || followUps ? null : load);
+  const query = useRead(automation || followUps || returning ? null : load);
   const report = query.data;
   const loadWeekly = useCallback(
     async (signal) => {
@@ -66,7 +68,7 @@ function Workspace({ actor }) {
   const filtered = Object.keys(filter).length > 0;
   const users = view === 'users';
   const audience = view === 'audience' || view === 'draft' || users;
-  const readiness = useReadiness(automation || audience || experiment || view === 'campaigns');
+  const readiness = useReadiness(automation || returning || audience || experiment || view === 'campaigns');
   const userExportAvailable =
     catalog.data?.modes?.includes('USER_CSV') &&
     catalog.data.exportFields?.length > 0 &&
@@ -113,6 +115,7 @@ function Workspace({ actor }) {
     experiment: t('Experiments', 'Tests'),
     ideas: t('Campaign ideas', 'Idées de campagne'),
     audience: t('Audience', 'Audience'),
+    ...(hasAppReturn(catalog.data) && { appReturn: t('App return', 'Retour dans l’appli') }),
     campaigns: t('Campaigns', 'Campagnes'),
     ...(actor.review && { followUps: t('Follow-ups', 'Relances') }),
     ...(actor.review && { automation: t('Automation', 'Automatisation') })
@@ -140,7 +143,7 @@ function Workspace({ actor }) {
       setExporting(false);
     }
   }
-  const showReports = !automation && !followUps && !campaign && !audience && !experiment && !journeys;
+  const showReports = !returning && !automation && !followUps && !campaign && !audience && !experiment && !journeys;
   return (
     <div className={s.workspace + ' ' + c.palette}>
       <header className={s.between}>
@@ -357,7 +360,9 @@ function Workspace({ actor }) {
             }
           />
         )}
-        {followUps ? (
+        {returning ? (
+          <AppReturn catalog={catalog.data} readiness={readiness} intent={intent} onCreated={created} />
+        ) : followUps ? (
           <FollowUps intent={intent} catalog={catalog} />
         ) : automation ? (
           <Automation intent={intent} catalog={catalog.data} health={readiness} />
