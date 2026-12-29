@@ -371,9 +371,11 @@ export function Audience({
   const [locale, setLocale] = useState(ui === 'fr' ? 'fr' : 'en');
   const [chosenTopic, setTopic] = useState('');
   const topic = chosenTopic || catalog.topics[0] || '';
-  const [selected, setSelected] = useState([]);
+  const [selection, setSelected] = useState(null);
+  const defaultPair = selection === null && catalog.pushWithAnnouncementAvailable === true;
+  const selected = useMemo(() => selection ?? (defaultPair ? ['PUSH'] : []), [selection, defaultPair]);
   const [edits, setDraft] = useState(empty);
-  const draft = { ...newCampaignLimits(selected, readiness?.data), ...edits };
+  const draft = { ...newCampaignLimits(selected, readiness?.data), pushWithAnnouncement: selected.includes('PUSH') && catalog.pushWithAnnouncementAvailable === true, ...edits };
   const copies = useRef({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);

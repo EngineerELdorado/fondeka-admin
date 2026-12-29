@@ -14,18 +14,15 @@ export const segments = {
 
 const actionName = (code, lang) => transactionActionOption(code, lang).name;
 const blankMessage = (route) => ({ subject: '', body: '', route });
-function newStep(day, previous, locale, enabled) {
+function newStep(day, previous, locale) {
   const route = Object.values(previous.messages)[0]?.route || 'HOME';
-  const channel = enabled?.includes(previous.channel)
-    ? previous.channel
-    : enabled?.find((key) => key === 'EMAIL' || key === 'PUSH') || previous.channel;
   return {
     day,
     automatic: previous.automatic,
     segment: 'ALL',
-    channel,
+    channel: 'PUSH',
     topic: previous.topic,
-    limit: 100,
+    limit: 50000,
     messages: { [locale]: blankMessage(route) }
   };
 }
@@ -160,7 +157,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
   const options = (items) =>
     items.map((k) => (
       <option key={k} value={k}>
-        {label(k)}
+        {label(k === 'PUSH' ? 'PUSH_PAIR' : k)}
       </option>
     ));
   const num = (value, min, max, change) => (
@@ -194,10 +191,11 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
   const shortGap = plan.steps.some(
     (item, i) => (i > 0 && item.day - plan.steps[i - 1].day < 14) || (i > 1 && item.day - plan.steps[i - 2].day < 30)
   );
-  const emails = plan.steps.filter((item) => item.channel === 'EMAIL');
-  const disabledChannels = ['EMAIL', 'PUSH'].filter(
-    (channel) =>
-      catalog.enabled && !catalog.enabled.includes(channel) && plan.steps.some((item) => item.channel === channel)
+  const channels = ['PUSH', 'ANNOUNCEMENT', 'EMAIL'];
+  const used = new Set(plan.steps.map((item) => item.channel));
+  const disabledChannels = channels.filter((channel) =>
+    catalog.enabled && !catalog.enabled.includes(channel) &&
+    (used.has(channel) || (channel === 'ANNOUNCEMENT' && used.has('PUSH')))
   );
   const countries = new Intl.DisplayNames([locale], { type: 'region' });
   const records = [...new Set([...(catalog.markets || []), ...plan.markets])].map((alpha2Code) => ({
@@ -396,8 +394,10 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
             <div>
               <h3>{t('Follow-up schedule', 'Calendrier des relances')}</h3>
               <small>
-                {plan.steps.length} {t('steps', 'étapes')} · {label('EMAIL')} {emails.length} · {label('PUSH')}{' '}
-                {plan.steps.length - emails.length}
+                {plan.steps.length} {t('steps', 'étapes')}
+                {channels.filter((code) => used.has(code)).map((code) => (
+                  <span key={code}> · {label(code === 'PUSH' ? 'PUSH_PAIR' : code)} {plan.steps.filter((step) => step.channel === code).length}</span>
+                ))}
               </small>
             </div>
             <div className={s.row}>
@@ -460,8 +460,8 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
             <summary>{t('Consent and contact limits', 'Consentement et limites de contact')}</summary>
             <p>
               {t(
-                'Each step requires an opt-in for its channel, topic and language. Signup and campaign tags grant no permission.',
-                'Chaque étape exige un accord pour le canal, le thème et la langue. L’inscription et le lien ne valent pas consentement.'
+                'Each push also appears as a private announcement and counts as one contact. Choose Announcement alone to reach accounts without a phone. Email requires a matching opt-in.',
+                'Chaque push apparaît aussi dans une annonce privée et compte pour un seul contact. Choisissez une annonce seule pour les comptes sans téléphone enregistré. L’e-mail nécessite un accord correspondant.'
               )}
             </p>
             <p>
@@ -499,7 +499,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                       <small>{starts[i] || '—'}</small>
                     </span>
                     <span className={s.planChannel} data-channel={item.channel}>
-                      {label(item.channel)}
+                      {label(item.channel === 'PUSH' ? 'PUSH_PAIR' : item.channel)}
                     </span>
                     <span>
                       {item.messages[locale]?.subject ||
@@ -567,11 +567,11 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                       <label>
                         {t('Channel', 'Canal')}
                         <select value={item.channel} onChange={(e) => update({ channel: e.target.value })}>
-                          {options(['EMAIL', 'PUSH'])}
+                          {options(channels)}
                         </select>
                       </label>
                       <label>
-                        {t('Consent topic', 'Thème autorisé')}
+                        {t('Message topic', 'Thème du message')}
                         <select value={item.topic} onChange={(e) => update({ topic: e.target.value })}>
                           {options(catalog.topics)}
                         </select>
@@ -670,7 +670,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                 patch({
                   steps: [
                     ...plan.steps,
-                    newStep(Math.min(Math.max(tomorrow, last.day + 14), dates.days - 1), last, locale, catalog.enabled)
+                    newStep(Math.min(Math.max(tomorrow, last.day + 14), dates.days - 1), last, locale)
                   ]
                 });
               }}

@@ -1812,7 +1812,8 @@ test('follow-up editor starts with the previous UTC month and a six-month automa
   assert.equal(draft.taggedOnly, false);
   assert.equal(draft.goal, 'API_ACCESS');
   assert.equal(draft.months, 6);
-  assert.ok(draft.steps.every(item => item.automatic));
+  assert.ok(draft.steps.every(item => item.automatic && item.channel === 'PUSH' && item.limit === 50000));
+  assert.match(view.text(), /PUSH_PAIR/);
   assert.deepEqual(draft.steps.map(item => item.day), [0,14,35,60,81,102,120,141,162]);
   const filled = { ...draft, name: 'December', steps: [0, 14, 59].map(day => ({
     ...draft.steps[0], day, messages: { en: copy }
@@ -1946,7 +1947,7 @@ test('follow-up library distinguishes buying API access, going live and paying a
   for (const [goal,code,route] of plans) {
     const steps=templateSteps(catalog,goal,code,actionName);
     assert.equal(steps.length,9);
-    assert.deepEqual(steps.filter(s=>s.channel==='EMAIL').map(s=>s.day),[0,60,120]);
+    assert.ok(steps.every(s=>s.channel==='PUSH' && s.limit===50000 && s.automatic));
     for (const [i,s] of steps.entries()) {
       if(i)assert.ok(s.day-steps[i-1].day>=14);
       assert.ok(steps.filter(prior=>prior.day<=s.day && prior.day>s.day-30).length<=2);
@@ -1965,7 +1966,7 @@ test('follow-up library distinguishes buying API access, going live and paying a
   assert.match(access[1].messages.en.body,/wallet.*Withdraw/);
   assert.match(access[1].messages.fr.body,/portefeuille.*Retirez/);
   assert.equal(goalLabel({goal:'BILL_PRODUCT',billCode:'CANAL_PLUS_RWANDA'},followLabels.t),'Canal+ Rwanda');
-  assert.deepEqual(templateSteps({...catalog,enabled:['EMAIL']},'API_ACCESS',null,actionName).map(s=>s.day),[0,60,120]);
+  assert.ok(templateSteps({...catalog,enabled:['EMAIL']},'API_ACCESS',null,actionName).every(s=>s.channel==='PUSH'));
   assert.ok(templateSteps({...catalog,enabled:['PUSH']},'API_ACCESS',null,actionName).every(s=>s.channel==='PUSH'));
   assert.deepEqual(templateSteps(catalog,'BUY_CARD',null,actionName,31).map(s=>s.day),[0,14]);
 });
@@ -2050,7 +2051,7 @@ test('preview reads edited messages in the selected language without substitutin
   assert.doesNotMatch(view.text(), /Edited copy/);
 });
 
-test('download uses only six bilingual December examples with both channels, independent of plan and deployment', async () => {
+test('download uses only six bilingual December examples with paired push, independent of plan and deployment', async () => {
   const { compileComponent } = require('./helpers/component-harness.cjs');
   const compile = await compileComponent(path.join(__dirname, '../lib/growth-follow-up-examples.js'));
   const { exampleHtml } = compile({}, { './growth-follow-ups': await load('lib/growth-follow-ups.js') });
@@ -2064,7 +2065,8 @@ test('download uses only six bilingual December examples with both channels, ind
   assert.doesNotMatch(html, /<script[^>]+src=|fetch\(|admin-api|customer-api|fd_campaign/);
   for (const offer of data) {
     assert.equal(offer.steps.length, 9);
-    assert.deepEqual(offer.steps.filter(s => s.channel === 'EMAIL').map(s => s.day), [0, 60, 120]);
+    assert.ok(offer.steps.every(s => s.channel === 'PUSH'));
+    assert.match(html, /Push \+ announcement/);
     for (const step of offer.steps) {
       for (const lang of ['en', 'fr']) {
         assert.ok(step.messages[lang].subject && step.messages[lang].body);

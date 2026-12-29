@@ -76,7 +76,7 @@ export function MessagePreview({ plan, starts }) {
                     </small>
                   )}
                   <span className={s.planChannel} data-channel={channel}>
-                    {label(channel)}
+                    {label(channel === 'PUSH' ? 'PUSH_PAIR' : channel)}
                   </span>
                 </div>
                 {copy ? (

@@ -184,7 +184,7 @@ function StrategyFields({ strategy, rule, change, info, original, markets, recom
                     checked={selected}
                     aria-label={name(channel)}
                     onChange={(event) =>
-                      change({
+                      change(channel === 'PUSH' && event.target.checked && canPair ? pairPush(rule, true) : {
                         ...rule,
                         ...(channel === 'PUSH' && !event.target.checked && { pushWithAnnouncement: false }),
                         channels: event.target.checked
@@ -434,7 +434,12 @@ export function AutomationEditor({ mode, initial, intent, progress, health, cata
   const [summary, setSummary] = useState(initial);
   const { policy, readiness } = summary;
   const strategy = Object.hasOwn(policy.strategies, mode) ? mode : null;
-  const [rule, setRule] = useState(() => strategy && policy.strategies[strategy]);
+  const [rule, setRule] = useState(() => {
+    const saved = strategy && policy.strategies[strategy];
+    return saved && !saved.channels.length && catalog?.pushWithAnnouncementAvailable === true
+      ? pairPush(saved, true)
+      : saved;
+  });
   const [values, setValues] = useState(() => limitValues(policy));
   const [proposal, setProposal] = useState(() => (mode === 'preview' ? {} : null));
   const [decision, setDecision] = useState(() =>

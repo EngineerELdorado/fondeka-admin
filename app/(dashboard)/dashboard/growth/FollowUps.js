@@ -73,7 +73,7 @@ export function BatchPreview({ data, busy, decide, close, refresh, error }) {
         {row.plan.name} · {t('Step', 'Étape')} {currentStep + 1}
       </strong>
       <p>
-        {label(step.channel)} · {label(step.topic)} · {t(...segments[step.segment])}
+        {label(step.channel === 'PUSH' ? 'PUSH_PAIR' : step.channel)} · {label(step.topic)} · {t(...segments[step.segment])}
       </p>
       <div className={s.stats}>
         <div>
@@ -203,14 +203,14 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
             <div className={s.between}>
               <div>
                 <strong>
-                  {t('Step', 'Étape')} {currentStep + 1} · {label(step.channel)} ·{' '}
+                  {t('Step', 'Étape')} {currentStep + 1} · {label(step.channel === 'PUSH' ? 'PUSH_PAIR' : step.channel)} ·{' '}
                   {step.automatic ? t('Automatic', 'Automatique') : t('Manual', 'Manuelle')} · {status}
                 </strong>
                 <p>
                   {n(eligible)}{' '}
                   {t(
-                    'eligible now after consent and safety checks',
-                    'éligibles après contrôle des autorisations et de la sécurité'
+                    'eligible now after channel and safety checks',
+                    'éligibles après vérification du canal et de la sécurité'
                   )}{' '}
                   · {n(available)} {t('within limits', 'dans les limites')}
                 </p>
@@ -361,7 +361,7 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
             <div className={s.between}>
               <h3>
                 {t('Step', 'Étape')} {i + 1} ·{' '}
-                {item.automatic ? t('Automatic', 'Automatique') : t('Manual', 'Manuelle')} · {label(item.channel)} ·{' '}
+                {item.automatic ? t('Automatic', 'Automatique') : t('Manual', 'Manuelle')} · {label(item.channel === 'PUSH' ? 'PUSH_PAIR' : item.channel)} ·{' '}
                 {label(item.topic)}
               </h3>
               <strong>
