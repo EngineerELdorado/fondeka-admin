@@ -472,8 +472,8 @@ export function Products({ report, showMarkets, setShowMarkets }) {
                 dates?.prior || t('Previous 30 days', '30 jours précédents'),
                 t('Both periods', 'Les deux périodes'),
                 t('Became inactive', 'Devenus inactifs'),
-                t('Completed', 'Réussites'),
-                t('Failed', 'Échecs'),
+                t('Successful transactions', 'Transactions réussies'),
+                t('Failed transactions', 'Transactions échouées'),
                 t('Recorded volume', 'Volume enregistré')
               ]}
               rows={report.products.map((r) => [

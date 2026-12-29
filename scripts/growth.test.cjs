@@ -252,7 +252,7 @@ test('super admin role, state, expiry, server switches and safety pauses govern 
   ]);
   for (const patch of [{ mode: 'CSV' }, userPlan, { messages: { WHATSAPP: copy } }])
     assert.deepEqual(actions('DRAFT', { id: 7, review: false }, { templateSubmissionEnabled: true }, patch), []);
-  assert.deepEqual(actions('DRAFT', reviewer, {}, { messages: { WHATSAPP: copy } }), ['TEMPLATE', 'CANCEL']);
+  assert.deepEqual(actions('DRAFT', reviewer, {}, { messages: { WHATSAPP: copy } }), ['CANCEL']);
 });
 
 test('retries keep the key only for the same operation, version and payload', async () => {
@@ -326,6 +326,10 @@ test('admin API uses private requests and separate CSV, preflight, template and 
   await client.report({}, 6);
   assert.ok((await client.reportCsv(audience.filter, 24)) instanceof Blob);
   await client.preview('EMAIL', audience);
+  await client.preview('PUSH', audience);
+  await client.preview('PUSH', audience, undefined, true);
+  await client.emailPreview();
+  await client.emailPreview({ ...audience, route: 'HOME' });
   await client.campaigns(0);
   await client.campaign('abc');
   await client.create(plan, 'create-key');
@@ -350,6 +354,10 @@ test('admin API uses private requests and separate CSV, preflight, template and 
     ['POST', '/report?months=6', {}, null],
     ['POST', '/report.csv?months=24', audience.filter, null],
     ['POST', '/preview/EMAIL', audience, null],
+    ['POST', '/preview/PUSH', audience, null],
+    ['POST', '/preview/PUSH?pushWithAnnouncement=true', audience, null],
+    ['POST', '/email/preview', {}, null],
+    ['POST', '/email/preview', { ...audience, route: 'HOME' }, null],
     ['GET', '/campaigns?page=0', null, null],
     ['GET', '/campaigns/abc', null, null],
     ['POST', '/campaigns', plan, 'create-key'],
@@ -371,8 +379,8 @@ test('admin API uses private requests and separate CSV, preflight, template and 
   await client.billReminderBacktest({ ...reminder, period });
   await client.previewBillReminders(reminder, undefined, period);
   assert.deepEqual(calls, [
-    ['POST', '/report?months=6&' + dates, audience.filter, null],
-    ['POST', '/report.csv?months=6&' + dates, audience.filter, null],
+    ['POST', '/report?' + dates, audience.filter, null],
+    ['POST', '/report.csv?' + dates, audience.filter, null],
     ['POST', '/opportunities?' + dates, audience.filter, null],
     ['GET', '/journeys/signups?country=CD&' + dates, null, null],
     ['GET', '/journeys/signups/versions?' + dates, null, null],
@@ -565,6 +573,7 @@ test('campaign list and audience preview allow writing before settings, country 
       ActionField: 'action-field'
     },
     './Audience': {},
+    './EmailReach': { EmailReach: 'email-reach' },
     './Readiness': { DeliveryStatus: 'delivery-status' },
     './UserExport': {},
     './Filters': {},
@@ -1320,6 +1329,8 @@ const settings = {
     cooldownDays: 30,
     minContactGapDays: 7,
     maxContactsPer30Days: 2,
+    emailMinGapDays: 30,
+    emailDailyLimit: 10,
     strategies: { FIRST_USE: { enabled: false, markets: [], channels: [] } }
   },
   dailyLimit: 25,
@@ -1364,7 +1375,7 @@ test('automation validates contact limits, supported channels, market lists and 
   const { limits, limitValues, limitChanges, previewBody, resultFilters } = await automation;
   const values = limitValues(settings.policy);
   for (const [key, max] of Object.entries(limits)) {
-    for (const value of ['0', '', String(max + 1), '1.5', '-1', '1e1'])
+    for (const value of [...(key === 'emailDailyLimit' ? [] : ['0']), '', String(max + 1), '1.5', '-1', '1e1'])
       assert.throws(() => limitChanges(settings.policy, { ...values, [key]: value }, english));
     for (const value of ['1', String(max)])
       assert.equal(limitChanges(settings.policy, { ...values, [key]: value }, english)[key], Number(value));
@@ -1417,6 +1428,7 @@ test('automation review saves only the confirmed change and retries an uncertain
     modules: {
       '@/components/CountrySelect': {},
       '@/lib/growth-automation': model,
+      '@/lib/growth': await helpers,
       './AutomationFacts': { useAutomationLabels: () => ({ t: english, name: String }) },
       './AutomationPreview': { Simulation: 'simulation' },
       './shared': {
@@ -1475,11 +1487,12 @@ function growthChart(exportName, props) {
 test('signup funnel uses step denominators and withholds conversion rates for provisional cohorts', async () => {
   const props = { summary: { signups: 200, attempted: 80, activated: 20 }, complete: true };
   const flow = await growthChart('SignupFlow', props);
-  assert.match(flow.text(), /40% of signups.*25% of attempts/);
+  assert.match(flow.text(), /Attempted transactions80accounts40% of signups/);
+  assert.match(flow.text(), /Successful transactions20accounts25% of those who tried/);
   props.complete = false;
   await flow.flush();
   assert.doesNotMatch(flow.text(), /%/);
-  assert.match(flow.text(), /Successful20/);
+  assert.match(flow.text(), /Successful transactions20accounts/);
   props.complete = true;
   props.summary = { signups: 0, attempted: 0, activated: 0 };
   await flow.flush();
@@ -1541,4 +1554,116 @@ test('failure categories add across routes while unavailable categories stay unk
   assert.equal(result.timeout, 9);
   assert.equal(result.authentication, 0);
   assert.equal(result.unavailable, null);
+});
+
+test('paired push keeps one message and one preview but requires two fresh transports', async () => {
+  const { buildPlan, planChannels, campaignActions, pairReady, draftBlocker } = await helpers;
+  const config = { ...catalog, pushWithAnnouncementAvailable: true };
+  const proposal = { ...plan, messages: { PUSH: copy, ANNOUNCEMENT: copy, EMAIL: copy }, pushWithAnnouncement: true };
+  const selected = ['PUSH', 'EMAIL'];
+  const paired = buildPlan(proposal, audience, selected, config, now);
+  assert.equal(paired.pushWithAnnouncement, true);
+  assert.deepEqual(paired.messages, { PUSH: copy, EMAIL: copy });
+  assert.deepEqual(planChannels(paired), selected);
+  const old = buildPlan({ ...proposal, pushWithAnnouncement: false }, audience, ['PUSH', 'ANNOUNCEMENT'], config, now);
+  assert.deepEqual(planChannels(old), ['PUSH', 'ANNOUNCEMENT']);
+  assert.ok(!Object.hasOwn(old, 'pushWithAnnouncement'));
+  assert.throws(() => buildPlan(proposal, audience, selected, catalog, now));
+  assert.throws(() => buildPlan(proposal, audience, ['PUSH', 'ANNOUNCEMENT'], config, now));
+  assert.throws(() => buildPlan(proposal, audience, ['EMAIL'], config, now));
+  assert.throws(() => buildPlan({ ...proposal, mode: 'CSV' }, audience, ['EMAIL'], config, now));
+  assert.equal(
+    draftBlocker({ audience, selected, catalog, mode: 'INTERNAL', pushWithAnnouncement: true, reach: { ready: true } }),
+    'pair'
+  );
+  const status = {
+    markets: ['CD'],
+    approvedRoutes: ['HOME'],
+    dailyLimit: 25,
+    unsubscribeConfigured: true,
+    channels: ['PUSH', 'EMAIL', 'ANNOUNCEMENT'].map((channel) => ({
+      channel,
+      enabled: true,
+      worker_ready: true,
+      last_ready_at: new Date(now - 2000).toISOString()
+    }))
+  };
+  const actions = (definition) => campaignActions({ ...draft, definition }, author, status, now);
+  assert.equal(pairReady(status, now), true);
+  assert.deepEqual(actions(paired), ['START', 'CANCEL']);
+  status.channels[2].last_ready_at = new Date(now - 45000).toISOString();
+  assert.equal(pairReady(status, now), false);
+  assert.deepEqual(actions(paired), ['CANCEL']);
+  assert.deepEqual(actions({ ...paired, pushWithAnnouncement: false }), ['START', 'CANCEL']);
+  status.channels[2].last_ready_at = new Date(now).toISOString();
+  status.channels[2].paused_reason = 'pause';
+  assert.equal(pairReady(status, now), false);
+  assert.deepEqual(actions(paired), ['CANCEL']);
+});
+
+test('email limits preserve zero and paired automation keeps the saved version and ordered fallback', async () => {
+  const { pairPush, limitValues, limitChanges, previewBody, isPolicy } = await automation;
+  const { policy } = settings;
+  const rule = pairPush({ enabled: true, markets: ['CD'], channels: ['EMAIL', 'ANNOUNCEMENT'] }, true);
+  const limits = { ...limitValues(policy), emailMinGapDays: '3650', emailDailyLimit: '0' };
+  const proposal = previewBody(settings, 'FIRST_USE', rule, limits, english);
+  assert.deepEqual(proposal, {
+    strategy: 'FIRST_USE',
+    changes: { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['PUSH', 'EMAIL'], pushWithAnnouncement: true },
+    limits: { expectedVersion: 0, emailMinGapDays: 3650, emailDailyLimit: 0 }
+  });
+  const next = { ...policy, version: 1, emailDailyLimit: 0, strategies: { FIRST_USE: rule } };
+  assert.ok(isPolicy(next));
+  assert.equal(limitValues(next).emailDailyLimit, '0');
+  assert.equal(limitChanges(next, limitValues(next), english), null);
+  const edit = (changes) =>
+    previewBody({ ...settings, policy: next }, 'FIRST_USE', { ...rule, ...changes }, limitValues(next), english);
+  assert.deepEqual(edit({ channels: ['EMAIL'] }).changes, {
+    expectedVersion: 1,
+    channels: ['EMAIL'],
+    pushWithAnnouncement: false
+  });
+  assert.deepEqual(edit({ pushWithAnnouncement: false }).changes, { expectedVersion: 1, pushWithAnnouncement: false });
+  assert.throws(() => edit({ channels: ['PUSH', 'ANNOUNCEMENT'] }));
+  const legacy = { ...policy };
+  delete legacy.emailDailyLimit;
+  delete legacy.emailMinGapDays;
+  assert.ok(isPolicy(legacy));
+  assert.deepEqual(previewBody({ ...settings, policy: legacy }, null, null, limitValues(legacy), english), {});
+});
+
+test('DR Congo operator review uses only mature first records grouped by provider', async () => {
+  const { congoFunding } = await journeys;
+  const failed = {
+    country: 'CD',
+    operator: 'Airtel Money',
+    provider: 'one',
+    observation_window_complete: true,
+    first_result: 'FAILED',
+    accounts: 10,
+    recovered_same_route: 1,
+    recovered_other_route: 2,
+    recovered_unknown_route: 1,
+    pending: 1,
+    no_success_7d: 4,
+    timing_unknown: 1,
+    provider_timeout: 3
+  };
+  const rows = congoFunding([
+    failed,
+    { ...failed, first_result: 'COMPLETED', accounts: 13 },
+    { ...failed, operator: 'orange money' },
+    { ...failed, provider: 'two' },
+    { ...failed, operator: null },
+    { ...failed, observation_window_complete: false },
+    { ...failed, country: 'KE' }
+  ]);
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].all.accounts, 23);
+  assert.equal(rows[0].failed.recovered, 4);
+  assert.equal(rows[0].failed.recoveryRate, 0.4);
+  assert.equal(rows[0].failed.pending, 1);
+  assert.equal(rows[1].provider, 'two');
+  assert.equal(rows[2].operator, 'Orange');
+  assert.equal(rows[2].failed.provider_timeout, 3);
 });

@@ -52,9 +52,7 @@ export function useReadiness(active) {
   useEffect(() => {
     if (!active || !snapshot.data) return;
     const now = Date.now();
-    const deadlines = snapshot.data.channels
-      .map((row) => new Date(row.last_ready_at).getTime() + 45000)
-      .filter((at) => at > now);
+    const deadlines = snapshot.data.channels.map((row) => new Date(row.last_ready_at).getTime() + 45000).filter((at) => at > now);
     const expiry = snapshot.checked + 45000;
     const timer = setTimeout(
       () => setSnapshot((prev) => (prev !== snapshot ? prev : Date.now() >= expiry ? { error: true } : { ...prev })),
@@ -128,6 +126,10 @@ export function DeliveryStatus({ readiness, plan }) {
             </p>
             <p>
               {t('Public unsubscribe link', 'Lien public de désinscription')} · {yes(data.unsubscribeConfigured)}
+            </p>
+            <p>
+              {t('WhatsApp template submission', 'Soumission de modèles WhatsApp')} ·{' '}
+              {yes(data.templateSubmissionEnabled === true)}
             </p>
             <Table
               caption={title}

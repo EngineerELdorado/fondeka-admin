@@ -14,6 +14,10 @@ const names = {
   cooldownDays: ['Cooldown (days)', 'Pause (jours)'],
   minContactGapDays: ['Minimum gap (days)', 'Intervalle minimum (jours)'],
   maxContactsPer30Days: ['Contacts per 30 days', 'Contacts sur 30 jours'],
+  emailMinGapDays: ['Minimum email gap (days)', 'Intervalle entre e-mails (jours)'],
+  emailDailyLimit: ['Emails per 24 hours', 'E-mails par 24 h'],
+  EMAIL_DAILY_LIMIT: ['Email limit reached', 'Limite d’e-mails atteinte'],
+  EMAIL_GAP: ['Email too recent', 'E-mail trop récent'],
   MARKET_DISABLED: ['Country unavailable', 'Pays indisponible'],
   CHANNEL_DISABLED: ['Channel disabled', 'Canal désactivé'],
   LIMIT_ZERO: ['Daily limit is zero', 'Limite quotidienne à zéro'],
@@ -71,7 +75,12 @@ const criteria = {
 export function useAutomationLabels() {
   const ui = useGrowth();
   const { t, label, action } = ui;
-  const name = (key) => (names[key] ? t(...names[key]) : label(key));
+  const name = (key) =>
+    key?.startsWith('ANNOUNCEMENT_')
+      ? label('ANNOUNCEMENT') + ' · ' + name(key.slice('ANNOUNCEMENT_'.length))
+      : names[key]
+        ? t(...names[key])
+        : label(key);
   const audience = (key) => (criteria[key] ? t(...criteria[key]) : name(key));
   const goal = (key, info) => {
     const days = info.observationDays;
@@ -88,7 +97,8 @@ export function useAutomationLabels() {
     const metric = info.outcome === 'ANY_QUALIFYING_SUCCESS' ? name(info.outcome) : action(info.outcome);
     return metric + t(' within ' + days + ' days of assignment', ' dans les ' + days + ' jours suivant l’attribution');
   };
-  return { ...ui, name, audience, goal, onOff: (on) => (on ? t('On', 'Activée') : t('Off', 'Désactivée')) };
+  const channelName = (rule, code) => name(code === 'PUSH' && rule.pushWithAnnouncement ? 'PUSH_PAIR' : code);
+  return { ...ui, name, channelName, audience, goal, onOff: (on) => (on ? t('On', 'Activée') : t('Off', 'Désactivée')) };
 }
 
 export function State({ enabled }) {
@@ -101,7 +111,7 @@ export function State({ enabled }) {
 }
 
 export function Channels({ rule, info }) {
-  const { t, name } = useAutomationLabels();
+  const { t, name, channelName } = useAutomationLabels();
   return (
     <div className={s.row}>
       {!rule.channels.length && <small>{t('No channels', 'Aucun canal')}</small>}
@@ -109,7 +119,7 @@ export function Channels({ rule, info }) {
         const status = info.channels[channel];
         return (
           <span key={channel} className={a.channel} data-ready={status === 'READY'}>
-            {index + 1}. {name(channel)} · {status ? name(status) : t('Unchecked', 'Non vérifié')}
+            {index + 1}. {channelName(rule, channel)} · {status ? name(status) : t('Unchecked', 'Non vérifié')}
           </span>
         );
       })}
@@ -118,7 +128,7 @@ export function Channels({ rule, info }) {
 }
 
 export function PolicyFacts({ policy }) {
-  const { name, t, n } = useAutomationLabels();
+  const { name, t, n, channelName } = useAutomationLabels();
   return (
     <div className={s.stack}>
       <div className={s.row}>
@@ -126,12 +136,14 @@ export function PolicyFacts({ policy }) {
         <State enabled={policy.enabled} />
       </div>
       <div className={a.stats}>
-        {Object.keys(limits).map((key) => (
-          <div key={key}>
-            <small>{name(key)}</small>
-            <b>{n(policy[key])}</b>
-          </div>
-        ))}
+        {Object.keys(limits)
+          .filter((key) => policy[key] != null)
+          .map((key) => (
+            <div key={key}>
+              <small>{name(key)}</small>
+              <b>{n(policy[key])}</b>
+            </div>
+          ))}
       </div>
       {orderedRules(policy.strategies).map((key) => {
         const rule = policy.strategies[key];
@@ -140,7 +152,7 @@ export function PolicyFacts({ policy }) {
             <div>
               <b>{name(key)}</b>
               <small>
-                {rule.markets.join(', ') || '—'} · {rule.channels.map(name).join(' → ') || '—'}
+                {rule.markets.join(', ') || '—'} · {rule.channels.map((code) => channelName(rule, code)).join(' → ') || '—'}
               </small>
             </div>
             <State enabled={rule.enabled} />
@@ -153,7 +165,7 @@ export function PolicyFacts({ policy }) {
 
 // Also used for conflicts, where the winner may have edited another strategy.
 export function Differences({ before, after }) {
-  const { t, name, onOff } = useAutomationLabels();
+  const { t, name, onOff, channelName } = useAutomationLabels();
   const rows = [];
   function compare(title, old, next) {
     if (old !== next)
@@ -161,7 +173,7 @@ export function Differences({ before, after }) {
         <div className={a.change} key={title}>
           <b>{title}</b>
           <span>
-            {old || '—'} → <strong>{next || '—'}</strong>
+            {old === '' ? '—' : old ?? '—'} → <strong>{next === '' ? '—' : next ?? '—'}</strong>
           </span>
         </div>
       );
@@ -179,11 +191,9 @@ export function Differences({ before, after }) {
     );
     compare(
       name(key) + ' · ' + t('Channels', 'Canaux'),
-      old?.channels.map(name).join(' → '),
-      next.channels.map(name).join(' → ')
+      old?.channels.map((code) => channelName(old, code)).join(' → '),
+      next.channels.map((code) => channelName(next, code)).join(' → ')
     );
   }
-  return (
-    <div className={a.changes}>{rows.length ? rows : <small>{t('No settings changed.', 'Aucun changement.')}</small>}</div>
-  );
+  return <div className={a.changes}>{rows.length ? rows : <small>{t('No settings changed.', 'Aucun changement.')}</small>}</div>;
 }

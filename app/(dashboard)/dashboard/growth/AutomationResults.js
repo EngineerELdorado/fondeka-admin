@@ -185,7 +185,7 @@ function Report({ data, summary }) {
               t('Group', 'Groupe'),
               t('State', 'État'),
               t('Assigned', 'Attributions'),
-              t('Attempted', 'Tentatives'),
+              t('Send attempts', 'Tentatives d’envoi'),
               t('Opt-outs', 'Désinscriptions')
             ]}
             rows={data.delivery.map((row) => [

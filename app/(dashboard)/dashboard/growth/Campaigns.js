@@ -5,6 +5,7 @@ import { Filters } from './Filters';
 import { DeliveryStatus } from './Readiness';
 import { ExportPreview, useExportPreview } from './UserExport';
 import { Message, Reach, useReach } from './Audience';
+import { EmailReach } from './EmailReach';
 import s from './growth.module.css';
 
 function Batch({ id }) {
@@ -32,8 +33,7 @@ function Batch({ id }) {
     setResult(null);
     try {
       const response = feedback ? await growth.feedback(rows) : await growth.preflight(id, rows);
-      if (!feedback && (!Array.isArray(response.eligible) || response.eligible.some((ref) => !rows.includes(ref))))
-        throw Error();
+      if (!feedback && (!Array.isArray(response.eligible) || response.eligible.some((ref) => !rows.includes(ref)))) throw Error();
       setResult(response);
       setText('');
     } catch (err) {
@@ -117,7 +117,7 @@ function Results({ details }) {
   const users = definition.mode === 'USER_CSV';
   const manual = !users && !details.automation;
   const summary = manual ? experimentSummary(outcomes) : null;
-  const points = summary ? (liftPercentagePoints ?? summary.points) : null;
+  const points = summary ? liftPercentagePoints ?? summary.points : null;
   const signed = (v, digits = 0) => (v > 0 ? '+' : '') + n(v, digits);
   return (
     <section className={s.stack}>
@@ -195,6 +195,25 @@ function Results({ details }) {
         headers={[t('Channel', 'Canal'), t('State', 'État'), t('Members', 'Membres'), t('Unsubscribed', 'Désinscrits')]}
         rows={deliveries.map((row) => [label(row.channel), label(row.state), n(row.members), n(row.unsubscribed)])}
       />
+      {definition.pushWithAnnouncement && (
+        <div className={s.note}>
+          <strong>{t('Private inbox copies', 'Copies privées dans l’application')}</strong>
+          <div className={s.row}>
+            <span>
+              {t('Published', 'Publiées')} · {n(details.pairedAnnouncements?.published)}
+            </span>
+            <span>
+              {t('Still active', 'Encore actives')} · {n(details.pairedAnnouncements?.active)}
+            </span>
+          </div>
+          <small>
+            {t(
+              'These counts cannot verify views or push delivery. Each pair counts once under Push.',
+              'Ces chiffres ne confirment ni les vues ni la livraison du push. Chaque paire compte une fois sous Push.'
+            )}
+          </small>
+        </div>
+      )}
       {deliveries.some((row) => row.state === 'UNKNOWN') && (
         <p className={s.note}>
           {t(
@@ -212,7 +231,8 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
   const { run, definition: plan } = details;
   const users = plan.mode === 'USER_CSV';
   const selected = useMemo(() => planChannels(plan), [plan]);
-  const preview = useReach(selected, run.state === 'RUNNING' || users ? null : plan.audience);
+  const preview = useReach(selected, run.state === 'RUNNING' || users ? null : plan.audience, plan.pushWithAnnouncement);
+  const pairUnavailable = plan.pushWithAnnouncement && catalog?.pushWithAnnouncementAvailable !== true;
   const payload = useMemo(() => (users ? userExportPayload(plan) : null), [users, plan]);
   const userPreview = useExportPreview(payload);
   const previewReady = users ? userPreview.data?.selected > 0 : preview.ready;
@@ -225,6 +245,7 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
   const actions = campaignActions(details, actor, readiness.data).filter(
     (action) =>
       !blocked.includes(action) &&
+      !(pairUnavailable && ['START', 'RESUME'].includes(action)) &&
       !(action === 'TEMPLATE' && (submitted || !catalog || catalog.templateSubmissionEnabled === false))
   );
   const stillAvailable = actions.includes(operation);
@@ -262,7 +283,7 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
     setError('');
     const { id, version } = run;
     try {
-      if (requiresPreview(operation)) {
+      if (requiresPreview(operation) || operation === 'TEMPLATE') {
         const current = await readiness.check();
         if (!campaignActions(details, actor, current).includes(operation)) {
           setOperation('');
@@ -342,7 +363,17 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
           ) : (
             <>
               <h3>{t('Current audience preview', 'Aperçu de l’audience actuelle')}</h3>
-              <Reach selected={selected} result={preview} readiness={readiness} external={plan.mode === 'CSV'} />
+              <Reach
+                selected={selected}
+                result={preview}
+                readiness={readiness}
+                external={plan.mode === 'CSV'}
+                paired={plan.pushWithAnnouncement}
+              />
+              {pairUnavailable && <p role="status">{t('Push + announcement is unavailable.', 'Push + annonce indisponible.')}</p>}
+              {plan.mode === 'INTERNAL' && plan.messages?.EMAIL && (
+                <EmailReach audience={plan.audience} route={plan.messages.EMAIL.route} />
+              )}
               <small>{t('These counts can change before approval.', 'Les effectifs peuvent évoluer avant validation.')}</small>
             </>
           )}
@@ -479,7 +510,14 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness, openAut
             </div>
           )}
           {Object.entries(plan.messages || {}).map(([channel, copy]) => (
-            <Message key={channel} channel={channel} copy={copy} locale={plan.audience.locale} catalog={catalog} />
+            <Message
+              key={channel}
+              channel={channel}
+              copy={copy}
+              locale={plan.audience.locale}
+              catalog={catalog}
+              paired={plan.pushWithAnnouncement}
+            />
           ))}
 
           {!query.data.automation && ['DRAFT', 'RUNNING', 'PAUSED'].includes(run.state) && (
@@ -563,6 +601,7 @@ export function Campaigns({
         </div>
       </div>
       <DeliveryStatus readiness={readiness} />
+      <EmailReach />
       {catalog?.campaignFilters && (
         <form
           className={s.row}
@@ -631,7 +670,10 @@ export function Campaigns({
             rows={query.data.items.map((row) => [
               <span key={row.id}>
                 {row.name}
-                <small>{label(row.mode)}</small>
+                <small>
+                  {label(row.mode)}
+                  {row.push_with_announcement && ' · ' + label('PUSH_PAIR')}
+                </small>
               </span>,
               <span className={s.state} key="state" data-state={row.state}>
                 {label(row.state)}

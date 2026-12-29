@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
-import { decisionCohort, fundingTargets, signupSummary } from '@/lib/growth-journeys';
+import { congoFunding, decisionCohort, fundingTargets, signupSummary, versionGroups, mobileSteps } from '@/lib/growth-journeys';
 import { Dialog, useGrowth } from './shared';
 import { useEvidence } from './Evidence';
 import { GrowthInfo } from './GrowthInfo';
 import { JourneyFacts, useJourney } from './Journeys';
 import { Funding, Signups } from './JourneyCharts';
-import { VersionCoverage } from './VersionCoverage';
+import { VersionCoverage, VersionName } from './VersionCoverage';
 import s from './growth.module.css';
-import { BreakdownRing, ChartIcon, ChartTitle, SignupFlow } from './GrowthCharts';
+import { BreakdownRing, ChartIcon, ChartTitle, Measure, SignupFlow } from './GrowthCharts';
 import c from './charts.module.css';
 
 function JourneyStatus({ query, cohort }) {
@@ -31,9 +31,8 @@ function JourneyStatus({ query, cohort }) {
   );
 }
 
-function DecisionEvidence({ kind, params, countries, signup, funding, close }) {
+function DecisionEvidence({ kind, params, countries, signup, funding, versions, close }) {
   const { t } = useGrowth();
-  const versions = useJourney('versions', kind === 'versions' ? params : null);
   const query = { signups: signup, funding, versions }[kind];
   const { data } = query;
   const cohort = decisionCohort(data?.rows || [], countries);
@@ -60,6 +59,97 @@ function DecisionEvidence({ kind, params, countries, signup, funding, close }) {
   );
 }
 
+function MobileMoney({ steps, versions, cohort }) {
+  const { t, n } = useGrowth();
+  const { fraction, ratio } = useEvidence();
+  const labels = [t('Selected', 'Choisi'), t('Viewed summary', 'Récapitulatif vu'), t('Submitted', 'Envoi confirmé')];
+  const releases = versionGroups(cohort.mature).sort((a, b) => b.signups - a.signups);
+  return (
+    <div className={c.investigation}>
+      <b>{t('Mobile Money · observed app steps', 'Mobile Money · étapes observées')}</b>
+      {steps ? (
+        <div className={c.steps}>
+          {mobileSteps.map((key, index) => (
+            <div key={key}>
+              <small>{labels[index]}</small>
+              <b>{n(steps[key])}</b>
+              <Measure value={steps[key]} total={steps.mobile_money_selected} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <small>{t('Not measured', 'Non mesuré')}</small>
+      )}
+      <small>
+        {t(
+          'First Mobile Money transactions with all steps recorded',
+          'Premières transactions Mobile Money avec parcours complet'
+        )}
+        {releases.length > 3 && t(' · 3 largest groups by signups', ' · 3 groupes avec le plus d’inscriptions')}
+      </small>
+      {releases.length ? (
+        releases.slice(0, 3).map((row) => (
+          <div className={c.release} key={row.version}>
+            <VersionName row={row} />
+            <span>{fraction(row.mobile_money_first_with_submission, row.mobile_money_first_records)}</span>
+            <b>{ratio(row.mobile_money_first_with_submission, row.mobile_money_first_records)}</b>
+          </div>
+        ))
+      ) : (
+        <JourneyStatus query={versions} cohort={cohort} />
+      )}
+      <small>
+        {t(
+          'Check app coverage before investigating missing steps.',
+          'Vérifiez la couverture de l’application avant d’interpréter les étapes manquantes.'
+        )}
+      </small>
+    </div>
+  );
+}
+
+function FundingRoutes({ rows }) {
+  const { t, n } = useGrowth();
+  const { fraction, ratio } = useEvidence();
+  const routes = congoFunding(rows);
+  return (
+    <div className={c.investigation}>
+      <b>{t('DR Congo · first wallet funding', 'RD Congo · première recharge')}</b>
+      {routes.length > 0 ? (
+        routes.map(({ operator, provider, all, failed }) => (
+          <div key={operator + provider}>
+            <div className={s.between}>
+              <b>
+                {operator} · {provider || t('Unknown provider', 'Prestataire inconnu')}
+              </b>
+              <span>
+                {fraction(failed.accounts, all.accounts)} {t('failed', 'échecs')} · {ratio(failed.accounts, all.accounts)}
+              </span>
+            </div>
+            <Measure value={failed.accounts} total={all.accounts} tone="coral" />
+            {failed.accounts > 0 && (
+              <small>
+                {t('Funded in 7 days', 'Recharge sous 7 jours')} {fraction(failed.recovered, failed.accounts)} ·{' '}
+                {n(failed.no_success_7d)} {t('unfunded', 'sans recharge')} · {n(failed.pending)} {t('pending', 'en attente')} ·{' '}
+                {n(failed.timing_unknown)} {t('undated', 'sans date')} · {n(failed.provider_timeout)}{' '}
+                {t('timeouts', 'délais dépassés')}
+              </small>
+            )}
+          </div>
+        ))
+      ) : (
+        <small>{t('No matching Airtel or Orange routes.', 'Aucun circuit Airtel ou Orange correspondant.')}</small>
+      )}
+      <small>
+        {t(
+          'Check Airtel failure volume and Orange confirmation timeouts.',
+          'Vérifiez le volume d’échecs Airtel et les délais de confirmation Orange.'
+        )}
+      </small>
+    </div>
+  );
+}
+
 function FundingRecovery({ failed }) {
   const { t, n } = useGrowth();
   const { ratio } = useEvidence();
@@ -79,7 +169,8 @@ function FundingRecovery({ failed }) {
   return (
     <div className={c.after}>
       <b>
-        {t('7 days after a failed first attempt', '7 jours après un premier échec')} · {n(failed.accounts)}
+        {t('Funded within seven days after a failed first attempt', 'Recharge réussie sous sept jours après un premier échec')} ·{' '}
+        {n(failed.accounts)}
         <GrowthInfo term="fundingRecovery" label={t('Funding recovery', 'Reprise des recharges')} />
       </b>
       {failed.accounts ? (
@@ -106,6 +197,9 @@ export function WeeklyDecisions({ filter, period }) {
   const params = useMemo(() => ({ country, weeks: 4, period }), [country, period]);
   const signup = useJourney('signups', params);
   const funding = useJourney('funding', params);
+  const versions = useJourney('versions', params);
+  const releases = decisionCohort(versions.data?.rows || [], countries);
+  const includesCongo = !countries.length || countries.includes('CD');
   const registrations = decisionCohort(signup.data?.rows || [], countries);
   const attempts = decisionCohort(funding.data?.rows || [], countries);
   const customers = registrations.mature.length ? signupSummary(registrations.mature) : null;
@@ -161,7 +255,10 @@ export function WeeklyDecisions({ filter, period }) {
               <div className={c.headline}>
                 <strong>{ratio(customers.activated, customers.signups)}</strong>
                 <div>
-                  {t('First success in 7 days', 'Première réussite sous 7 jours')}
+                  {t(
+                    'First successful use within seven days of signup',
+                    'Première transaction réussie dans les sept jours après inscription'
+                  )}
                   <GrowthInfo
                     term="signupActivation"
                     label={t(
@@ -177,13 +274,14 @@ export function WeeklyDecisions({ filter, period }) {
               <SignupFlow summary={customers} />
               <div className={c.support}>
                 <span>
-                  {t('No attempt', 'Sans essai')} <b>{n(customers.no_attempt_7d)}</b>
+                  {t('No transaction attempted', 'Aucune tentative de transaction')} <b>{n(customers.no_attempt_7d)}</b>
                 </span>
                 <span>
                   {t('App coverage', 'Couverture de l’application')} <b>{ratio(customers.instrumented, customers.signups)}</b>
                   <GrowthInfo term="coverage" label={t('App coverage', 'Couverture de l’application')} />
                 </span>
               </div>
+              <MobileMoney steps={customers.steps} versions={versions} cohort={releases} />
             </>
           ) : (
             <div>
@@ -214,6 +312,7 @@ export function WeeklyDecisions({ filter, period }) {
                 </div>
               </div>
               <FundingRecovery failed={targets.failed} />
+              {includesCongo && <FundingRoutes rows={attempts.mature} />}
             </>
           ) : (
             <JourneyStatus query={funding} cohort={attempts} />
@@ -223,16 +322,22 @@ export function WeeklyDecisions({ filter, period }) {
           )}
         </article>
       </div>
+      {includesCongo && targets && (
+        <small className={c.advisory}>
+          <b>{t('DR Congo · promotion guidance', 'RD Congo · recommandation')}</b>{' '}
+          {t(
+            'Hold only promotions that lead back to Airtel or Orange wallet funding until Operations verifies each flow. Other promotions and support continue.',
+            'Suspendez uniquement les promotions qui renvoient à la recharge Airtel ou Orange, jusqu’à validation de chaque parcours par les opérations. Les autres promotions et l’assistance continuent.'
+          )}
+        </small>
+      )}
       {(signup.data || funding.data) && (
         <details className={c.notes}>
           <summary>{t('Cohort dates and definitions', 'Dates et définitions des cohortes')}</summary>
           {signup.data && (
             <div>
               <b>
-                {t(
-                  'First successful use within seven days of signup',
-                  'Première réussite dans les sept jours après inscription'
-                )}
+                {t('First successful use within seven days of signup', 'Première réussite dans les sept jours après inscription')}
               </b>
               <JourneyFacts
                 report={signup.data}
@@ -252,6 +357,18 @@ export function WeeklyDecisions({ filter, period }) {
                   'Vérifiez la couverture par version puis suivez Mobile Money de l’accueil à la confirmation.'
                 )}
               </small>
+            </div>
+          )}
+          {versions.data && (
+            <div>
+              <b>{t('Mobile Money coverage by app version', 'Couverture Mobile Money par version')}</b>
+              <JourneyFacts
+                report={versions.data}
+                params={params}
+                kind="versions"
+                rows={releases.mature.length ? releases.mature : releases.selected}
+                week={releases.mature.length ? 'complete' : ''}
+              />
             </div>
           )}
           {funding.data && (
@@ -279,7 +396,9 @@ export function WeeklyDecisions({ filter, period }) {
           )}
         </details>
       )}
-      {detail && <DecisionEvidence kind={detail} {...{ params, countries, signup, funding }} close={() => open(null)} />}
+      {detail && (
+        <DecisionEvidence kind={detail} {...{ params, countries, signup, funding, versions }} close={() => open(null)} />
+      )}
     </section>
   );
 }

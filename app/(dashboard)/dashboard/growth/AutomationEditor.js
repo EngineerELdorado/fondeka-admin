@@ -1,10 +1,13 @@
 import { useCallback, useRef, useState } from 'react';
 import { CountrySelect } from '@/components/CountrySelect';
+import { pairReady } from '@/lib/growth';
 import {
   checkedSimulation,
   checkedSummary,
   isPolicy,
   limits,
+  limitMinimum,
+  pairPush,
   limitValues,
   limitChanges,
   moveChannel,
@@ -23,22 +26,41 @@ function LimitFields({ values, change }) {
   return (
     <div className={s.stack}>
       <div className={s.fields}>
-        {Object.entries(limits).map(([key, max]) => (
+        {Object.keys(values).map((key) => (
           <label key={key}>
             {name(key)}
             <input
               type="number"
               inputMode="numeric"
-              min={1}
-              max={max}
+              min={limitMinimum(key)}
+              max={limits[key]}
               required
               value={values[key]}
               onChange={(event) => change({ ...values, [key]: event.target.value })}
             />
-            <small>1 – {max}</small>
+            <small>
+              {limitMinimum(key)} – {limits[key]}
+            </small>
           </label>
         ))}
       </div>
+      {values.emailDailyLimit != null && (
+        <div className={s.note}>
+          <b>{t('Manual and automated Growth email', 'E-mails Growth manuels et automatisés')}</b>
+          <small>
+            {t(
+              'These limits apply even with automation off. Zero pauses promotional email. Service email continues.',
+              'Ces limites restent actives même sans automatisation. Zéro suspend les e-mails promotionnels. Les messages de service continuent.'
+            )}
+          </small>
+          <small>
+            {t(
+              'The gap follows both the person and the address. Exports and unconfirmed sends count toward capacity.',
+              'L’intervalle suit la personne et son adresse. Les exports et les envois incertains consomment des places.'
+            )}
+          </small>
+        </div>
+      )}
       <small>
         {t(
           'Shared across strategies. Growth contacts, exports and recorded bill reminders count. Service alerts and holdouts are excluded.',
@@ -64,12 +86,15 @@ function LimitFields({ values, change }) {
   );
 }
 
-function StrategyFields({ strategy, rule, change, info, original, markets }) {
+function StrategyFields({ strategy, rule, change, info, original, markets, recommendPair }) {
   const { t, name, audience, goal, locale } = useAutomationLabels();
   const [language, setLanguage] = useState(locale === 'fr' ? 'fr' : 'en');
   const copy = info.messages?.[language];
   const marketChanged = rule.markets.slice().sort().join() !== original.markets.slice().sort().join();
-  const available = [...rule.channels, ...info.supported.filter((channel) => !rule.channels.includes(channel))];
+  const canPair = info.supported.includes('PUSH') && info.supported.includes('ANNOUNCEMENT');
+  const available = [...rule.channels, ...info.supported.filter((channel) => !rule.channels.includes(channel))].filter(
+    (code) => !rule.pushWithAnnouncement || code !== 'ANNOUNCEMENT'
+  );
   const allowed = new Set(markets);
   const codes = [...new Set([...markets, ...original.markets])];
   const countries = new Intl.DisplayNames([locale], { type: 'region' });
@@ -126,10 +151,31 @@ function StrategyFields({ strategy, rule, change, info, original, markets }) {
             'Le premier canal éligible est retenu. Aucun autre essai après attribution.'
           )}
         </small>
+        {canPair && (
+          <div className={s.note}>
+            <label className={a.check}>
+              <input
+                type="checkbox"
+                checked={!!rule.pushWithAnnouncement}
+                onChange={(event) => change(pairPush(rule, event.target.checked))}
+              />
+              {name('PUSH_PAIR')}
+              {recommendPair && <small>{t('Recommended', 'Recommandé')}</small>}
+            </label>
+            <small>
+              {t(
+                'Puts Push first and replaces a separate announcement. One contact requires both permissions for the same topic, language and time zone.',
+                'Place le push en premier et remplace l’annonce séparée. Un seul contact exige les deux consentements pour le même thème, la même langue et le même fuseau horaire.'
+              )}
+            </small>
+          </div>
+        )}
         <div className={a.channels}>
           {available.map((channel, index) => {
             const selected = rule.channels.includes(channel);
-            const status = !info.supported.includes(channel) ? 'UNSUPPORTED' : marketChanged ? null : info.channels[channel];
+            const stale =
+              marketChanged || (channel === 'PUSH' && !!rule.pushWithAnnouncement !== !!original.pushWithAnnouncement);
+            const status = !info.supported.includes(channel) ? 'UNSUPPORTED' : stale ? null : info.channels[channel];
             return (
               <div key={channel} data-chosen={selected}>
                 <label className={a.check}>
@@ -140,6 +186,7 @@ function StrategyFields({ strategy, rule, change, info, original, markets }) {
                     onChange={(event) =>
                       change({
                         ...rule,
+                        ...(channel === 'PUSH' && !event.target.checked && { pushWithAnnouncement: false }),
                         channels: event.target.checked
                           ? [...rule.channels, channel]
                           : rule.channels.filter((item) => item !== channel)
@@ -215,7 +262,7 @@ function StrategyFields({ strategy, rule, change, info, original, markets }) {
 }
 
 function Confirmation({ summary, decision, save, back, busy, error }) {
-  const { t, name } = useAutomationLabels();
+  const { t, name, channelName } = useAutomationLabels();
   const { policy, readiness } = summary;
   const { key, patch } = decision;
   const master = !key && patch.enabled != null;
@@ -237,6 +284,14 @@ function Confirmation({ summary, decision, save, back, busy, error }) {
         {t('Review changes', 'Vérifier les modifications')} · v{policy.version}
       </h3>
       <Differences before={policy} after={next} />
+      {policy.version === 0 && (
+        <small>
+          {t(
+            'This first save records the entire policy under your admin ID.',
+            'Ce premier enregistrement associe toute la configuration à votre identifiant administrateur.'
+          )}
+        </small>
+      )}
       {master && !stopping && (
         <>
           <b>
@@ -265,7 +320,8 @@ function Confirmation({ summary, decision, save, back, busy, error }) {
       )}
       {key && patch.enabled && (
         <small>
-          {next.strategies[key].markets.join(', ')} · {next.strategies[key].channels.map(name).join(' → ')}
+          {next.strategies[key].markets.join(', ')} ·{' '}
+          {next.strategies[key].channels.map((code) => channelName(next.strategies[key], code)).join(' → ')}
         </small>
       )}
       {key && !policy.enabled && next.strategies[key].enabled && (
@@ -284,6 +340,14 @@ function Confirmation({ summary, decision, save, back, busy, error }) {
           )}
         </p>
       )}
+      {patch.pushWithAnnouncement != null && (
+        <p>
+          {t(
+            'Changing the pairing retires queued pushes for this strategy.',
+            'Changer cette association retire les push en attente pour cette stratégie.'
+          )}
+        </p>
+      )}
       {stopping ||
       (key &&
         ['channels', 'markets'].some(
@@ -296,6 +360,19 @@ function Confirmation({ summary, decision, save, back, busy, error }) {
           )}
         </p>
       ) : null}
+      {(patch.emailDailyLimit != null || patch.emailMinGapDays != null) && (
+        <strong>
+          {patch.emailDailyLimit === 0
+            ? t(
+                'This pauses all manual and automated Growth email.',
+                'Tous les e-mails Growth manuels et automatisés seront suspendus.'
+              )
+            : t(
+                'Email changes also apply to manual Growth campaigns.',
+                'Ces limites s’appliquent aussi aux campagnes Growth manuelles.'
+              )}
+        </strong>
+      )}
       {!master && !key && (
         <p>
           {t(
@@ -369,24 +446,21 @@ export function AutomationEditor({ mode, initial, intent, progress, health, cata
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const simulate = useCallback(
-    async (signal) => checkedSimulation(await growth.automationPreview(proposal, signal)),
-    [proposal]
-  );
+  const simulate = useCallback(async (signal) => checkedSimulation(await growth.automationPreview(proposal, signal)), [proposal]);
   const preview = useRead(proposal ? simulate : null);
   const outdated = conflict || preview.error?.status === 409;
-  const changedLimits = Object.keys(limits).some((k) => values[k] !== String(policy[k]));
+  const changedLimits = Object.keys(values).some((k) => values[k] !== String(policy[k]));
   const original = policy.strategies[strategy];
   const changedRule =
     strategy &&
     (rule.enabled !== original.enabled ||
+      !!rule.pushWithAnnouncement !== !!original.pushWithAnnouncement ||
       rule.channels.join() !== original.channels.join() ||
       rule.markets.slice().sort().join() !== original.markets.slice().sort().join());
-  const title = strategy
-    ? name(strategy)
-    : mode === 'limits'
-      ? t('Contact limits', 'Limites de contact')
-      : t('Automation', 'Automatisation');
+  const reviewingLimits = decision && !decision.key && decision.patch.enabled == null;
+  const title = mode === 'limits' || reviewingLimits
+    ? t('Contact limits', 'Limites de contact')
+    : strategy ? name(strategy) : t('Automation', 'Automatisation');
   function review(key) {
     setError('');
     try {
@@ -526,6 +600,7 @@ export function AutomationEditor({ mode, initial, intent, progress, health, cata
                 rule={rule}
                 original={original}
                 info={readiness[strategy]}
+                recommendPair={catalog?.pushWithAnnouncementAvailable === true && pairReady(health)}
                 change={setRule}
                 markets={health?.markets?.length ? health.markets : catalog?.markets || []}
               />

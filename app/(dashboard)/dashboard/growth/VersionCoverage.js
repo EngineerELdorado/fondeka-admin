@@ -6,7 +6,7 @@ import { useGrowth } from './shared';
 import s from './growth.module.css';
 import j from './journeys.module.css';
 
-function VersionName({ row, range }) {
+export function VersionName({ row, range }) {
   const { t } = useGrowth();
   const version =
     row.version === 'UNKNOWN'
@@ -30,8 +30,8 @@ function VersionDetail({ row, range }) {
   const { t, n } = useGrowth();
   const measures = [
     [t('Signups', 'Inscriptions'), row.signups],
-    [t('Recorded attempts', 'Tentatives enregistrées'), row.attempted],
-    [t('Any first success', 'Première réussite, tous produits'), row.activated],
+    [t('Accounts that attempted a transaction', 'Comptes ayant tenté une transaction'), row.attempted],
+    [t('Accounts with a successful transaction', 'Comptes ayant réussi une transaction'), row.activated],
     [t('First Mobile Money records', 'Premières transactions Mobile Money'), row.mobile_money_first_records],
     [
       t('First Mobile Money records funded by day seven', 'Premières recharges Mobile Money réussies sous sept jours'),

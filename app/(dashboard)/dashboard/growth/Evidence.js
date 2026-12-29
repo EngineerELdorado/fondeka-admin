@@ -20,12 +20,12 @@ const titles = {
   unavailable: ['Unavailable', 'Indisponible'],
   authentication: ['Authentication', 'Authentification'],
   unclassified: ['Unclassified', 'Non classé'],
-  never_attempted: ['No recorded attempt', 'Aucune tentative'],
-  unresolved_before_success: ['Pending, no success', 'En attente, sans réussite'],
-  failed_without_success: ['Failed, no success', 'Échec, sans réussite'],
-  other_without_success: ['Other attempts, no success', 'Autres essais sans réussite'],
-  one_success: ['One success', 'Une réussite'],
-  multiple_on_one_day: ['Several on one day', 'Plusieurs le même jour'],
+  never_attempted: ['No transaction attempted', 'Aucune tentative de transaction'],
+  unresolved_before_success: ['Pending transactions, none successful', 'Transactions en attente, aucune réussie'],
+  failed_without_success: ['Failed transactions, none successful', 'Transactions échouées, aucune réussie'],
+  other_without_success: ['Other transactions, none successful', 'Autres transactions, aucune réussie'],
+  one_success: ['One successful transaction', 'Une transaction réussie'],
+  multiple_on_one_day: ['Several successful transactions on one day', 'Plusieurs transactions réussies le même jour'],
   returned_another_day: ['Returned another day', 'Retour un autre jour'],
   repeat_timing_unknown: ['Repeat timing unknown', 'Dates de retour incertaines'],
   previously_regular_now_inactive: ['Regulars now inactive', 'Habitués désormais inactifs'],
@@ -120,12 +120,12 @@ function RouteEvidence({ row: r, weekEnd, period, complete }) {
         headers={[t('First attempts', 'Premières tentatives'), latest, prior]}
         rows={[
           [
-            t('Failed', 'Échecs'),
+            t('Failed transactions', 'Transactions échouées'),
             <Rate key="now" value={r.failed} base={r.attempts} tone="failed" />,
             <Rate key="then" value={r.prior_failed} base={r.prior_attempts} />
           ],
           [
-            t('Completed', 'Réussites'),
+            t('Successful transactions', 'Transactions réussies'),
             <Rate key="now" value={r.completed} base={r.attempts} />,
             <Rate key="then" value={r.prior_completed} base={r.prior_attempts} />
           ],
@@ -157,9 +157,9 @@ function RouteEvidence({ row: r, weekEnd, period, complete }) {
           <Rate value={r.first_on_account_failed} base={r.first_on_account} />
         </div>
         {[
-          [t('Pending', 'En attente'), r.pending],
-          [t('Canceled', 'Annulés'), r.canceled],
-          [t('Refunded', 'Remboursés'), r.refunded]
+          [t('Pending transactions', 'Transactions en attente'), r.pending],
+          [t('Canceled transactions', 'Transactions annulées'), r.canceled],
+          [t('Refunded transactions', 'Transactions remboursées'), r.refunded]
         ].map(([key, val]) => (
           <div key={key}>
             <small>{key}</small>

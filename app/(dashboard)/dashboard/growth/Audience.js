@@ -7,6 +7,7 @@ import {
   withoutCriterion,
   modeOptions,
   draftBlocker,
+  pairReady,
   messageLimit,
   externalChannels
 } from '@/lib/growth';
@@ -14,20 +15,21 @@ import { growth, useGrowth, useRead, ReadState, FilterSummary, ActionField, Lang
 import s from './growth.module.css';
 
 import { ChannelStatus } from './Readiness';
+import { EmailReach } from './EmailReach';
 
-export function useReach(selected, audience) {
+export function useReach(selected, audience, paired = false) {
   const load = useCallback(
     (signal) =>
       Promise.all(
         selected.map(async (channel) => {
           try {
-            return { channel, ...(await growth.preview(channel, audience, signal)) };
+            return { channel, ...(await growth.preview(channel, audience, signal, paired && channel === 'PUSH')) };
           } catch {
             return { channel, failed: true };
           }
         })
       ),
-    [selected, audience]
+    [selected, audience, paired]
   );
   const result = useRead(selected.length && audience?.topic ? load : null);
   return {
@@ -39,7 +41,7 @@ export function useReach(selected, audience) {
   };
 }
 
-export function Reach({ selected, result, readiness, external }) {
+export function Reach({ selected, result, readiness, external, paired }) {
   const { t, label, n } = useGrowth();
   if (!selected.length)
     return <small>{t('Select channels to preview reach.', 'Choisissez les canaux pour voir la portée.')}</small>;
@@ -53,14 +55,21 @@ export function Reach({ selected, result, readiness, external }) {
       <div className={s.reach}>
         {selected.map((code) => {
           const item = result.data?.find((row) => row.channel === code);
+          const pair = paired && code === 'PUSH';
+          const title = label(pair ? 'PUSH_PAIR' : code);
           return (
-            <section key={code} aria-label={t('Reach', 'Portée') + ' · ' + label(code)} className={s.reachRow}>
+            <section key={code} aria-label={t('Reach', 'Portée') + ' · ' + title} className={s.reachRow}>
               <div>
-                <h3>{label(code)}</h3>
+                <h3>{title}</h3>
                 <small>
-                  {external ? t('Export', 'Export') : t('Delivery', 'Diffusion')} ·{' '}
+                  {pair ? label(code) : external ? t('Export', 'Export') : t('Delivery', 'Diffusion')} ·{' '}
                   <ChannelStatus data={readiness?.data} channel={code} external={external} />
                 </small>
+                {pair && (
+                  <small>
+                    {label('ANNOUNCEMENT')} · <ChannelStatus data={readiness?.data} channel="ANNOUNCEMENT" />
+                  </small>
+                )}
               </div>
               <div className={s.funnel}>
                 {stages.map(([key, title]) => (
@@ -77,6 +86,14 @@ export function Reach({ selected, result, readiness, external }) {
           );
         })}
       </div>
+      {paired && (
+        <small>
+          {t(
+            'One contact, one message. Both permissions must match the topic, language and time zone. The private inbox copy can appear even if push delivery fails.',
+            'Un seul contact et un seul message. Les deux consentements doivent couvrir le même thème, la même langue et le même fuseau horaire. La copie privée peut apparaître même si le push échoue.'
+          )}
+        </small>
+      )}
       {result.data && !result.ready && (
         <div role="alert" className={s.row}>
           {t('Preview incomplete.', 'Aperçu incomplet.')}
@@ -105,14 +122,15 @@ export function Reach({ selected, result, readiness, external }) {
   );
 }
 
-export function Message({ channel, copy, locale, catalog }) {
+export function Message({ channel, copy, locale, catalog, paired }) {
   const { t, label } = useGrowth();
   const stop = locale === 'fr' ? 'Se désabonner' : 'Unsubscribe';
   const short = ['SMS', 'WHATSAPP'].includes(channel);
   return (
     <div className={s.message}>
       <small>
-        {label(channel)} · {copy.route} {catalog?.routes?.[copy.route] && ' · ' + catalog.routes[copy.route]}
+        {label(paired && channel === 'PUSH' ? 'PUSH_PAIR' : channel)} · {copy.route}{' '}
+        {catalog?.routes?.[copy.route] && ' · ' + catalog.routes[copy.route]}
       </small>
       {!short && <strong>{copy.subject}</strong>}
       <div>
@@ -130,11 +148,11 @@ export function Message({ channel, copy, locale, catalog }) {
   );
 }
 
-function CopyFields({ channel, copy, change, catalog, locale, topic }) {
+function CopyFields({ channel, copy, change, catalog, locale, topic, paired }) {
   const { t, label } = useGrowth();
   return (
     <div className={s.copy}>
-      <h3>{label(channel)}</h3>
+      <h3>{label(paired && channel === 'PUSH' ? 'PUSH_PAIR' : channel)}</h3>
       {channel === 'WHATSAPP' && !!catalog.whatsappTemplates?.length && (
         <label>
           {t('Submitted WhatsApp templates', 'Modèles WhatsApp soumis')}
@@ -214,7 +232,7 @@ function CopyFields({ channel, copy, change, catalog, locale, topic }) {
           onChange={(e) => change({ body: e.target.value })}
         />
       </label>
-      {copy.body && copy.route && <Message {...{ channel, locale, catalog, copy }} />}
+      {copy.body && copy.route && <Message {...{ channel, locale, catalog, copy, paired }} />}
     </div>
   );
 }
@@ -294,6 +312,10 @@ function saveGuidance(t, blocker) {
       'Choisissez au moins un pays dans Audience pour enregistrer le brouillon.'
     ),
     channel: t('Select a channel to write its message.', 'Sélectionnez un canal pour rédiger son message.'),
+    pair: t(
+      'Push + announcement is unavailable. Choose a different option.',
+      'Push + annonce indisponible. Choisissez une autre option.'
+    ),
     options: t(
       'The available options changed. Check the topic, language, channels and delivery type.',
       'Les options ont changé. Vérifiez le thème, la langue, les canaux et le mode de diffusion.'
@@ -347,7 +369,9 @@ export function Audience({
   const nameInput = useRef();
   const audienceSection = useRef();
   const audience = useMemo(() => ({ filter, topic, locale }), [filter, topic, locale]);
-  const reach = useReach(selected, settings.data ? audience : null);
+  const paired = !!draft.pushWithAnnouncement;
+  const pairAvailable = catalog.pushWithAnnouncementAvailable === true;
+  const reach = useReach(selected, settings.data && (!paired || pairAvailable) ? audience : null, paired);
   const control = Number(draft.controlPercent);
   const external = draft.mode === 'CSV';
   const singleExternalChannel = selected.length === 1 && externalChannels.includes(selected[0]);
@@ -360,7 +384,16 @@ export function Audience({
   };
   const blocker = settings.error
     ? 'unavailable'
-    : draftBlocker({ audience, selected, catalog, reach, mode: draft.mode, refreshing });
+    : draftBlocker({ audience, selected, catalog, reach, mode: draft.mode, refreshing, pushWithAnnouncement: paired });
+  function chooseChannel(code, checked) {
+    if (['PUSH_PAIR', 'PUSH', 'ANNOUNCEMENT'].includes(code)) {
+      const rest = selected.filter((item) => item !== 'PUSH' && item !== 'ANNOUNCEMENT');
+      change({ pushWithAnnouncement: checked && code === 'PUSH_PAIR' });
+      setSelected(checked ? [...rest, code === 'PUSH_PAIR' ? 'PUSH' : code] : rest);
+    } else {
+      setSelected(checked ? [...selected, code] : selected.filter((item) => item !== code));
+    }
+  }
   const missingRoutes = settings.data && !Object.keys(catalog.routes || {}).length;
   useEffect(() => {
     if (writing) nameInput.current?.focus();
@@ -497,24 +530,51 @@ export function Audience({
             <div>
               <h3>{t('Channels', 'Canaux')}</h3>
               <div className={s.channels}>
-                {channels
+                {!external && (
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={paired}
+                      disabled={!paired && !pairAvailable}
+                      onChange={(event) => chooseChannel('PUSH_PAIR', event.target.checked)}
+                    />
+                    <span>
+                      {label('PUSH_PAIR')}
+                      {!pairAvailable ? (
+                        <small>{t('Unavailable', 'Indisponible')}</small>
+                      ) : (
+                        pairReady(readiness?.data) && <small>{t('Recommended', 'Recommandé')}</small>
+                      )}
+                    </span>
+                  </label>
+                )}
+                {(external ? externalChannels : channels)
                   .filter((code) => catalog.channels.includes(code) || selected.includes(code))
                   .map((code) => (
                     <label key={code}>
                       <input
                         type="checkbox"
-                        checked={selected.includes(code)}
-                        onChange={(e) =>
-                          setSelected(e.target.checked ? [...selected, code] : selected.filter((c) => c !== code))
-                        }
+                        checked={selected.includes(code) && !(paired && code === 'PUSH')}
+                        onChange={(e) => chooseChannel(code, e.target.checked)}
                       />
-                      {label(code)}
+                      {code === 'PUSH'
+                        ? t('Push only', 'Push seul')
+                        : code === 'ANNOUNCEMENT'
+                          ? t('Announcement only', 'Annonce seule')
+                          : label(code)}
                       {!catalog.channels.includes(code) && t(' (unavailable)', ' (indisponible)')}
                     </label>
                   ))}
               </div>
             </div>
-            <Reach selected={selected} result={reach} readiness={readiness} external={external} />
+            {paired && !pairAvailable ? (
+              <small role="alert">{saveGuidance(t, 'pair')}</small>
+            ) : (
+              <Reach selected={selected} result={reach} readiness={readiness} external={external} paired={paired} />
+            )}
+            {!external && selected.includes('EMAIL') && topic && (
+              <EmailReach audience={audience} route={draft.messages.EMAIL?.route || 'HOME'} />
+            )}
             {readiness?.error && (
               <div className={s.row} role="status">
                 {t('Status unavailable. You can keep writing.', 'État indisponible. Vous pouvez continuer la rédaction.')}
@@ -535,8 +595,8 @@ export function Audience({
             {selected.includes('ANNOUNCEMENT') && (
               <small>
                 {t(
-                  'In-app only · 7 days. Select Push separately.',
-                  'Dans l’application · 7 jours. Sélectionnez Push séparément.'
+                  'In the app for 7 days. Choose Push + announcement to also send a notification.',
+                  'Dans l’application pendant 7 jours. Choisissez Push + annonce pour envoyer aussi une notification.'
                 )}
               </small>
             )}
@@ -581,7 +641,7 @@ export function Audience({
                   return (
                     <CopyFields
                       key={channel}
-                      {...{ copy, channel, catalog, locale, topic }}
+                      {...{ copy, channel, catalog, locale, topic, paired }}
                       change={(patch) => change({ messages: { ...draft.messages, [channel]: { ...copy, ...patch } } })}
                     />
                   );
@@ -608,12 +668,7 @@ export function Audience({
                 />
                 <label>
                   {t('Expires · local time', 'Expiration · heure locale')}
-                  <input
-                    type="datetime-local"
-                    required
-                    value={draft.endAt}
-                    onChange={(e) => change({ endAt: e.target.value })}
-                  />
+                  <input type="datetime-local" required value={draft.endAt} onChange={(e) => change({ endAt: e.target.value })} />
                 </label>
                 <label>
                   {t('Delivery', 'Diffusion')}

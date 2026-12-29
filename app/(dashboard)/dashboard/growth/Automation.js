@@ -91,16 +91,16 @@ function Strategies({ summary, open }) {
       <div className={s.between}>
         <div>
           <h2>{t('Strategies', 'Stratégies')}</h2>
-          <small>
-            {t('One strategy per person, in priority order.', 'Une stratégie par personne, par ordre de priorité.')}
-          </small>
+          <small>{t('One strategy per person, in priority order.', 'Une stratégie par personne, par ordre de priorité.')}</small>
         </div>
         <div className={s.row}>
           <button className="btn-neutral btn-sm" onClick={() => open('limits')}>
             {t('Contact limits', 'Limites de contact')}
           </button>
           <button className="btn-primary btn-sm" onClick={() => open('preview')}>
-            {t('Dry run saved rules', 'Simuler les règles enregistrées')}
+            {policy.version === 0
+              ? t('Preview proposed rules', 'Simuler les règles proposées')
+              : t('Dry run saved rules', 'Simuler les règles enregistrées')}
           </button>
         </div>
       </div>
@@ -144,12 +144,39 @@ function Strategies({ summary, open }) {
           );
         })}
       </ol>
+      {policy.emailDailyLimit != null && (
+        <div className={s.row}>
+          <strong>{t('Growth email', 'E-mails Growth')}</strong>
+          <span className={a.state} data-enabled={policy.emailDailyLimit > 0}>
+            {policy.emailDailyLimit === 0 ? t('Paused', 'En pause') : n(policy.emailDailyLimit) + t(' per 24 h', ' par 24 h')}
+          </span>
+          <small>
+            {n(policy.emailMinGapDays)}{' '}
+            {t('days between emails · manual and automated', 'jours entre e-mails · manuels et automatisés')}
+          </small>
+        </div>
+      )}
       <small>
         {t('After', 'Après')} {n(policy.maxUnansweredAttempts)} {t('unanswered attempts', 'tentatives sans réussite')} ·{' '}
         {n(policy.cooldownDays)} {t('days of cooldown', 'jours de pause')} · {n(policy.minContactGapDays)}{' '}
         {t('days between contacts', 'jours entre contacts')} · {n(policy.maxContactsPer30Days)}{' '}
         {t('contacts per 30 days', 'contacts sur 30 jours')}
       </small>
+      <details>
+        <summary>{t('When does automation run?', 'Quand l’automatisation s’exécute-t-elle ?')}</summary>
+        <p>
+          {t(
+            'By default, the first scan starts 30 seconds after startup. Each new scan starts 15 minutes after the last one finishes. Delivery runs from 09:00 to 18:59 local time. Each batch expires after 24 hours.',
+            'Par défaut, la première analyse commence 30 secondes après le démarrage, puis 15 minutes après la fin de la précédente. Envoi de 9 h à 18 h 59, heure locale. Chaque lot expire après 24 h.'
+          )}
+        </p>
+        <small>
+          {t(
+            'Queue checks start after 20 seconds, one contact per worker at a time, with a one-second delay. SES feedback checks start after 10 seconds and wait 15 seconds between polls when configured.',
+            'La file est vérifiée après 20 secondes, un contact à la fois par service avec une seconde de délai. Si configuré, le suivi SES démarre après 10 secondes et attend 15 secondes entre les vérifications.'
+          )}
+        </small>
+      </details>
     </section>
   );
 }
@@ -230,6 +257,7 @@ export function Automation({ intent, catalog, health }) {
                     <h2>{t('Automation', 'Automatisation')}</h2>
                     <State enabled={policy.enabled} />
                     <small>v{policy.version}</small>
+                    {policy.version === 0 && <span className={a.state}>{t('Proposed rules', 'Règles proposées')}</span>}
                   </div>
                   <small>
                     {n(data.dailyLimit)}{' '}
@@ -239,7 +267,7 @@ export function Automation({ intent, catalog, health }) {
                     {!policy.enabled
                       ? t(
                           'You can edit rules and run simulations while automation is off.',
-                          'Les simulations et modifications restent sans envoi.'
+                          'Vous pouvez modifier et simuler les règles quand l’automatisation est désactivée.'
                         )
                       : data.dailyLimit === 0
                         ? t(

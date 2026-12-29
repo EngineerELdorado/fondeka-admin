@@ -30,7 +30,7 @@ function WeeklyMetrics({ routes, complete, filterReason }) {
     <div className={c.decisions}>
       <section className={s.card}>
         <div className={s.between}>
-          <ChartTitle kind="attempts">{t('First attempts', 'Premiers essais')}</ChartTitle>
+          <ChartTitle kind="attempts">{t('First transaction attempts', 'Premières tentatives de transaction')}</ChartTitle>
           <small>
             {n(a.attempts)} {t('attempts', 'essais')}
           </small>
@@ -41,8 +41,8 @@ function WeeklyMetrics({ routes, complete, filterReason }) {
             <span>{previous}</span>
           </div>
           {[
-            [t('Failed', 'Échecs'), a.failed, a.prior_failed, 'coral'],
-            [t('Completed', 'Réussites'), a.completed, a.prior_completed, 'sea']
+            [t('Failed transactions', 'Transactions échouées'), a.failed, a.prior_failed, 'coral'],
+            [t('Successful transactions', 'Transactions réussies'), a.completed, a.prior_completed, 'sea']
           ].map(([label, latest, prior, tone]) => (
             <div className={c.pair} key={tone}>
               <b>{label}</b>
@@ -65,15 +65,15 @@ function WeeklyMetrics({ routes, complete, filterReason }) {
         <div className={c.followup}>
           <div>
             <small>
-              {t('Pending', 'En attente')}
+              {t('Pending transactions', 'Transactions en attente')}
               <GrowthInfo term="pending" label={t('Pending first attempts', 'Premiers essais en attente')} />
             </small>
             <b>{n(a.pending)}</b> · {ratio(a.pending, a.attempts)}
           </div>
           <div>
             <small>
-              {t('Recovered in 7 days', 'Rétablis en 7 jours')}
-              <GrowthInfo term="recovery" label={t('Recovered in 7 days', 'Rétablis en 7 jours')} />
+              {t('Successful transaction within 7 days of failure', 'Transaction réussie sous 7 jours après un échec')}
+              <GrowthInfo term="recovery" label={t('Success after failure', 'Réussite après un échec')} />
             </small>
             <b>{fraction(a.prior_recovered_7d, a.prior_failed)}</b> ·{' '}
             {complete ? ratio(a.prior_recovered_7d, a.prior_failed) : t('Still observing', 'Observation en cours')}
@@ -167,7 +167,8 @@ function AccountHistory({ data }) {
         </small>
       </div>
       <small>
-        {n(data.successes)} {t('successes', 'réussites')} · {n(data.undated_successes)} {t('undated', 'sans date fiable')}
+        {n(data.successes)} {t('successful transactions', 'transactions réussies')} · {n(data.undated_successes)}{' '}
+        {t('undated', 'sans date fiable')}
       </small>
     </section>
   );
@@ -274,9 +275,9 @@ function RouteList({ routes, inspect, values, change, offset, setOffset }) {
         <div className={d.routes}>
           <div className={d.routeLabels}>
             <small>{t('Product & operator', 'Produit et opérateur')}</small>
-            <small>{t('Failed', 'Échecs')}</small>
-            <small>{t('Prior period', 'Période précédente')}</small>
-            <small>{t('Pending', 'En attente')}</small>
+            <small>{t('Failed transactions', 'Transactions échouées')}</small>
+            <small>{t('Prior failures', 'Échecs précédents')}</small>
+            <small>{t('Pending transactions', 'Transactions en attente')}</small>
           </div>
           {rows.slice(offset, offset + size).map((row, i) => {
             const reason =
@@ -293,15 +294,15 @@ function RouteList({ routes, inspect, values, change, offset, setOffset }) {
                   )}
                 </div>
                 <div>
-                  <small>{t('Failed', 'Échecs')}</small>
+                  <small>{t('Failed transactions', 'Transactions échouées')}</small>
                   <Rate value={row.failed} base={row.attempts} tone="failed" />
                 </div>
                 <div>
-                  <small>{t('Prior period', 'Période précédente')}</small>
+                  <small>{t('Prior failures', 'Échecs précédents')}</small>
                   <Rate value={row.prior_failed} base={row.prior_attempts} />
                 </div>
                 <div>
-                  <small>{t('Pending', 'En attente')}</small>
+                  <small>{t('Pending transactions', 'Transactions en attente')}</small>
                   <b>{n(row.pending)}</b>
                 </div>
                 <span aria-hidden="true">→</span>

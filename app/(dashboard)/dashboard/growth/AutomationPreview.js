@@ -29,7 +29,7 @@ function Permissions({ progress, health }) {
 }
 
 export function Simulation({ data, progress, health, proposal }) {
-  const { t, name, n, date } = useAutomationLabels();
+  const { t, name, n, date, channelName } = useAutomationLabels();
   const { settings, strategies } = data;
   const { policy, readiness } = settings;
   const active = orderedRules(policy.strategies).filter((key) => policy.strategies[key].enabled);
@@ -97,7 +97,7 @@ export function Simulation({ data, progress, health, proposal }) {
               <b>{t('Selected per channel · both groups', 'Sélection par canal · deux groupes')}</b>
               {rule.channels.map((channel) => (
                 <div key={channel} className={a.change}>
-                  <span>{name(channel)}</span>
+                  <span>{channelName(rule, channel)}</span>
                   <b>{n(row.selected[channel] ?? 0)}</b>
                 </div>
               ))}

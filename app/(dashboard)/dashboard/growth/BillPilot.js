@@ -49,7 +49,6 @@ function PilotResults({ preview, readiness }) {
           </h2>
           <span className={d.team}>{t('Preview only', 'Aperçu uniquement')}</span>
         </div>
-        <SocodeeHold country={r.country} biller={r.biller} />
         <ReportFacts
           asOf={preview.asOf}
           basis={t('Attempt creation and receipt dates (UTC)', 'Tentatives et dates des reçus (UTC)')}
@@ -231,7 +230,7 @@ export function BillPilot({ catalog, markets, readiness, showReport, period }) {
       <form className={s.card} onSubmit={submit}>
         <div className={s.between}>
           <div>
-            <h2>{t('Bill reminder pilot', 'Test de rappel de facture')}</h2>
+            <h2>{t('Bill reminder preview', 'Simulation de rappel de facture')}</h2>
             {period && (
               <small>
                 {t(
@@ -345,6 +344,16 @@ export function BillPilot({ catalog, markets, readiness, showReport, period }) {
         )}
       </form>
       {query.data && <PilotResults preview={query.data} readiness={readiness} />}
+      <section className={s.card}>
+        <details open={query.data?.request?.country === 'CD' && query.data?.request?.biller === 'SOCODEE'}>
+          <summary>{t('Completed evaluations', 'Évaluations terminées')}</summary>
+          <div className={s.between}>
+            <strong>{t('Bill reminders · DR Congo · SOCODEE', 'Rappels de facture · RD Congo · SOCODEE')}</strong>
+            <small>{t('Evaluated · never launched', 'Évalué · jamais lancé')}</small>
+          </div>
+          <SocodeeHold country="CD" biller="SOCODEE" />
+        </details>
+      </section>
     </div>
   );
 }

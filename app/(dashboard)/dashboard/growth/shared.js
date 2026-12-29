@@ -79,6 +79,7 @@ const names = {
   PHONE_UNSUBSCRIBE_URL: ['Phone unsubscribe link', 'Lien de désinscription téléphone'],
   ANNOUNCEMENT: ['Announcement', 'Annonce'],
   PUSH: ['Push', 'Push'],
+  PUSH_PAIR: ['Push + announcement', 'Push + annonce'],
   EMAIL: ['Email', 'E-mail'],
   SMS: ['SMS', 'SMS'],
   WHATSAPP: ['WhatsApp', 'WhatsApp'],

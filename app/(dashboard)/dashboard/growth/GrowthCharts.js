@@ -50,8 +50,8 @@ export function SignupFlow({ summary, complete = true }) {
   const { signups, attempted, activated } = summary;
   const stages = [
     [t('Signups', 'Inscriptions'), signups],
-    [t('Attempted', 'Tentatives'), attempted],
-    [t('Successful', 'Réussites'), activated]
+    [t('Attempted transactions', 'Tentatives de transaction'), attempted],
+    [t('Successful transactions', 'Transactions réussies'), activated]
   ];
   const id = useId();
   const valid = signups > 0 && attempted != null && activated != null && signups >= attempted && attempted >= activated;
@@ -63,13 +63,16 @@ export function SignupFlow({ summary, complete = true }) {
         {stages.map(([label, count], index) => (
           <div key={label}>
             <span>{label}</span>
-            <b>{n(count)}</b>
+            <div className={c.accountCount}>
+              <b>{n(count)}</b>
+              {count != null && (count === 1 ? t('account', 'compte') : t('accounts', 'comptes'))}
+            </div>
             {index > 0 && complete && (
               <small>
                 {ratio(count, stages[index - 1][1])}{' '}
                 {stages[index - 1][1] > 0 &&
                   count != null &&
-                  (index === 1 ? t('of signups', 'des inscrits') : t('of attempts', 'des essais'))}
+                  (index === 1 ? t('of signups', 'des inscrits') : t('of those who tried', 'des inscrits ayant essayé'))}
               </small>
             )}
           </div>

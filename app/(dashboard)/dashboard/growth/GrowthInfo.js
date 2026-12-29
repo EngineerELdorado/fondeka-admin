@@ -123,8 +123,8 @@ const definitions = {
     'Le compte a plusieurs réussites, mais les dates manquantes empêchent de savoir si les paiements ont eu lieu sur plusieurs jours.'
   ],
   signupActivation: [
-    'First successful use within seven days of signup. Only signups with a complete observation window count. The funnel shows the share reaching each step from the previous one.',
-    'Première réussite dans les sept jours suivant l’inscription. Seules les périodes terminées comptent. Les pourcentages indiquent le passage d’une étape à la suivante.'
+    'Each account counts once per step, even with multiple transactions. Only signups with seven full days of follow-up count. Each percentage compares that step with the previous one.',
+    'Chaque compte est compté une seule fois par étape, même avec plusieurs transactions. Seuls les comptes suivis pendant sept jours complets sont inclus. Chaque pourcentage compare une étape à la précédente.'
   ],
   failureReasons: [
     'These categories come from provider responses and transaction errors. A balance signal cannot tell us whose balance was low. Unclassified responses have no reliable match.',

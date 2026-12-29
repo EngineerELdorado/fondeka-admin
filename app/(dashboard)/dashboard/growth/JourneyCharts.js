@@ -44,12 +44,12 @@ const names = {
   balance_signal: ['Balance signal', 'Signal de solde'],
   other_provider_signal: ['Other response', 'Autre réponse'],
   no_provider_signal: ['No provider evidence', 'Sans donnée du prestataire'],
-  attempted: ['Attempted', 'Tentative'],
-  activated: ['Activated', 'Activés'],
-  no_attempt_7d: ['No attempt in 7 days', 'Aucun essai en 7 jours'],
+  attempted: ['Attempted a transaction', 'Ont tenté une transaction'],
+  activated: ['Completed a transaction', 'Ont réussi une transaction'],
+  no_attempt_7d: ['No transaction attempted in 7 days', 'Aucune tentative de transaction en 7 jours'],
   home: ['Home viewed', 'Accueil vu'],
   selected: ['Service selected', 'Service choisi'],
-  started: ['Started', 'Parcours démarré'],
+  started: ['Service flow started', 'Parcours démarré'],
   confirmation_viewed: ['Confirmation viewed', 'Confirmation vue'],
   confirmation_submitted: ['Confirmation submitted', 'Confirmation envoyée'],
   explicit_exit: ['Explicit exit', 'Sortie explicite'],
@@ -285,7 +285,7 @@ export function Funding({ rows, facts, decision = false, period }) {
       <div className={j.selectors}>
         {select}
         <div>
-          <b>{t('First result', 'Premier résultat')}</b>
+          <b>{t('First funding attempt', 'Première tentative de recharge')}</b>
           <div className={s.tags}>
             {['', ...firstResults].map((code) => (
               <button type="button" key={code} aria-pressed={result === code} onClick={() => setResult(code)}>
@@ -324,7 +324,7 @@ export function Funding({ rows, facts, decision = false, period }) {
                 : failed
                   ? t('Funded later', 'Recharge ultérieure')
                   : t('Later success', 'Réussite ultérieure'),
-              t('No success', 'Sans réussite')
+              t('No successful funding', 'Aucune recharge réussie')
             ]}
             cells={({ row, summary: a }) => [
               <div key="route">
@@ -434,7 +434,7 @@ function SignupStats({ summary: a }) {
               <small>
                 {t('An explicit exit can precede a later submission.', 'Une sortie explicite peut précéder un envoi.')}
               </small>
-              <h3>{t('Transactions among observed accounts', 'Transactions des comptes observés')}</h3>
+              <h3>{t('Observed accounts', 'Comptes observés')}</h3>
               <Counts keys={['attempted', 'activated']} values={a.steps} />
               <small>
                 {t(
@@ -471,8 +471,8 @@ export function Signups({ rows, facts, decision = false, period }) {
               t('Week · market', 'Semaine · marché'),
               t('Window', 'Observation'),
               t('Signups', 'Inscriptions'),
-              t('Attempted', 'Tentative'),
-              t('Activated', 'Activés'),
+              t(...names.attempted),
+              t(...names.activated),
               t('App coverage', 'Couverture'),
               t('App steps', 'Étapes')
             ]}
