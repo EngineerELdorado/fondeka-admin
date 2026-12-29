@@ -17,6 +17,7 @@ import { ReportDates } from './ReportDates';
 import { checkPeriod, isWeeklyReport } from '@/lib/growth-diagnostics';
 import { useReadiness } from './Readiness';
 import { UserExport } from './UserExport';
+import { Automation } from './Automation';
 import { Campaigns } from './Campaigns';
 import s from './growth.module.css';
 
@@ -31,6 +32,7 @@ function Workspace({ actor }) {
   const [selected, setSelected] = useState(null);
   const [view, setView] = useState('weekly');
   const [decisionRevision, refreshDecisions] = useState(0);
+  const automation = view === 'automation' && actor.review;
   const weekly = view === 'weekly';
   const experiment = view === 'experiment';
   const journeys = view === 'journeys';
@@ -44,7 +46,7 @@ function Workspace({ actor }) {
     async (signal) => checkPeriod(await growth.report(filter, months, signal, period), period),
     [filter, months, period]
   );
-  const query = useRead(load);
+  const query = useRead(automation ? null : load);
   const report = query.data;
   const loadWeekly = useCallback(
     async (signal) => {
@@ -60,7 +62,7 @@ function Workspace({ actor }) {
   const filtered = Object.keys(filter).length > 0;
   const users = view === 'users';
   const audience = view === 'audience' || view === 'draft' || users;
-  const readiness = useReadiness(audience || experiment || view === 'campaigns');
+  const readiness = useReadiness(automation || audience || experiment || view === 'campaigns');
   const userExportAvailable =
     catalog.data?.modes?.includes('USER_CSV') &&
     catalog.data.exportFields?.length > 0 &&
@@ -94,7 +96,8 @@ function Workspace({ actor }) {
     experiment: t('Experiments', 'Tests'),
     ideas: t('Campaign ideas', 'Idées de campagne'),
     audience: t('Audience', 'Audience'),
-    campaigns: t('Campaigns', 'Campagnes')
+    campaigns: t('Campaigns', 'Campagnes'),
+    ...(actor.review && { automation: t('Automation', 'Automatisation') })
   };
   function apply(next) {
     setEditing(false);
@@ -119,7 +122,7 @@ function Workspace({ actor }) {
       setExporting(false);
     }
   }
-  const showReports = !campaign && !audience && !experiment && !journeys;
+  const showReports = !automation && !campaign && !audience && !experiment && !journeys;
   return (
     <div className={s.workspace}>
       <header className={s.between}>
@@ -235,7 +238,7 @@ function Workspace({ actor }) {
             </div>
           </div>
         )}
-        {catalog.error && !audience && !experiment && !journeys && (
+        {catalog.error && !automation && !audience && !experiment && !journeys && (
           <div className={s.between}>
             <p>{t('Audience settings unavailable.', 'Réglages d’audience indisponibles.')}</p>
             <ReadState query={catalog} />
@@ -320,7 +323,9 @@ function Workspace({ actor }) {
             }
           />
         )}
-        {journeys ? (
+        {automation ? (
+          <Automation intent={intent} catalog={catalog.data} health={readiness} />
+        ) : journeys ? (
           <Journeys range={period} catalog={catalog.data} markets={report?.markets} showReport={() => setView('overview')} />
         ) : weekly && !company ? (
           diagnostics.data ? (
@@ -342,6 +347,10 @@ function Workspace({ actor }) {
         ) : campaign ? (
           <Campaigns
             {...{ actor, intent, selected, setSelected, readiness }}
+            openAutomation={() => {
+              setSelected(null);
+              setView('automation');
+            }}
             openExport={userExportAvailable ? () => openExport() : null}
             catalog={catalog.data}
             refreshCatalog={catalog.retry}

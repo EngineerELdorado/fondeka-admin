@@ -190,6 +190,9 @@ test('super admin role, state, expiry, server switches and safety pauses govern 
       now
     );
   assert.deepEqual(actions('DRAFT', author), ['START', 'CANCEL']);
+  for (const state of ['DRAFT', 'RUNNING', 'PAUSED']) {
+    assert.deepEqual(campaignActions({ ...draft, automation: true, run: { ...draft.run, state } }, reviewer, status, now), []);
+  }
   assert.deepEqual(actions('DRAFT', { id: 42, review: false }), []);
   assert.deepEqual(actions('DRAFT'), ['START', 'CANCEL']);
   assert.deepEqual(actions('PAUSED', author), ['RESUME', 'CANCEL']);
@@ -376,6 +379,32 @@ test('admin API uses private requests and separate CSV, preflight, template and 
     ['GET', '/journeys/funding?' + dates, null, null],
     ['GET', '/pilots/bill-reminders/backtest?country=CD&biller=SOCODEE&' + dates, null, null],
     ['POST', '/pilots/bill-reminders/preview?' + dates, reminder, null]
+  ]);
+  calls.length = 0;
+  const changes = { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['EMAIL'] };
+  const stop = { expectedVersion: 1, enabled: false };
+  const proposal = { strategy: 'FIRST_USE', changes };
+  await client.automation();
+  await client.automationProgress();
+  await client.automationPreview({});
+  await client.automationPreview(proposal);
+  await client.updateAutomation('FIRST_USE', changes, 'first-key');
+  await client.updateAutomation(null, stop, 'stop-key');
+  await client.automationHistory();
+  await client.automationHistory(12);
+  await client.automationResults();
+  await client.automationResults('FIRST_USE', { ...period, market: 'CD', locale: 'fr', version: 0 });
+  assert.deepEqual(calls, [
+    ['GET', '/automations', null, null],
+    ['GET', '/automations/progress', null, null],
+    ['POST', '/automations/preview', {}, null],
+    ['POST', '/automations/preview', proposal, null],
+    ['PATCH', '/automations/FIRST_USE', changes, 'first-key'],
+    ['PATCH', '/automations', stop, 'stop-key'],
+    ['GET', '/automations/history', null, null],
+    ['GET', '/automations/history?beforeVersion=12', null, null],
+    ['GET', '/automations/results', null, null],
+    ['GET', '/automations/FIRST_USE/results?' + dates + '&market=CD&locale=fr&version=0', null, null]
   ]);
   global.fetch = async () => Response.json({ message: 'Reload the campaign' }, { status: 409 });
   await assert.rejects(client.review('abc', { version: 0, operation: 'START' }, 'review-key'), (error) => error.status === 409);
@@ -1275,4 +1304,152 @@ test('version coverage includes unmeasured accounts in the correct denominator a
   assert.equal(weeks.length, 4);
   assert.equal(weeks[0].complete, true);
   assert.deepEqual(weeks[0].steps, measured.observed_steps);
+});
+
+const automation = load('lib/growth-automation.js');
+const english = (en) => en;
+const settings = {
+  policy: {
+    version: 0,
+    enabled: false,
+    maxUnansweredAttempts: 2,
+    cooldownDays: 30,
+    minContactGapDays: 7,
+    maxContactsPer30Days: 2,
+    strategies: { FIRST_USE: { enabled: false, markets: [], channels: [] } }
+  },
+  dailyLimit: 25,
+  readiness: { FIRST_USE: { supported: ['ANNOUNCEMENT', 'EMAIL', 'PUSH', 'WHATSAPP'], channels: {} } }
+};
+
+test('automation keeps simulated and saved versions separate across strategy and limit edits', async () => {
+  const { previewBody, limitValues, limitChanges, ruleChanges, moveChannel, orderedRules } = await automation;
+  const { policy, readiness } = settings;
+  const values = limitValues(policy);
+  const key = 'FIRST_USE';
+  const first = policy.strategies[key];
+  assert.deepEqual(orderedRules({ LONG_ABSENCE: {}, FIRST_USE: {}, FUNDING_HELP: {} }), [
+    'FUNDING_HELP',
+    'FIRST_USE',
+    'LONG_ABSENCE'
+  ]);
+  assert.deepEqual(previewBody(settings, key, first, values, english), {});
+  const channels = ['EMAIL', 'ANNOUNCEMENT'];
+  const change = { enabled: true, markets: ['CD'], channels: moveChannel(channels, 1, -1) };
+  const edits = { ...values, cooldownDays: '60' };
+  const changes = { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['ANNOUNCEMENT', 'EMAIL'] };
+  const proposal = previewBody(settings, key, change, edits, english);
+  assert.deepEqual(proposal, { strategy: key, changes, limits: { expectedVersion: 0, cooldownDays: 60 } });
+  assert.deepEqual(channels, ['EMAIL', 'ANNOUNCEMENT']);
+  assert.equal(policy.enabled, false);
+  assert.equal(policy.version, 0);
+  const updated = { ...policy, version: 1, strategies: { FIRST_USE: change } };
+  assert.deepEqual(limitChanges(updated, edits, english), { expectedVersion: 1, cooldownDays: 60 });
+  assert.deepEqual(ruleChanges(updated, key, { ...change, enabled: false }, readiness[key].supported, english), {
+    expectedVersion: 1,
+    enabled: false
+  });
+  assert.deepEqual(ruleChanges(updated, key, { ...change, channels }, readiness[key].supported, english), {
+    expectedVersion: 1,
+    channels
+  });
+  assert.equal(ruleChanges(updated, key, change, readiness[key].supported, english), null);
+});
+
+test('automation validates contact limits, supported channels, market lists and dates before requests', async () => {
+  const { limits, limitValues, limitChanges, previewBody, resultFilters } = await automation;
+  const values = limitValues(settings.policy);
+  for (const [key, max] of Object.entries(limits)) {
+    for (const value of ['0', '', String(max + 1), '1.5', '-1', '1e1'])
+      assert.throws(() => limitChanges(settings.policy, { ...values, [key]: value }, english));
+    for (const value of ['1', String(max)])
+      assert.equal(limitChanges(settings.policy, { ...values, [key]: value }, english)[key], Number(value));
+  }
+  const preview = (rule) => previewBody(settings, 'FIRST_USE', rule, values, english);
+  for (const channels of [[], ['SMS'], ['EMAIL', 'EMAIL']])
+    assert.throws(() => preview({ enabled: true, channels, markets: ['CD'] }));
+  for (const markets of [[], ['cd'], ['001'], ['CD', 'CD']])
+    assert.throws(() => preview({ enabled: true, channels: ['PUSH'], markets }));
+  assert.deepEqual(resultFilters({ version: '' }, english), {});
+  assert.throws(() => resultFilters({ version: '-1' }, english));
+  assert.throws(() => resultFilters({ version: '', from: '2026-10-10' }, english));
+  assert.deepEqual(
+    resultFilters({ version: '0', market: 'CD', locale: 'fr', from: '2026-10-01', through: '2026-10-31' }, english),
+    { version: 0, market: 'CD', locale: 'fr', from: '2026-10-01', through: '2026-10-31' }
+  );
+});
+
+test('dry runs distinguish no enabled rules and zero eligible people from incomplete data', async () => {
+  const { checkedSummary, checkedSimulation } = await automation;
+  assert.throws(() => checkedSummary({ ...settings, readiness: {} }));
+  assert.throws(() => checkedSummary({ ...settings, policy: { ...settings.policy, version: null } }));
+  assert.doesNotThrow(() => checkedSimulation({ settings, strategies: {} }));
+  const active = {
+    ...settings,
+    policy: { ...settings.policy, strategies: { FIRST_USE: { enabled: true, markets: ['CD'], channels: ['EMAIL'] } } }
+  };
+  const estimate = { eligible: 0, selected: {}, queued: 0, holdout: 0, excluded: {} };
+  assert.throws(() => checkedSimulation({ settings: active, strategies: {} }));
+  assert.throws(() => checkedSimulation({ settings: active, strategies: { FIRST_USE: { ...estimate, eligible: null } } }));
+  assert.doesNotThrow(() => checkedSimulation({ settings: active, strategies: { FIRST_USE: estimate } }));
+});
+
+test('automation review saves only the confirmed change and retries an uncertain response with the same key', async () => {
+  const { intentStore } = await helpers;
+  const model = await automation;
+  const requests = [];
+  const saves = [];
+  let sequence = 0;
+  const proposedRule = { enabled: true, markets: ['CD'], channels: ['EMAIL'] };
+  const next = { ...settings.policy, version: 1, strategies: { FIRST_USE: proposedRule } };
+  const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/AutomationEditor.js'), {
+    exportName: 'AutomationEditor',
+    props: {
+      mode: 'FIRST_USE',
+      initial: settings,
+      intent: intentStore(() => String(++sequence)),
+      saved: (policy) => saves.push(policy)
+    },
+    modules: {
+      '@/components/CountrySelect': {},
+      '@/lib/growth-automation': model,
+      './AutomationFacts': { useAutomationLabels: () => ({ t: english, name: String }) },
+      './AutomationPreview': { Simulation: 'simulation' },
+      './shared': {
+        Dialog: 'dialog',
+        useRead: () => ({ data: { settings: { policy: { ...next, version: 2 } } } }),
+        growth: {
+          updateAutomation: async (strategy, body, key) => {
+            requests.push({ strategy, body, key });
+            if (requests.length === 1) throw Error('Network interrupted');
+            return strategy ? next : { ...next, version: 2, cooldownDays: 15 };
+          }
+        }
+      },
+      './automation.module.css': {},
+      './growth.module.css': {}
+    }
+  });
+  const props = (name) => view.nodes().find((node) => node.type.name === name).props;
+  props('StrategyFields').change(proposedRule);
+  props('LimitFields').change({ ...model.limitValues(settings.policy), cooldownDays: '15' });
+  await view.flush();
+  await view.click('Preview changes');
+  await view.click('Review strategy');
+  assert.deepEqual(requests, []);
+  const save = props('Confirmation').save;
+  await Promise.all([save(), save()]);
+  await view.flush();
+  assert.equal(requests.length, 1);
+  assert.deepEqual(saves, []);
+  await props('Confirmation').save();
+  await view.flush();
+  assert.deepEqual(requests[0], { strategy: 'FIRST_USE', body: { expectedVersion: 0, ...proposedRule }, key: '1' });
+  assert.deepEqual(requests[1], requests[0]);
+  assert.deepEqual(saves, [next]);
+  await view.click('Review limits');
+  await props('Confirmation').save();
+  await view.flush();
+  assert.deepEqual(requests[2], { strategy: null, body: { expectedVersion: 1, cooldownDays: 15 }, key: '2' });
+  assert.equal(saves.at(-1).enabled, false);
 });

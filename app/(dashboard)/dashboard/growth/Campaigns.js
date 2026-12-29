@@ -115,21 +115,22 @@ function Results({ details }) {
   const { t, label, n, rate, action } = useGrowth();
   const { run, deliveries, outcomes, definition, liftPercentagePoints } = details;
   const users = definition.mode === 'USER_CSV';
-  const summary = users ? null : experimentSummary(outcomes);
+  const manual = !users && !details.automation;
+  const summary = manual ? experimentSummary(outcomes) : null;
   const points = summary ? (liftPercentagePoints ?? summary.points) : null;
   const signed = (v, digits = 0) => (v > 0 ? '+' : '') + n(v, digits);
   return (
     <section className={s.stack}>
       <div className={s.between}>
         <h3>{t('Results', 'Résultats')}</h3>
-        {!users && (
+        {manual && (
           <small>
             {action(definition.goal)} · {definition.windowDays} {t('days', 'jours')} ·{' '}
             {t('Time basis · Transaction creation time', 'Base temporelle · Création des transactions')}
           </small>
         )}
       </div>
-      {!users && (
+      {manual && (
         <div className={s.results}>
           <div className={s.stack}>
             {[false, true].map((control) => {
@@ -389,7 +390,7 @@ function Decision({ details, actor, catalog, readiness, intent, reload, busy, se
   );
 }
 
-function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
+function Detail({ id, close, catalog, actor, intent, refresh, readiness, openAutomation }) {
   const { t, label, n, date, action } = useGrowth();
   const load = useCallback(() => growth.campaign(id), [id]);
   const query = useRead(load);
@@ -426,6 +427,14 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
               {t('Refresh', 'Actualiser')}
             </button>
           </div>
+          {query.data.automation && (
+            <div className={s.between}>
+              <strong>{t('Automated run', 'Envoi automatisé')}</strong>
+              <button type="button" className={s.link} onClick={openAutomation}>
+                {t('Manage automation', 'Gérer l’automatisation')} →
+              </button>
+            </div>
+          )}
           {run.state !== 'DRAFT' && <Results details={query.data} />}
           <FilterSummary filter={plan.audience.filter} />
           <div className={s.tags}>
@@ -443,9 +452,11 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
                 <span>
                   {plan.controlPercent}% {t('control', 'témoins')}
                 </span>
-                <span>
-                  {action(plan.goal)} · {plan.windowDays} {t('days', 'jours')}
-                </span>
+                {!query.data.automation && (
+                  <span>
+                    {action(plan.goal)} · {plan.windowDays} {t('days', 'jours')}
+                  </span>
+                )}
               </>
             )}
             <span>
@@ -471,7 +482,7 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
             <Message key={channel} channel={channel} copy={copy} locale={plan.audience.locale} catalog={catalog} />
           ))}
 
-          {['DRAFT', 'RUNNING', 'PAUSED'].includes(run.state) && (
+          {!query.data.automation && ['DRAFT', 'RUNNING', 'PAUSED'].includes(run.state) && (
             <Decision details={query.data} {...{ actor, catalog, intent, reload, busy, setBusy, blocked, readiness }} />
           )}
           {actor.review &&
@@ -492,7 +503,18 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness }) {
   );
 }
 
-export function Campaigns({ actor, catalog, intent, create, selected, setSelected, refreshCatalog, readiness, openExport }) {
+export function Campaigns({
+  actor,
+  catalog,
+  intent,
+  create,
+  selected,
+  setSelected,
+  refreshCatalog,
+  readiness,
+  openExport,
+  openAutomation
+}) {
   const { t, date, label } = useGrowth();
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState({});
@@ -640,7 +662,7 @@ export function Campaigns({ actor, catalog, intent, create, selected, setSelecte
         <Detail
           id={selected}
           close={() => setSelected(null)}
-          {...{ actor, catalog, intent, readiness }}
+          {...{ actor, catalog, intent, readiness, openAutomation }}
           refresh={() => {
             query.retry();
             refreshCatalog();

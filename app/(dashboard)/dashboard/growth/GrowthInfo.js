@@ -4,6 +4,18 @@ import s from './growth.module.css';
 
 // Signal definitions follow GrowthFacts. Weekly diagnostics use different cohorts.
 const definitions = {
+  AUTOMATION_OPTED_IN: [
+    'People with permission for tips or reminders on at least one channel. Each person counts once. A dry run checks who can be reached.',
+    'Personnes ayant accepté les conseils ou les rappels sur au moins un canal. Chaque personne compte une fois. La simulation vérifie qui peut être contacté.'
+  ],
+  AUTOMATION_ELIGIBLE: [
+    'These people passed permission, safety and contact checks. Capacity and destination checks can still reduce the selection.',
+    'Ces personnes passent les contrôles de consentement, de sécurité et de fréquence. La capacité et les coordonnées peuvent encore réduire la sélection.'
+  ],
+  AUTOMATION_HOLDOUT: [
+    'For each strategy the pilot assigns roughly half the selected people to a comparison group. They receive no message from that strategy and count toward the daily limit.',
+    'Pour chaque stratégie, environ la moitié des personnes sélectionnées servent de groupe témoin. Elles ne reçoivent aucun message de cette stratégie et comptent dans la limite quotidienne.'
+  ],
   UNRESOLVED: [
     'Each account counts once if it has a transaction awaiting a final result, such as a payment pending confirmation. An open support case alone doesn’t count.',
     'Chaque compte est compté une seule fois si une transaction attend un résultat, par exemple un paiement à confirmer. Un dossier d’assistance ouvert ne suffit pas.'
