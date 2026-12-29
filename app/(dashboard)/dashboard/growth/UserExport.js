@@ -135,8 +135,8 @@ function ColumnPicker({ catalog, fields, change }) {
       </div>
       <small>
         {t(
-          'Include email or phone. For external sending, add the reference and unsubscribe link for each channel. Import phone numbers as text. Dates use UTC.',
-          'Incluez l’e-mail ou le téléphone. Pour les envois externes, ajoutez la référence et le lien de désinscription de chaque canal. Importez les téléphones en texte. Les dates sont en UTC.'
+          'Include the phone number. For external sending, add the reference and unsubscribe link for each channel. Import phone numbers as text. Dates use UTC.',
+          'Incluez le numéro de téléphone. Pour les envois externes, ajoutez la référence et le lien de désinscription de chaque canal. Importez les téléphones en texte. Les dates sont en UTC.'
         )}
       </small>
     </div>

@@ -21,7 +21,7 @@ test('app return keeps a missing token goal and rejects unrelated campaigns', as
   const { buildPlan } = await helpers;
   const draft = {
     name: 'Return',
-    messages: { EMAIL: { subject: 'Hi', body: 'Open Fondeka', route: 'HOME' } },
+    messages: { SMS: { subject: 'Hi', body: 'Open Fondeka', route: 'HOME' } },
     maxPeople: 100,
     mode: 'INTERNAL',
     goal: null,
@@ -31,12 +31,12 @@ test('app return keeps a missing token goal and rejects unrelated campaigns', as
     windowDays: 14
   };
   const audience = { filter: { countries: ['CD'] }, topic: 'TIPS', locale: 'fr', appReturn: levels.slice(0, 2) };
-  assert.deepEqual(buildPlan(draft, audience, ['EMAIL'], catalog).audience, audience);
+  assert.deepEqual(buildPlan(draft, audience, ['SMS'], catalog).audience, audience);
   for (const appReturn of [null, [], ['UNKNOWN']]) {
-    assert.throws(() => buildPlan(draft, { ...audience, appReturn }, ['EMAIL'], catalog));
+    assert.throws(() => buildPlan(draft, { ...audience, appReturn }, ['SMS'], catalog));
   }
-  assert.throws(() => buildPlan({ ...draft, mode: 'CSV' }, audience, ['EMAIL'], catalog));
-  assert.throws(() => buildPlan({ ...draft, goal: 'FUND_WALLET' }, audience, ['EMAIL'], catalog));
+  assert.throws(() => buildPlan({ ...draft, mode: 'CSV' }, audience, ['SMS'], catalog));
+  assert.throws(() => buildPlan({ ...draft, goal: 'FUND_WALLET' }, audience, ['SMS'], catalog));
   assert.throws(() => buildPlan(draft, audience, ['PUSH'], catalog));
 });
 
@@ -95,7 +95,7 @@ test('app return starts with prior customers and allows a reviewed draft at zero
   assert.equal(saved.goal, null);
   assert.match(saved.messages.SMS.body, /Ouvrez Fondeka/);
   assert.equal(saved.messages.WHATSAPP.template, 'fondeka_growth_return_wallet_v1');
-  assert.equal(saved.messages.EMAIL.route, 'HOME');
+  assert.equal(saved.messages.SMS.route, 'HOME');
   assert.equal(saved.recurring, false);
   assert.equal(saved.maxPeople, 100);
   for (const locale of ['en', 'fr'])
@@ -130,7 +130,7 @@ test('older catalogs hide App return and a normal campaign still needs a transac
       buildPlan(
         { name: 'Regular', goal: null, mode: 'INTERNAL' },
         { filter: { countries: ['CD'] }, topic: 'TIPS', locale: 'en' },
-        ['EMAIL'],
+        ['SMS'],
         catalog
       ),
     /campaign goal/
@@ -140,7 +140,7 @@ test('older catalogs hide App return and a normal campaign still needs a transac
 test('catalog ranking drives the comparison, and only selected rows contribute to channel allocation', async () => {
   const { appReturnPreview, appReturnTotals, appReturnChannels } = await helpers;
   const tiers = [
-    tier(levels[0], 120, { EMAIL: 12, WHATSAPP: 5, SMS: 2 }),
+    tier(levels[0], 120, { WHATSAPP: 5, SMS: 14 }),
     tier(levels[1], 80),
     tier(levels[2], 13, { SMS: 1 }),
     tier(levels[3], 10),
@@ -152,7 +152,7 @@ test('catalog ranking drives the comparison, and only selected rows contribute t
     missing: 243,
     accounts: 200,
     eligible: 19,
-    routes: { EMAIL: 12, WHATSAPP: 5, SMS: 2 }
+    routes: { WHATSAPP: 5, SMS: 14 }
   });
   assert.equal(appReturnTotals(tiers, levels, appReturnChannels).eligible, 20);
   assert.deepEqual(appReturnTotals(tiers, [levels[1]], ['SMS']).routes, { SMS: 0 });
@@ -170,7 +170,7 @@ test('app return preview is authenticated, abortable, private and separate from 
     'data:text/javascript;base64,' + readFileSync(path.resolve(folder, '../../../../lib/api.js')).toString('base64')
   );
   const signal = new AbortController().signal;
-  const payload = { audience: { filter: {}, locale: 'en', topic: 'TIPS', appReturn: levels }, channels: ['EMAIL'] };
+  const payload = { audience: { filter: {}, locale: 'en', topic: 'TIPS', appReturn: levels }, channels: ['SMS'] };
   const old = global.fetch;
   t.after(() => {
     global.fetch = old;
@@ -229,7 +229,6 @@ test('app return plans enforce Home, Tips, bounded plain copy, and the submitted
   assert.throws(() => build({ template: 'fondeka_growth_UPPER' }));
   for (const [channel, size] of [
     ['WHATSAPP', 900],
-    ['EMAIL', 3000],
     ['SMS', 320]
   ]) {
     const valid = { body: 'a'.repeat(size), template: 'fondeka_growth_wallet_v2' };
@@ -245,7 +244,7 @@ test('app return plans enforce Home, Tips, bounded plain copy, and the submitted
       assert.throws(() => build(invalid, channel));
   }
   for (const invalid of [{ topic: 'NEWS' }, { locale: 'es' }, { filter: {} }, { appReturn: [levels[0], levels[0]] }])
-    assert.throws(() => build({}, 'EMAIL', invalid));
+    assert.throws(() => build({}, 'SMS', invalid));
   for (const invalid of [
     { name: ' ' },
     { name: 'a'.repeat(121) },
@@ -253,7 +252,7 @@ test('app return plans enforce Home, Tips, bounded plain copy, and the submitted
     { endAt: Date.now() },
     { windowDays: 31 }
   ])
-    assert.throws(() => build({}, 'EMAIL', {}, invalid));
+    assert.throws(() => build({}, 'SMS', {}, invalid));
 });
 
 // Exercise the actual request hook, including AbortSignal and response identity on refresh.
@@ -311,7 +310,7 @@ test('changing markets, product, language and channels cancels old counts and pr
   const ui = await mountComponent(path.join(folder, 'AppReturn.js'), {
     exportName: 'AppReturn',
     props: {
-      catalog: { ...catalog, enabled: ['PUSH', 'EMAIL', 'WHATSAPP'] },
+      catalog: { ...catalog, enabled: ['PUSH', 'SMS', 'WHATSAPP'] },
       intent: intentStore(() => 'key'),
       onCreated: (id) => assert.equal(id, 'draft')
     },
@@ -320,7 +319,7 @@ test('changing markets, product, language and channels cancels old counts and pr
   await ui.flush();
   assert.deepEqual(calls[0].body, {
     audience: { filter: {}, topic: 'TIPS', locale: 'en', appReturn: levels },
-    channels: ['EMAIL', 'WHATSAPP']
+    channels: ['SMS', 'WHATSAPP']
   });
   const country = () => ui.nodes().find((node) => node.type === 'countries').props;
   const editor = () => ui.nodes().find((node) => node.type === 'editor').props;
@@ -360,17 +359,17 @@ test('changing markets, product, language and channels cancels old counts and pr
   await changeSelect(1, 'wallet');
   assert.equal(editor().copy.body, 'Mon texte');
   await changeSelect(0, 'en');
-  const toggleEmail = async () => {
+  const toggleSms = async () => {
     ui.nodes()
       .find((node) => node.props.type === 'checkbox')
       .props.onChange();
     await ui.flush();
   };
-  await toggleEmail();
+  await toggleSms();
   assert.deepEqual(calls.at(-1).body.channels, ['WHATSAPP']);
   assert.match(ui.text(), /WhatsApp · 2/);
-  await toggleEmail();
-  assert.deepEqual(calls.at(-1).body.channels, ['EMAIL', 'WHATSAPP']);
+  await toggleSms();
+  assert.deepEqual(calls.at(-1).body.channels, ['SMS', 'WHATSAPP']);
   assert.equal(editor().copy.body, 'Custom wallet');
   fail = true;
   await ui.click('Refresh');
@@ -385,8 +384,8 @@ test('changing markets, product, language and channels cancels old counts and pr
     .props.query.retry();
   await ui.flush();
   await submit();
-  assert.equal(saved.messages.EMAIL.body, 'Custom wallet');
-  assert.deepEqual(Object.keys(saved.messages), ['EMAIL', 'WHATSAPP']);
+  assert.equal(saved.messages.SMS.body, 'Custom wallet');
+  assert.deepEqual(Object.keys(saved.messages), ['SMS', 'WHATSAPP']);
   assert.equal(saved.channels, undefined);
   assert.equal(saved.windowDays, 14);
   assert.equal(saved.controlPercent, 10);
@@ -408,7 +407,7 @@ function returnDetails(recurring = false) {
       controlPercent: 10,
       windowDays: 14,
       endAt: new Date(Date.now() + 86400000).toISOString(),
-      messages: { SMS: { route: 'HOME' }, EMAIL: { route: 'HOME' } },
+      messages: { SMS: { route: 'HOME' }, WHATSAPP: { route: 'HOME' } },
       audience: { filter: { countries: ['CD'] }, appReturn: [levels[1]], topic: 'TIPS', locale: 'fr' }
     }
   };
@@ -421,7 +420,7 @@ test('launch uses saved priorities, a fresh preview, confirmation and current re
     unsubscribeConfigured: true,
     approvedRoutes: ['HOME'],
     markets: ['CD'],
-    channels: ['EMAIL', 'SMS'].map((channel) => ({
+    channels: ['WHATSAPP', 'SMS'].map((channel) => ({
       channel,
       enabled: true,
       worker_ready: true,
@@ -435,7 +434,7 @@ test('launch uses saved priorities, a fresh preview, confirmation and current re
   const growth = {
     appReturn(body) {
       previews.push(body);
-      return { asOf, tiers: [tier(levels[1], 10, { EMAIL: eligible })] };
+      return { asOf, tiers: [tier(levels[1], 10, { WHATSAPP: eligible })] };
     },
     review(id, payload, key) {
       writes.push({ id, payload, key });
@@ -459,7 +458,7 @@ test('launch uses saved priorities, a fresh preview, confirmation and current re
       }
     });
     await ui.flush();
-    assert.deepEqual(previews.at(-1), { audience: details.definition.audience, channels: ['EMAIL', 'SMS'] });
+    assert.deepEqual(previews.at(-1), { audience: details.definition.audience, channels: ['SMS', 'WHATSAPP'] });
     return ui;
   };
   const once = await open(false);

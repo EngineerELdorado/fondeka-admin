@@ -24,7 +24,6 @@ import { DeliveryStatus } from './Readiness';
 import { ExportPreview, useExportPreview } from './UserExport';
 import { Message, Reach, useReach } from './Audience';
 import { ConsentReport } from './ConsentReport';
-import { EmailReach } from './EmailReach';
 import s from './growth.module.css';
 
 function Batch({ id }) {
@@ -77,8 +76,8 @@ function Batch({ id }) {
       <p>
         {feedback
           ? t(
-              'Import 1–500 provider outcomes. Set member to the channel’s contact_ref, email_ref or phone_ref and reuse event IDs on retry.',
-              'Importez 1 à 500 résultats. Utilisez contact_ref, email_ref ou phone_ref pour member et réutilisez les identifiants en cas de nouvelle tentative.'
+              'Import 1–500 provider outcomes. Set member to the channel’s contact_ref or phone_ref and reuse event IDs on retry.',
+              'Importez 1 à 500 résultats. Utilisez contact_ref ou phone_ref pour member et réutilisez les identifiants en cas de nouvelle tentative.'
             )
           : t(
               'Immediately before external dispatch, check 1–500 exported references. Only returned references may proceed. Use a stable send ID per reference and enforce suppressions and quiet hours.',
@@ -97,7 +96,7 @@ function Batch({ id }) {
           value={text}
           placeholder={
             feedback
-              ? '[{"channel":"EMAIL","eventId":"platform.12345","member":"<contact_ref>","outcome":"OPT_OUT"}]'
+              ? '[{"channel":"SMS","eventId":"platform.12345","member":"<contact_ref>","outcome":"OPT_OUT"}]'
               : '["<contact_ref>"]'
           }
           onChange={(e) => {
@@ -480,9 +479,6 @@ export function Decision({ details, actor, catalog, readiness, intent, reload, b
               {pairUnavailable && (
                 <p role="status">{t('Push + announcement is unavailable.', 'Push + annonce indisponible.')}</p>
               )}
-              {plan.mode === 'INTERNAL' && plan.messages?.EMAIL && (
-                <EmailReach audience={plan.audience} route={plan.messages.EMAIL.route} />
-              )}
               <small>
                 {t('These counts can change before approval.', 'Les effectifs peuvent évoluer avant validation.')}
               </small>
@@ -741,7 +737,6 @@ export function Campaigns({
       </div>
       <DeliveryStatus readiness={readiness} />
       <ConsentReport />
-      <EmailReach />
       {catalog?.campaignFilters && (
         <form
           className={s.row}

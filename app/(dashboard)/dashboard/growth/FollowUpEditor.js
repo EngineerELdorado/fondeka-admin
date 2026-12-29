@@ -191,7 +191,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
   const shortGap = plan.steps.some(
     (item, i) => (i > 0 && item.day - plan.steps[i - 1].day < 14) || (i > 1 && item.day - plan.steps[i - 2].day < 30)
   );
-  const channels = ['PUSH', 'ANNOUNCEMENT', 'EMAIL'];
+  const channels = ['PUSH', 'ANNOUNCEMENT'];
   const used = new Set(plan.steps.map((item) => item.channel));
   const disabledChannels = channels.filter((channel) =>
     catalog.enabled && !catalog.enabled.includes(channel) &&
@@ -460,14 +460,14 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
             <summary>{t('Consent and contact limits', 'Consentement et limites de contact')}</summary>
             <p>
               {t(
-                'Each push also appears as a private announcement and counts as one contact. Choose Announcement alone to reach accounts without a phone. Email requires a matching opt-in.',
-                'Chaque push apparaît aussi dans une annonce privée et compte pour un seul contact. Choisissez une annonce seule pour les comptes sans téléphone enregistré. L’e-mail nécessite un accord correspondant.'
+                'Each push also appears as a private announcement and counts as one contact. Choose Announcement alone to reach accounts without a phone.',
+                'Chaque push apparaît aussi dans une annonce privée et compte pour un seul contact. Choisissez une annonce seule pour les comptes sans téléphone enregistré.'
               )}
             </p>
             <p>
               {t(
-                'Across plans, allow at least 14 days between contacts and at most two contacts per 30 days, including manual batches. The default email gap is 60 days. After two unanswered attempts, the default policy requires a cooldown and renewed interest.',
-                'Tous plans et lots manuels confondus, au moins 14 jours entre les contacts et deux contacts maximum sur 30 jours. Par défaut, les e-mails sont espacés de 60 jours. Après deux tentatives sans réponse, une pause et un nouvel intérêt sont nécessaires.'
+                'Across plans, allow at least 14 days between contacts and at most two contacts per 30 days, including manual batches. After two unanswered attempts, the default policy requires a cooldown and renewed interest.',
+                'Tous plans et lots manuels confondus, au moins 14 jours entre les contacts et deux contacts maximum sur 30 jours. Après deux tentatives sans réponse, une pause et un nouvel intérêt sont nécessaires.'
               )}
             </p>
             <p>

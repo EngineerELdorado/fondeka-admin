@@ -16,7 +16,6 @@ import { growth, useGrowth, useRead, ReadState, FilterSummary, ActionField, Lang
 import s from './growth.module.css';
 
 import { ChannelStatus } from './Readiness';
-import { EmailReach } from './EmailReach';
 
 export function useReach(selected, audience, paired = false) {
   const load = useCallback(
@@ -332,8 +331,8 @@ function saveGuidance(t, blocker) {
       'Les options ont changé. Vérifiez le thème, la langue, les canaux et le mode de diffusion.'
     ),
     csv: t(
-      'For CSV choose only Email, SMS or WhatsApp, or switch to Fondeka delivery.',
-      'Pour un CSV, choisissez uniquement e-mail, SMS ou WhatsApp, ou utilisez la diffusion Fondeka.'
+      'For CSV choose only SMS or WhatsApp, or switch to Fondeka delivery.',
+      'Pour un CSV, choisissez uniquement SMS ou WhatsApp, ou utilisez la diffusion Fondeka.'
     ),
     destination: t(
       'An administrator must configure an approved destination before you can save.',
@@ -586,9 +585,6 @@ export function Audience({
             ) : (
               <Reach selected={selected} result={reach} readiness={readiness} external={external} paired={paired} />
             )}
-            {!external && selected.includes('EMAIL') && topic && (
-              <EmailReach audience={audience} route={draft.messages.EMAIL?.route || 'HOME'} />
-            )}
             {readiness?.error && (
               <div className={s.row} role="status">
                 {t('Status unavailable. You can keep writing.', 'État indisponible. Vous pouvez continuer la rédaction.')}
@@ -703,8 +699,8 @@ export function Audience({
                   {!external && modeOptions(catalog).includes('CSV') && !singleExternalChannel && (
                     <small>
                       {t(
-                        'For CSV, select just Email, SMS or WhatsApp.',
-                        'Pour un CSV, choisissez un seul canal parmi e-mail, SMS ou WhatsApp.'
+                        'For CSV, select just SMS or WhatsApp.',
+                        'Pour un CSV, choisissez un seul canal parmi SMS ou WhatsApp.'
                       )}
                     </small>
                   )}
@@ -764,8 +760,8 @@ export function Audience({
               ) : (
                 <p>
                   {t(
-                    'One-time export for a single email, SMS or WhatsApp audience. Fondeka sends nothing.',
-                    'Export unique pour un seul canal e-mail, SMS ou WhatsApp. Aucun envoi par Fondeka.'
+                    'One-time export for a single SMS or WhatsApp audience. Fondeka sends nothing.',
+                    'Export unique pour un seul canal SMS ou WhatsApp. Aucun envoi par Fondeka.'
                   )}
                 </p>
               )}

@@ -19,6 +19,23 @@ const SECONDARY_DELIVERY_MODE_OPTIONS = [
 const SECONDARY_DELIVERY_MODES = new Set(SECONDARY_DELIVERY_MODE_OPTIONS.map((option) => option.value));
 const CHANNEL_OPTIONS = ['PUSH', 'EMAIL', 'SMS', 'WHATSAPP'];
 const CATEGORY_OPTIONS = ['TRANSACTIONAL', 'SECURITY', 'INFORMATIONAL'];
+const ROUTINE_EVENTS = [
+  'AIRTIME_COMPLETED',
+  'AIRTIME_PURCHASED',
+  'CARD_FUND_COMPLETED',
+  'ESIM_USAGE',
+  'GROUP_SAVING_CONTRIBUTION_PAID',
+  'GROUP_SAVING_CONTRIBUTION_REMINDER',
+  'GROUP_SAVING_CYCLE_FUNDED',
+  'GROUP_SAVING_INVITATION_ACCEPTED',
+  'GROUP_SAVING_LOAN_ELIGIBILITY_BOOSTED',
+  'GROUP_SAVING_TREASURY_CONTRIBUTION_PAID',
+  'PERSONAL_SAVING_DEPOSIT_COMPLETED',
+  'PERSONAL_SAVING_INTEREST_PAYOUT_COMPLETED',
+  'REFERRAL_INVITEE_LINKED',
+  'REFERRAL_POINTS_EARNED',
+  'WALLET_DEPOSIT'
+];
 const EVENT_OPTIONS = [
   'ACCOUNT_PHONE_UPDATED',
   'ADMIN_CRYPTO_WALLET_CREDIT',
@@ -176,6 +193,9 @@ const normalizeChannelRule = (rule, channel) => ({
   enabled: rule?.enabled !== false,
   excludedCategories: uniqueSortedUppercase(rule?.excludedCategories, CATEGORY_OPTIONS),
   excludedEvents: uniqueSortedUppercase(rule?.excludedEvents, EVENT_OPTIONS),
+  ...(channel === 'EMAIL' && Array.isArray(rule?.emailFallbackEvents)
+    ? { emailFallbackEvents: uniqueSortedUppercase(rule.emailFallbackEvents, ROUTINE_EVENTS) }
+    : {}),
   excludedTransactionActions: uniqueSortedUppercase(rule?.excludedTransactionActions, ACTION_OPTIONS)
 });
 const normalizeChannelRules = (rules) => {
@@ -374,6 +394,19 @@ export default function NotificationDeliveryPolicyPage() {
                 disabled={loading || saving}
                 onChange={(values) => updateRule(rule.channel, (current) => ({ ...current, excludedTransactionActions: values }))}
               />
+              {rule.channel === 'EMAIL' && Array.isArray(rule.emailFallbackEvents) && (
+                <div>
+                  <MultiSelect
+                    id="emailFallbackEvents"
+                    label="Email only if WhatsApp cannot send"
+                    value={rule.emailFallbackEvents}
+                    options={ROUTINE_EVENTS}
+                    disabled={loading || saving || policy.secondaryDeliveryMode !== 'EMAIL_AND_WHATSAPP'}
+                    onChange={(values) => updateRule(rule.channel, (current) => ({ ...current, emailFallbackEvents: values }))}
+                  />
+                  <small>In Email and WhatsApp mode, skip the duplicate email when WhatsApp accepts these notifications. A later delivery failure does not trigger a retry. Exclusions still apply.</small>
+                </div>
+              )}
               <MultiSelect
                 id={`excludedEvents-${rule.channel}`}
                 label="Excluded events"

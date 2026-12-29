@@ -113,6 +113,7 @@ const navSections = [
     { href: '/dashboard/currency-circuit-breaker', labelKey: 'layout.nav.currencyCircuitBreaker' }
   ] },
   { id: 'messaging', items: [
+    { href: '/dashboard/service-notices', labelKey: 'layout.nav.serviceNotices', label: 'Service notices', readRoles: ['SUPER_ADMIN'], superAdminOnly: true },
     { href: '/dashboard/announcements', labelKey: 'layout.nav.announcements' },
     { href: '/dashboard/notification-push-campaigns', labelKey: 'layout.nav.pushCampaigns' },
     { href: '/dashboard/notification-push-campaign-history', labelKey: 'layout.nav.pushCampaignHistory' },

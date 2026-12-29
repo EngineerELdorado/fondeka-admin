@@ -17,7 +17,7 @@ const catalog = {
   topics: ['TIPS'],
   routes: { HOME: 'https://fondeka.com/home' },
   markets: ['CD'],
-  enabled: ['EMAIL', 'PUSH'],
+  enabled: ['SMS', 'PUSH'],
   health: [],
   exportsEnabled: true
 };
@@ -39,7 +39,7 @@ const plan = {
   windowDays: 14,
   maxPeople: 100,
   endAt: new Date(now + 86400000).toISOString(),
-  messages: { EMAIL: copy }
+  messages: { SMS: copy }
 };
 const draft = { run: { id: member, state: 'DRAFT', version: 0 }, definition: plan, author: 7 };
 
@@ -132,16 +132,16 @@ test('cohorts divide by mature accounts and distinguish zero from unavailable', 
 
 test('draft sends only selected channels with bounded settings, explicit countries and plain reviewed copy', async () => {
   const { buildPlan } = await helpers;
-  const build = (patch = {}, codes = ['EMAIL'], target = audience) =>
+  const build = (patch = {}, codes = ['SMS'], target = audience) =>
     buildPlan({ ...plan, ...patch }, target, codes, catalog, now);
-  assert.deepEqual(build({ messages: { EMAIL: copy, PUSH: copy }, maxPeople: '100' }), plan);
-  assert.deepEqual(Object.keys(build({ messages: { EMAIL: copy, PUSH: copy } }, ['EMAIL', 'PUSH']).messages), [
-    'EMAIL',
+  assert.deepEqual(build({ messages: { SMS: copy, PUSH: copy }, maxPeople: '100' }), plan);
+  assert.deepEqual(Object.keys(build({ messages: { SMS: copy, PUSH: copy } }, ['SMS', 'PUSH']).messages), [
+    'SMS',
     'PUSH'
   ]);
   assert.throws(() => build({}, [], audience));
-  assert.throws(() => build({}, ['EMAIL'], { ...audience, filter: {} }));
-  assert.throws(() => build({}, ['EMAIL'], { ...audience, locale: 'es' }));
+  assert.throws(() => build({}, ['SMS'], { ...audience, filter: {} }));
+  assert.throws(() => build({}, ['SMS'], { ...audience, locale: 'es' }));
   for (const patch of [
     { endAt: new Date(now).toISOString() },
     { endAt: new Date(now + 91 * 86400000).toISOString() },
@@ -154,21 +154,21 @@ test('draft sends only selected channels with bounded settings, explicit countri
   ])
     assert.throws(() => build(patch));
   for (const patch of [{ body: 'Visit www.example.com' }, { subject: 'line\nbreak' }, { body: '{{user}}' }, { route: 'OTHER' }])
-    assert.throws(() => build({ messages: { EMAIL: { ...copy, ...patch } } }));
+    assert.throws(() => build({ messages: { SMS: { ...copy, ...patch } } }));
   const wa = { ...copy, template: 'fondeka_growth_tips_fr' };
   assert.equal(build({ messages: { WHATSAPP: wa } }, ['WHATSAPP']).messages.WHATSAPP.template, wa.template);
   assert.throws(() => build({ messages: { WHATSAPP: copy } }, ['WHATSAPP']));
   assert.throws(() => build({ messages: { WHATSAPP: { ...wa, body: 'a'.repeat(901) } } }, ['WHATSAPP']));
   assert.throws(() => build({ messages: { SMS: { ...copy, body: 'a'.repeat(321) } } }, ['SMS']));
   assert.throws(() => build({ mode: 'CSV', messages: { PUSH: copy } }, ['PUSH']));
-  assert.throws(() => build({ mode: 'CSV', messages: { SMS: copy, EMAIL: copy } }, ['SMS', 'EMAIL']));
+  assert.throws(() => build({ mode: 'CSV', messages: { SMS: copy, WHATSAPP: copy } }, ['SMS', 'WHATSAPP']));
   assert.equal(build({ mode: 'CSV' }).mode, 'CSV');
 });
 
 test('super admin role, state, expiry, server switches and safety pauses govern approval controls', async () => {
   const { campaignActions } = await helpers;
   const email = {
-    channel: 'EMAIL',
+    channel: 'SMS',
     enabled: true,
     worker_ready: true,
     last_ready_at: new Date(now - 3000).toISOString(),
@@ -218,7 +218,7 @@ test('super admin role, state, expiry, server switches and safety pauses govern 
     channels: [{ ...email, enabled: false, worker_ready: false, last_ready_at: null }]
   };
   assert.deepEqual(actions('DRAFT', reviewer, offline, { mode: 'CSV' }), ['EXPORT', 'CANCEL']);
-  const userPlan = { mode: 'USER_CSV', messages: {}, fields: ['NAME', 'EMAIL'] };
+  const userPlan = { mode: 'USER_CSV', messages: {}, fields: ['NAME', 'PHONE'] };
   assert.deepEqual(actions('DRAFT', reviewer, offline, userPlan), ['EXPORT', 'CANCEL']);
   for (const bad of [
     { markets: [] },
@@ -279,7 +279,7 @@ test('retries keep the key only for the same operation, version and payload', as
 
 test('preflight accepts opaque references only and feedback retains stable event IDs', async () => {
   const { parseBatch } = await helpers;
-  const row = { channel: 'EMAIL', member, eventId: 'platform.7', outcome: 'OPT_OUT' };
+  const row = { channel: 'SMS', member, eventId: 'platform.7', outcome: 'OPT_OUT' };
   assert.deepEqual(parseBatch(JSON.stringify([row]), true), [row]);
   assert.deepEqual(parseBatch(JSON.stringify([member, member]), false), [member]);
   for (const input of ['{}', '[]', 'bad', JSON.stringify(['user@example.com']), JSON.stringify(Array(501).fill(member))])
@@ -332,11 +332,9 @@ test('admin API uses private requests and separate CSV, preflight, template and 
   await client.previewBillReminders(reminder);
   await client.report({}, 6);
   assert.ok((await client.reportCsv(audience.filter, 24)) instanceof Blob);
-  await client.preview('EMAIL', audience);
+  await client.preview('SMS', audience);
   await client.preview('PUSH', audience);
   await client.preview('PUSH', audience, undefined, true);
-  await client.emailPreview();
-  await client.emailPreview({ ...audience, route: 'HOME' });
   await client.campaigns(0);
   await client.campaign('abc');
   await client.create(plan, 'create-key');
@@ -367,11 +365,9 @@ test('admin API uses private requests and separate CSV, preflight, template and 
     ['POST', '/pilots/bill-reminders/preview', reminder, null],
     ['POST', '/report?months=6', {}, null],
     ['POST', '/report.csv?months=24', audience.filter, null],
-    ['POST', '/preview/EMAIL', audience, null],
+    ['POST', '/preview/SMS', audience, null],
     ['POST', '/preview/PUSH', audience, null],
     ['POST', '/preview/PUSH?pushWithAnnouncement=true', audience, null],
-    ['POST', '/email/preview', {}, null],
-    ['POST', '/email/preview', { ...audience, route: 'HOME' }, null],
     ['GET', '/campaigns?page=0', null, null],
     ['GET', '/campaigns/abc', null, null],
     ['POST', '/campaigns', plan, 'create-key'],
@@ -403,7 +399,7 @@ test('admin API uses private requests and separate CSV, preflight, template and 
     ['POST', '/pilots/bill-reminders/preview?' + dates, reminder, null]
   ]);
   calls.length = 0;
-  const changes = { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['EMAIL'] };
+  const changes = { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['SMS'] };
   const stop = { expectedVersion: 1, enabled: false };
   const proposal = { strategy: 'FIRST_USE', changes };
   await client.automation();
@@ -560,9 +556,9 @@ test('draft saving explains missing inputs independently of provider readiness',
     draftBlocker({
       catalog: settings,
       audience,
-      selected: ['EMAIL'],
+      selected: ['SMS'],
       mode: 'INTERNAL',
-      reach: { ready: true, data: [{ channel: 'EMAIL', reachable: 0 }] },
+      reach: { ready: true, data: [{ channel: 'SMS', reachable: 0 }] },
       ...patch
     });
   assert.equal(check({}), null);
@@ -570,7 +566,7 @@ test('draft saving explains missing inputs independently of provider readiness',
   assert.equal(check({ catalog: { ...settings, topics: [] } }), 'settings');
   assert.equal(check({ audience: { ...audience, filter: {} } }), 'country');
   assert.equal(check({ selected: [] }), 'channel');
-  assert.equal(check({ catalog: { ...settings, channels: ['SMS'] } }), 'options');
+  assert.equal(check({ catalog: { ...settings, channels: ['WHATSAPP'] } }), 'options');
   assert.equal(check({ mode: 'CSV', selected: ['PUSH'] }), 'csv');
   assert.equal(check({ catalog: { ...settings, routes: {} } }), 'destination');
   assert.equal(check({ reach: {} }), 'preview');
@@ -629,7 +625,7 @@ test('campaign list and audience preview allow writing before settings, country 
   assert.match(editor.text(), /Choose at least one country/);
   assert.equal(editor.button('Save draft').disabled, true);
   assert.equal(editor.button('Save draft')['aria-describedby'], 'save-requirement');
-  settings.data = { ...catalog, enabled: ['PUSH','ANNOUNCEMENT','EMAIL'], pushWithAnnouncementAvailable: true };
+  settings.data = { ...catalog, enabled: ['PUSH','ANNOUNCEMENT','SMS'], pushWithAnnouncementAvailable: true };
   await editor.flush();
   const reach = () => editor.nodes().find(node => Array.isArray(node.props.selected) && 'paired' in node.props).props;
   assert.equal(reach().paired, true);
@@ -639,12 +635,12 @@ test('campaign list and audience preview allow writing before settings, country 
     row.props.children[0].props.onChange({ target: { checked: true } });
     await editor.flush();
   };
-  await toggle('EMAIL');
+  await toggle('SMS');
   assert.equal(reach().paired, true);
-  assert.deepEqual(reach().selected, ['PUSH','EMAIL']);
+  assert.deepEqual(reach().selected, ['PUSH','SMS']);
   await toggle('Announcement only');
   assert.equal(reach().paired, false);
-  assert.deepEqual(reach().selected, ['EMAIL','ANNOUNCEMENT']);
+  assert.deepEqual(reach().selected, ['SMS','ANNOUNCEMENT']);
   editor.unmount();
   const previewProps = {
     settings,
@@ -681,7 +677,7 @@ test('catalog filters preserve zero and false, reject invalid windows and retain
       phoneVerified: true,
       platforms: ['ANDROID'],
       locales: ['en'],
-      permissionChannels: ['EMAIL'],
+      permissionChannels: ['SMS'],
       permissionTopic: 'TIPS',
       registeredFrom: '2026-10-01T10:00:00+02:00',
       registeredBefore: '2026-11-01T00:00:00Z',
@@ -697,7 +693,7 @@ test('catalog filters preserve zero and false, reject invalid windows and retain
   assert.equal(filter.maxSuccesses, 0);
   assert.deepEqual(filter.contactedBy, [member]);
   assert.deepEqual(filter.activity, { minSuccesses: 0, maxActiveDays: 0, maxFailures: 2, days: 90, actions: ['SEND_AIRTIME'] });
-  assert.deepEqual(buildPlan(plan, { ...audience, filter }, ['EMAIL'], full, now).audience.filter, filter);
+  assert.deepEqual(buildPlan(plan, { ...audience, filter }, ['SMS'], full, now).audience.filter, filter);
   assert.deepEqual(buildFilter({ activity: { actions: [], days: '' }, usedNone: [], permissionTopic: '' }, full), {});
   for (const input of [
     { activity: { days: 3 } },
@@ -746,7 +742,7 @@ test('user exports require ordered, unique, related columns and reuse the exact 
   };
   const input = {
     name: 'Users',
-    fields: ['PHONE', 'NAME', 'EMAIL', 'PHONE_REF'],
+    fields: ['PHONE', 'NAME', 'PHONE_REF'],
     phoneChannel: 'WHATSAPP',
     audience,
     maxPeople: '100',
@@ -756,10 +752,10 @@ test('user exports require ordered, unique, related columns and reuse the exact 
   const result = build({});
   assert.deepEqual(result, { ...input, maxPeople: 100 });
   assert.equal(build({ phoneChannel: undefined }).phoneChannel, 'SMS');
-  assert.equal(Object.hasOwn(build({ fields: ['EMAIL'] }), 'phoneChannel'), false);
+  assert.throws(() => build({ fields: ['EMAIL'] }));
   const definition = { ...result, mode: 'USER_CSV', messages: {}, controlPercent: 0 };
   assert.deepEqual(userExportPayload(definition), result);
-  assert.deepEqual(planChannels(definition), ['EMAIL', 'WHATSAPP']);
+  assert.deepEqual(planChannels(definition), ['WHATSAPP']);
   for (const patch of [
     { fields: ['NAME'] },
     { fields: ['EMAIL', 'EMAIL'] },
@@ -1371,7 +1367,7 @@ const settings = {
     strategies: { FIRST_USE: { enabled: false, markets: [], channels: [] } }
   },
   dailyLimit: 25,
-  readiness: { FIRST_USE: { supported: ['ANNOUNCEMENT', 'EMAIL', 'PUSH', 'WHATSAPP'], channels: {} } }
+  readiness: { FIRST_USE: { supported: ['ANNOUNCEMENT', 'SMS', 'PUSH', 'WHATSAPP'], channels: {} } }
 };
 
 test('automation keeps simulated and saved versions separate across strategy and limit edits', async () => {
@@ -1386,13 +1382,13 @@ test('automation keeps simulated and saved versions separate across strategy and
     'LONG_ABSENCE'
   ]);
   assert.deepEqual(previewBody(settings, key, first, values, english), {});
-  const channels = ['EMAIL', 'ANNOUNCEMENT'];
+  const channels = ['SMS', 'ANNOUNCEMENT'];
   const change = { enabled: true, markets: ['CD'], channels: moveChannel(channels, 1, -1) };
   const edits = { ...values, cooldownDays: '60' };
-  const changes = { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['ANNOUNCEMENT', 'EMAIL'] };
+  const changes = { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['ANNOUNCEMENT', 'SMS'] };
   const proposal = previewBody(settings, key, change, edits, english);
   assert.deepEqual(proposal, { strategy: key, changes, limits: { expectedVersion: 0, cooldownDays: 60 } });
-  assert.deepEqual(channels, ['EMAIL', 'ANNOUNCEMENT']);
+  assert.deepEqual(channels, ['SMS', 'ANNOUNCEMENT']);
   assert.equal(policy.enabled, false);
   assert.equal(policy.version, 0);
   const updated = { ...policy, version: 1, strategies: { FIRST_USE: change } };
@@ -1418,7 +1414,7 @@ test('automation validates contact limits, supported channels, market lists and 
       assert.equal(limitChanges(settings.policy, { ...values, [key]: value }, english)[key], Number(value));
   }
   const preview = (rule) => previewBody(settings, 'FIRST_USE', rule, values, english);
-  for (const channels of [[], ['SMS'], ['EMAIL', 'EMAIL']])
+  for (const channels of [[], ['EMAIL'], ['SMS', 'SMS']])
     assert.throws(() => preview({ enabled: true, channels, markets: ['CD'] }));
   for (const markets of [[], ['cd'], ['001'], ['CD', 'CD']])
     assert.throws(() => preview({ enabled: true, channels: ['PUSH'], markets }));
@@ -1438,7 +1434,7 @@ test('dry runs distinguish no enabled rules and zero eligible people from incomp
   assert.doesNotThrow(() => checkedSimulation({ settings, strategies: {} }));
   const active = {
     ...settings,
-    policy: { ...settings.policy, strategies: { FIRST_USE: { enabled: true, markets: ['CD'], channels: ['EMAIL'] } } }
+    policy: { ...settings.policy, strategies: { FIRST_USE: { enabled: true, markets: ['CD'], channels: ['SMS'] } } }
   };
   const estimate = { eligible: 0, selected: {}, queued: 0, holdout: 0, excluded: {} };
   assert.throws(() => checkedSimulation({ settings: active, strategies: {} }));
@@ -1452,7 +1448,7 @@ test('automation review saves only the confirmed change and retries an uncertain
   const requests = [];
   const saves = [];
   let sequence = 0;
-  const proposedRule = { enabled: true, markets: ['CD'], channels: ['EMAIL'] };
+  const proposedRule = { enabled: true, markets: ['CD'], channels: ['SMS'] };
   const next = { ...settings.policy, version: 1, strategies: { FIRST_USE: proposedRule } };
   const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/AutomationEditor.js'), {
     exportName: 'AutomationEditor',
@@ -1596,19 +1592,19 @@ test('failure categories add across routes while unavailable categories stay unk
 test('paired push keeps one message and one preview but requires two fresh transports', async () => {
   const { buildPlan, planChannels, campaignActions, pairReady, draftBlocker, newCampaignLimits } = await helpers;
   const config = { ...catalog, pushWithAnnouncementAvailable: true };
-  const proposal = { ...plan, messages: { PUSH: copy, ANNOUNCEMENT: copy, EMAIL: copy }, pushWithAnnouncement: true };
-  const selected = ['PUSH', 'EMAIL'];
+  const proposal = { ...plan, messages: { PUSH: copy, ANNOUNCEMENT: copy, SMS: copy }, pushWithAnnouncement: true };
+  const selected = ['PUSH', 'SMS'];
   const paired = buildPlan(proposal, audience, selected, config, now);
   assert.equal(paired.pushWithAnnouncement, true);
-  assert.deepEqual(paired.messages, { PUSH: copy, EMAIL: copy });
+  assert.deepEqual(paired.messages, { PUSH: copy, SMS: copy });
   assert.deepEqual(planChannels(paired), selected);
   const old = buildPlan({ ...proposal, pushWithAnnouncement: false }, audience, ['PUSH', 'ANNOUNCEMENT'], config, now);
   assert.deepEqual(planChannels(old), ['PUSH', 'ANNOUNCEMENT']);
   assert.ok(!Object.hasOwn(old, 'pushWithAnnouncement'));
   assert.throws(() => buildPlan(proposal, audience, selected, catalog, now));
   assert.throws(() => buildPlan(proposal, audience, ['PUSH', 'ANNOUNCEMENT'], config, now));
-  assert.throws(() => buildPlan(proposal, audience, ['EMAIL'], config, now));
-  assert.throws(() => buildPlan({ ...proposal, mode: 'CSV' }, audience, ['EMAIL'], config, now));
+  assert.throws(() => buildPlan(proposal, audience, ['SMS'], config, now));
+  assert.throws(() => buildPlan({ ...proposal, mode: 'CSV' }, audience, ['SMS'], config, now));
   assert.equal(
     draftBlocker({ audience, selected, catalog, mode: 'INTERNAL', pushWithAnnouncement: true, reach: { ready: true } }),
     'pair'
@@ -1618,7 +1614,7 @@ test('paired push keeps one message and one preview but requires two fresh trans
     approvedRoutes: ['HOME'],
     dailyLimit: 25,
     unsubscribeConfigured: true,
-    channels: ['PUSH', 'EMAIL', 'ANNOUNCEMENT'].map((channel) => ({
+    channels: ['PUSH', 'SMS', 'ANNOUNCEMENT'].map((channel) => ({
       channel,
       enabled: true,
       worker_ready: true,
@@ -1629,12 +1625,12 @@ test('paired push keeps one message and one preview but requires two fresh trans
   assert.equal(pairReady(status, now), true);
   assert.deepEqual(actions(paired), ['START', 'CANCEL']);
   const noBudget = { ...status, dailyLimit: 0, uncappedChannels: ['PUSH', 'ANNOUNCEMENT'] };
-  const withoutEmail = { ...paired, messages: { PUSH: copy } };
-  assert.deepEqual(campaignActions({ ...draft, definition: withoutEmail }, author, noBudget, now), ['START', 'CANCEL']);
+  const withoutSms = { ...paired, messages: { PUSH: copy } };
+  assert.deepEqual(campaignActions({ ...draft, definition: withoutSms }, author, noBudget, now), ['START', 'CANCEL']);
   assert.deepEqual(campaignActions({ ...draft, definition: paired }, author, noBudget, now), ['CANCEL']);
   for (const channel of noBudget.uncappedChannels)
     assert.deepEqual(newCampaignLimits([channel], noBudget), { maxPeople: 50000, controlPercent: 0 });
-  assert.deepEqual(newCampaignLimits(['EMAIL', 'PUSH'], noBudget), { maxPeople: 100, controlPercent: 20 });
+  assert.deepEqual(newCampaignLimits(['SMS', 'PUSH'], noBudget), { maxPeople: 100, controlPercent: 20 });
   assert.deepEqual(newCampaignLimits(['PUSH'], status), { maxPeople: 100, controlPercent: 20 });
   status.channels[2].last_ready_at = new Date(now - 45000).toISOString();
   assert.equal(pairReady(status, now), false);
@@ -1646,60 +1642,25 @@ test('paired push keeps one message and one preview but requires two fresh trans
   assert.deepEqual(actions(paired), ['CANCEL']);
 });
 
-test('email reach explains permission and shows live shared limits in both languages', async () => {
-  for (const french of [false, true]) {
-    const data = {
-      verified: 100, verifiedUnblocked: 98, unsuppressed: 99, shared: 1, optedIn: 0, eligible: 0,
-      enabledMarkets: 0, withinSendingHours: 0, sesSendableNow: 0, remainingCapacity: 5,
-      emailDailyLimit: 5, emailMinGapDays: 60, workerReady: true, blockers: ['NO_MATCHING_PERMISSION']
-    };
-    const t = (en, fr) => french ? fr : en;
-    const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/EmailReach.js'), {
-      exportName: 'EmailReach',
-      props: {},
-      modules: {
-        './shared': {
-          useGrowth: () => ({ t, n: String, date: () => 'today', label: String }),
-          useRead: (load) => ({ data: load ? data : null })
-        },
-        './GrowthCharts': { Measure: 'measure' },
-        './growth.module.css': { __esModule: true, default: {} }
-      }
-    });
-    await view.click(t('▸ Email reach · all verified addresses', '▸ Portée e-mail · toutes les adresses vérifiées'));
-    assert.match(view.text(), french ? /5 tentatives sur 24 h glissantes.*60 jours entre/ : /5 attempts per rolling 24 h.*60 days between/);
-    const explanation = french ? /n’inscrit pas le client/ : /does not subscribe a customer/;
-    assert.match(view.text(), explanation);
-    data.blockers = [];
-    data.emailDailyLimit = 12;
-    data.emailMinGapDays = 30;
-    await view.click(t('▾ Email reach · all verified addresses', '▾ Portée e-mail · toutes les adresses vérifiées'));
-    await view.click(t('▸ Email reach · all verified addresses', '▸ Portée e-mail · toutes les adresses vérifiées'));
-    assert.doesNotMatch(view.text(), explanation);
-    assert.match(view.text(), french ? /12 tentatives.*30 jours entre/ : /12 attempts.*30 days between/);
-  }
-});
-
-test('email limits preserve zero and paired automation keeps the saved version and ordered fallback', async () => {
+test('legacy email limits stay read-only and paired automation keeps its fallback', async () => {
   const { pairPush, limitValues, limitChanges, previewBody, isPolicy } = await automation;
   const { policy } = settings;
-  const rule = pairPush({ enabled: true, markets: ['CD'], channels: ['EMAIL', 'ANNOUNCEMENT'] }, true);
+  const rule = pairPush({ enabled: true, markets: ['CD'], channels: ['SMS', 'ANNOUNCEMENT'] }, true);
   const limits = { ...limitValues(policy), emailMinGapDays: '3650', emailDailyLimit: '0' };
   const proposal = previewBody(settings, 'FIRST_USE', rule, limits, english);
   assert.deepEqual(proposal, {
     strategy: 'FIRST_USE',
-    changes: { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['PUSH', 'EMAIL'], pushWithAnnouncement: true },
-    limits: { expectedVersion: 0, emailMinGapDays: 3650, emailDailyLimit: 0 }
+    changes: { expectedVersion: 0, enabled: true, markets: ['CD'], channels: ['PUSH', 'SMS'], pushWithAnnouncement: true },
   });
   const next = { ...policy, version: 1, emailDailyLimit: 0, strategies: { FIRST_USE: rule } };
   assert.ok(isPolicy(next));
-  assert.equal(limitValues(next).emailDailyLimit, '0');
+  assert.equal(limitValues(next).emailDailyLimit, undefined);
   assert.equal(limitChanges(next, limitValues(next), english), null);
   const edit = (changes) =>
     previewBody({ ...settings, policy: next }, 'FIRST_USE', { ...rule, ...changes }, limitValues(next), english);
-  assert.deepEqual(edit({ channels: ['EMAIL'] }).changes, {
+  assert.deepEqual(edit({ channels: ['SMS'] }).changes, {
     expectedVersion: 1,
-    channels: ['EMAIL'],
+    channels: ['SMS'],
     pushWithAnnouncement: false
   });
   assert.deepEqual(edit({ pushWithAnnouncement: false }).changes, { expectedVersion: 1, pushWithAnnouncement: false });
@@ -1770,7 +1731,7 @@ test('first funding bars count confirmed successes separately from failures and 
   view.unmount();
 });
 
-test('push and email consent count only viewed cards and keep the recovery subset separate', async () => {
+test('push permission report counts only viewed cards and keeps the recovery subset separate', async () => {
   for (const french of [false, true]) {
     const t = (en, fr) => french ? fr : en;
     const report = {
@@ -1791,8 +1752,8 @@ test('push and email consent count only viewed cards and keep the recovery subse
       }
     });
     assert.doesNotMatch(view.text(), /25%/);
-    await view.click(t('▸ Push and email consent', '▸ Consentements push et e-mail'));
-    assert.match(view.text(), french ? /Accord à l’inscription—13/ : /Agreed at signup—13/);
+    await view.click(t('▸ Push permissions', '▸ Autorisations push'));
+    assert.doesNotMatch(view.text(), /Accord à l’inscription|Agreed at signup|e-?mail/i);
     assert.match(view.text(), french ? /Comptes avec des thèmes actifs/ : /Accounts with active topics/);
     assert.match(view.text(), french ? /activés par défaut/ : /device defaults/);
     assert.match(view.text(), /5 · 25%/);
@@ -1987,18 +1948,18 @@ test('follow-up library distinguishes buying API access, going live and paying a
   assert.deepEqual(templateSteps(catalog,'BUY_CARD',null,actionName,31).map(s=>s.day),[0,14]);
 });
 
-test('added steps use the pair even after an explicit email step and allow an announcement alone', async () => {
+test('added steps use the pair even after an explicit announcement step and allow an announcement alone', async () => {
   const view = await mountComponent(followPath('FollowUpEditor'), {
     exportName: 'FollowUpEditor', props: { catalog, busy: false }, modules: await followMocks()
   });
   const choices = () => view.nodes().filter(node => node.type === 'select' &&
-      ['EMAIL', 'PUSH', 'ANNOUNCEMENT'].includes(node.props.value));
+      ['ANNOUNCEMENT', 'PUSH', 'ANNOUNCEMENT'].includes(node.props.value));
   assert.equal(choices().length, 9);
-  assert.deepEqual(choices()[0].props.children.map(option => option.props.children), ['PUSH_PAIR','ANNOUNCEMENT','EMAIL']);
-  choices().at(-1).props.onChange({target:{value:'EMAIL'}});
+  assert.deepEqual(choices()[0].props.children.map(option => option.props.children), ['PUSH_PAIR','ANNOUNCEMENT']);
+  choices().at(-1).props.onChange({target:{value:'ANNOUNCEMENT'}});
   await view.flush();
   await view.click('Add step');
-  assert.deepEqual(choices().slice(-2).map(node => node.props.value), ['EMAIL','PUSH']);
+  assert.deepEqual(choices().slice(-2).map(node => node.props.value), ['ANNOUNCEMENT','PUSH']);
   choices().at(-1).props.onChange({target:{value:'ANNOUNCEMENT'}});
   await view.flush();
   assert.equal(choices().at(-1).props.value, 'ANNOUNCEMENT');
@@ -2136,4 +2097,10 @@ test('push reach separates the recovered subset from opt-ins and explains the we
     assert.match(view.text(), french ? /Joignables9/ : /Reachable9/);
     view.unmount();
   }
+});
+
+test('retired email cannot be selected on an old Growth catalog', async () => {
+  const { buildPlan, channels, appReturnChannels, externalChannels } = await helpers;
+  for (const list of [channels, appReturnChannels, externalChannels]) assert.ok(!list.includes('EMAIL'));
+  assert.throws(() => buildPlan({ ...plan, messages: { EMAIL: copy } }, audience, ['EMAIL'], catalog, now));
 });

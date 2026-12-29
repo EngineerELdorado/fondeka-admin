@@ -116,7 +116,7 @@ export function DeliveryStatus({ readiness, plan }) {
           <details>
             <summary>
               {t('Channel status', 'État des canaux')} · {data.uncappedChannels?.length
-                ? t('Daily limit for email, SMS and WhatsApp', 'Limite quotidienne pour les e-mails, SMS et WhatsApp')
+                ? t('Daily limit for SMS and WhatsApp', 'Limite quotidienne pour les SMS et WhatsApp')
                 : t('Daily limit', 'Limite quotidienne')} {n(data.dailyLimit)} ·{' '}
               {t('Contact exports', 'Exports de contacts')} {yes(data.exportsEnabled)}
             </summary>

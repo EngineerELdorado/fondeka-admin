@@ -269,6 +269,14 @@ Payment links use the exact opaque Fondeka reference and the sandbox detail endp
 
 Both helpers use the existing admin Bearer token with `GET /admin-api/business-api/sandbox/transactions` and `GET /admin-api/business-api/sandbox/transactions/{reference}`. Deploy the backend read endpoints against the existing sandbox schema; no new migration or production setting is required.
 
+## Essential customer notices
+
+Super Admins can open **Service notices** at /dashboard/service-notices. Choose all customers, combine account filters or reuse an earlier incident audience for a restoration update. Complete both translations and save a draft. Review verified email counts, missing channels, timing and SES capacity before confirming. An approved notice can be stopped. Export the delivery report to identify accounts that need another contact.
+
+Inactive account and card notices add the bilingual Fondeka app link automatically. Sending a notice never closes a card or account. Growth campaigns, follow-ups and contact exports no longer offer email. Existing customer preferences and historical reports are preserved.
+
+Under **Notification delivery policy**, select **Email and WhatsApp** to manage the routine events for which email is a fallback. An accepted WhatsApp submission prevents the duplicate email. Clear the selection to restore parallel delivery. Security and high-risk transaction alerts keep their existing behavior.
+
 ## Announcements and notification popups
 
 Choose **Current announcement format** or **Popup** in **Announcement format**. The current format keeps the existing banner/feed presentation; Popup opts into the reusable native popup. The choice is available in all three places:

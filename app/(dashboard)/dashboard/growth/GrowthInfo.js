@@ -21,8 +21,8 @@ const definitions = {
     'Ces personnes passent les contrôles de consentement, de sécurité et de fréquence. La capacité et les coordonnées peuvent encore réduire la sélection.'
   ],
   AUTOMATION_HOLDOUT: [
-    'Push and announcements have no automatic holdout. For email, SMS and WhatsApp, roughly half the selected people receive no message and count toward the pilot limit.',
-    'Les push et annonces n’ont pas de groupe témoin automatique. Pour les e-mails, SMS et WhatsApp, environ la moitié des personnes sélectionnées ne reçoivent aucun message et comptent dans la limite du test.'
+    'Push and announcements have no automatic holdout. For SMS and WhatsApp, roughly half the selected people receive no message and count toward the pilot limit.',
+    'Les push et annonces n’ont pas de groupe témoin automatique. Pour les SMS et WhatsApp, environ la moitié des personnes sélectionnées ne reçoivent aucun message et comptent dans la limite du test.'
   ],
   UNRESOLVED: [
     'Each account counts once if it has a transaction awaiting a final result, such as a payment pending confirmation. An open support case alone doesn’t count.',

@@ -144,19 +144,6 @@ function Strategies({ summary, open }) {
           );
         })}
       </ol>
-      {policy.emailDailyLimit != null && (
-        <div className={s.row}>
-          <strong>{t('Growth email', 'E-mails Growth')}</strong>
-          <span className={a.state} data-enabled={policy.emailDailyLimit > 0}>
-            {policy.emailDailyLimit === 0 ? t('Paused', 'En pause') : n(policy.emailDailyLimit) + t(' per 24 h', ' par 24 h')}
-          </span>
-          <small>
-            {n(policy.emailMinGapDays)}{' '}
-            {t('days between Growth emails', 'jours entre deux e-mails Growth')} · {n(policy.minContactGapDays)}{' '}
-            {t('days after a TV, bill or referral reminder', 'jours après un rappel TV, de facture ou de parrainage')}
-          </small>
-        </div>
-      )}
       <small>
         {t('After', 'Après')} {n(policy.maxUnansweredAttempts)} {t('unanswered attempts', 'tentatives sans réussite')} ·{' '}
         {n(policy.cooldownDays)} {t('days of cooldown', 'jours de pause')} · {n(policy.minContactGapDays)}{' '}

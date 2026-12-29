@@ -14,7 +14,7 @@ export function AutomationBudget({ settings }) {
         'Push and announcements reach all eligible people with no daily cap or automatic holdout.',
         'Les push et annonces ciblent toutes les personnes éligibles, sans plafond quotidien ni groupe témoin automatique.'
       )}
-      {' '}{t('Email, SMS and WhatsApp share a limit of', 'E-mail, SMS et WhatsApp partagent une limite de')}{' '}
+      {' '}{t('SMS and WhatsApp share a limit of', 'SMS et WhatsApp partagent une limite de')}{' '}
       {n(settings.dailyLimit)} {t('people per 24 h, including holdouts.', 'personnes par 24 h, témoins compris.')}
     </>
   );

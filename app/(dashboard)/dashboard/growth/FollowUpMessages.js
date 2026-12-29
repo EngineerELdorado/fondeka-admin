@@ -58,8 +58,8 @@ export function MessagePreview({ plan, starts }) {
           </div>
           <small>
             {t(
-              'Dates show when steps open in UTC. Email links are added at delivery.',
-              'Dates d’ouverture en UTC. Les liens des e-mails sont ajoutés lors de l’envoi.'
+              'Dates show when steps open in UTC.',
+              'Dates d’ouverture en UTC.'
             )}
           </small>
           {plan.steps.map(({ day, messages, channel }, index) => {

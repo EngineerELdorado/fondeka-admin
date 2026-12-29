@@ -44,23 +44,6 @@ function LimitFields({ values, change }) {
           </label>
         ))}
       </div>
-      {values.emailDailyLimit != null && (
-        <div className={s.note}>
-          <b>{t('Manual and automated Growth email', 'E-mails Growth manuels et automatisés')}</b>
-          <small>
-            {t(
-              'Manual and automated campaigns share one rolling 24-hour limit. Set it to zero to pause Growth email. Service email continues.',
-              'Les campagnes manuelles et automatiques partagent un plafond sur 24 h glissantes. À zéro, les e-mails Growth sont suspendus. Les e-mails de service continuent.'
-            )}
-          </small>
-          <small>
-            {t(
-              'The email gap applies to both the person and the address. Exports and unconfirmed sends count. After a TV, bill or referral reminder, the minimum contact gap also applies.',
-              'Le délai entre e-mails s’applique à la personne et à son adresse. Les exports et les envois incertains comptent. Après un rappel TV, de facture ou de parrainage, le délai minimum entre contacts s’applique aussi.'
-            )}
-          </small>
-        </div>
-      )}
       <small>
         {t(
           'Shared across strategies. Growth contacts, exports and recorded bill reminders count. Service alerts and holdouts are excluded.',
@@ -359,19 +342,6 @@ function Confirmation({ summary, decision, save, back, busy, error }) {
           )}
         </p>
       ) : null}
-      {(patch.emailDailyLimit != null || patch.emailMinGapDays != null) && (
-        <strong>
-          {patch.emailDailyLimit === 0
-            ? t(
-                'This pauses all manual and automated Growth email.',
-                'Tous les e-mails Growth manuels et automatisés seront suspendus.'
-              )
-            : t(
-                'Email changes also apply to manual Growth campaigns.',
-                'Ces limites s’appliquent aussi aux campagnes Growth manuelles.'
-              )}
-        </strong>
-      )}
       {!master && !key && (
         <p>
           {t(

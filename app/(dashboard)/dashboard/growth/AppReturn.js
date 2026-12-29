@@ -47,7 +47,6 @@ export function invitations(locale, theme = 'everyday') {
     const [subject, body] = themes[theme][locale];
     const message = { subject, body, route: 'HOME' };
     return {
-      EMAIL: message,
       SMS: { ...message },
       WHATSAPP: { ...message, template: 'fondeka_growth_return_' + theme + '_v1' }
     };
@@ -56,11 +55,6 @@ export function invitations(locale, theme = 'everyday') {
   const subject = fr ? 'Vos services du quotidien dans Fondeka' : 'Everyday services in Fondeka';
   const message = (body) => ({ subject, route: 'HOME', body });
   return {
-    EMAIL: message(
-      fr
-        ? 'Besoin de crédit, d’un forfait Internet ou de régler une facture ? Ouvrez Fondeka et choisissez votre service pour consulter les options et les tarifs. Vous pouvez les comparer sans effectuer de paiement.'
-        : 'Need airtime, a data bundle or a way to pay a bill? Open Fondeka and choose a service to see the available options and prices. You can compare them without making a payment.'
-    ),
     WHATSAPP: {
       ...message(
         fr
@@ -82,7 +76,7 @@ function PublicInvitation({ locale, theme, home }) {
   const [copied, setCopied] = useState(false);
   const field = useRef(null);
   // Only the generic preset and catalog link belong in a public post.
-  const text = invitations(locale, theme).EMAIL.body + ' ' + home;
+  const text = invitations(locale, theme).SMS.body + ' ' + home;
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
@@ -150,7 +144,6 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
   const deliveryOff = !channels.some(enabled);
   const headings = [
     t('Accounts', 'Comptes'),
-    t('Verified emails', 'E-mails vérifiés'),
     t('Verified phones', 'Tél. vérifiés'),
     t('Eligible people', 'Personnes éligibles')
   ];
@@ -348,7 +341,7 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
                           {label(row.priority)}
                         </label>
                       </th>
-                      {[row.accounts, row.verifiedEmails, row.verifiedPhones, row.eligible].map((value, index) => (
+                      {[row.accounts, row.verifiedPhones, row.eligible].map((value, index) => (
                         <td key={headings[index]}>
                           <small aria-hidden="true">{headings[index]}</small>
                           {index === 0 && totals.missing > 0 && (
