@@ -149,6 +149,13 @@ test('Deployments navigation uses both the stored role and session authority, in
       'next/link': { __esModule: true, default: 'a' }, 'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard' },
       '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession: async () => {}, session: session(token), adminProfile: { ...profile, role: stored, enableRegulatorMode: false }, enableRegulatorMode: false }) },
       '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: key => key }) }, '@/contexts/DashboardNavigationContext': { DashboardNavigationContext: { Provider: 'provider' } }, '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' }, '@/lib/regulator-presentation': { isRegulatorRestrictedRoute: () => false }, '@/lib/admin-report-access': reports, '@/lib/business-api-sandbox': { canReadSandboxHistory: () => false }, './navigation.module.css': { __esModule: true, default: {} }
-    } }); t.after(() => view.unmount()); await view.flush(); assert.equal(view.nodes().some(node => node.type === 'a' && node.props.href === '/dashboard/deployments'), visible);
+    } }); t.after(() => view.unmount()); await view.flush();
+    view.nodes().find(node => node.props['aria-controls'] === 'system-submenu').props.onClick();
+    await view.flush();
+    const hasDeployments = () => view.nodes().some(node => node.type === 'a' && node.props.href === '/dashboard/deployments');
+    assert.equal(hasDeployments(), visible);
+    view.nodes().find(node => node.props.type === 'search').props.onChange({ target: { value: 'deployments' } });
+    await view.flush();
+    assert.equal(hasDeployments(), visible);
   }
 });

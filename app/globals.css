@@ -275,6 +275,10 @@ label {
   height: 220px;
 }
 
+body:has(#dashboard-nav[open]) {
+  overflow: hidden;
+}
+
 .dashboard-header-left {
   display: flex;
   align-items: center;
@@ -295,14 +299,6 @@ label {
   padding: 0.4rem 0.45rem;
   display: inline-flex;
   cursor: pointer;
-}
-
-.dashboard-menu-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(10, 12, 24, 0.35);
-  backdrop-filter: blur(4px);
-  z-index: 35;
 }
 
 .refresh-thumb {
@@ -782,13 +778,6 @@ label {
   .transaction-timeline-event-card { padding: .65rem; }
 }
 
-.dashboard-nav-links {
-  overflow-y: auto;
-  padding-right: 0.2rem;
-  flex: 1;
-  min-height: 0;
-}
-
 .dashboard-main {
   padding-bottom: calc(2rem + env(safe-area-inset-bottom));
 }
@@ -796,27 +785,6 @@ label {
 @media (max-width: 900px) {
   .dashboard-shell {
     flex-direction: column;
-  }
-
-  .dashboard-nav {
-    position: fixed !important;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    width: min(82vw, 320px) !important;
-    min-width: 0 !important;
-    border-right: 1px solid var(--border) !important;
-    border-bottom: none !important;
-    padding: 1rem 1rem !important;
-    gap: 0.75rem !important;
-    transform: translateX(-100%);
-    transition: transform 0.2s ease;
-    z-index: 40;
-    box-shadow: var(--shadow);
-  }
-
-  .dashboard-nav.is-open {
-    transform: translateX(0);
   }
 
   .dashboard-split-grid {
@@ -845,23 +813,6 @@ label {
     padding: 1rem;
   }
 
-}
-
-@media (min-width: 901px) {
-  .dashboard-nav {
-    position: fixed !important;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    transform: translateX(-100%);
-    transition: transform 0.2s ease;
-    z-index: 40;
-    box-shadow: var(--shadow);
-  }
-
-  .dashboard-nav.is-open {
-    transform: translateX(0);
-  }
 }
 
 @media (max-width: 700px) {

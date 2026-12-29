@@ -29,7 +29,15 @@ test('Business Tools customers stays in the menu for every admin role without op
       }
     });
     await view.flush();
-    const links = view.nodes().filter((node) => node.type === 'a').map((node) => node.props.href);
+    const destinations = () => view.nodes().filter(node => node.type === 'a').map(node => node.props.href);
+    const links = destinations();
+    for (const section of ['business', 'settings', 'bills', 'payments']) {
+      const toggle = view.nodes().find(node => node.props['aria-controls'] === `${section}-submenu`);
+      if (role === 'STAFF') { assert.equal(toggle, undefined); continue; }
+      toggle.props.onClick();
+      await view.flush();
+      links.push(...destinations());
+    }
     assert.ok(links.includes('/dashboard/businesses/customers'), role);
     assert.equal(links.includes('/dashboard/businesses/verification'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
     assert.equal(links.includes('/dashboard/admins'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
