@@ -5,7 +5,7 @@ const reportAccessHelpers = import('data:text/javascript;base64,' + Buffer.from(
 const { mountComponent } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 
-test('Reports submenu is limited to report roles, expands on report routes, and marks the selected report', async t => {
+test('Growth Analysis is Super Admin only while Reports expands for both admin roles and marks the selected report', async t => {
   const refreshSession = async () => {};
   for (const role of ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER']) {
     const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/layout.js'), {
@@ -14,7 +14,7 @@ test('Reports submenu is limited to report roles, expands on report routes, and 
       '@/lib/support.mjs': await import('../lib/support.mjs'),
         'next/link': { __esModule: true, default: 'a' },
         'next/navigation': { useRouter: () => ({}), usePathname: () => '/dashboard/reports/expenses' },
-        '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: { tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } }, adminProfile: { role, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },
+        '@/contexts/AuthContext': { PreservedAdminPresentation: 'div', useAuth: () => ({ isAuthenticated: true, initialized: true, loading: false, refreshSession, session: { tokens: { accessToken: { payload: { 'cognito:groups': [role] } } } }, adminProfile: { id: 42, role, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }, enableRegulatorMode: false, reportAccess: { restricted: false, billProductIds: [], permissions: [], version: null } }) },
         '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en', t: key => key }) },
         '@/contexts/DashboardNavigationContext': { DashboardNavigationContext: { Provider: 'navigation-provider' } },
         '@/components/RegulatorPresentation': { RegulatorRouteBoundary: 'div' },
@@ -24,6 +24,7 @@ test('Reports submenu is limited to report roles, expands on report routes, and 
         './navigation.module.css': { __esModule: true, default: {} }
       }
     }); t.after(() => view.unmount()); await view.flush();
+    assert.equal(view.nodes().some(node => node.props.href === '/dashboard/growth'), role === 'SUPER_ADMIN', role);
     const allowed = ['ADMIN', 'SUPER_ADMIN'].includes(role);
     const toggle = () => view.nodes().find(node => node.props['aria-controls'] === 'reports-submenu');
     assert.equal(Boolean(toggle()), allowed, role);

@@ -43,17 +43,21 @@ const plan = {
 };
 const draft = { run: { id: member, state: 'DRAFT', version: 0 }, definition: plan, author: 7 };
 
-test('Growth requires an unrestricted admin session and checks both profile and token for review', async () => {
+test('Growth requires an unrestricted Super Admin profile and access token for all views and actions', async () => {
   const { growthAccess } = await helpers;
-  for (const role of ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF']) {
-    const rights = growthAccess(session(role), admin(role));
-    assert.equal(rights.read, ['ADMIN', 'SUPER_ADMIN'].includes(role));
-    assert.equal(rights.review, role === 'SUPER_ADMIN');
+  const profile = admin('SUPER_ADMIN');
+  const token = session('SUPER_ADMIN');
+  assert.deepEqual(growthAccess(token, profile), { read: true, id: 42, review: true });
+  for (const role of ['ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER']) {
+    for (const [auth, stored] of [[session(role), admin(role)], [token, admin(role)], [session(role), profile]]) {
+      assert.deepEqual(growthAccess(auth, stored), { read: false, id: 42, review: false });
+    }
   }
-  assert.equal(growthAccess(session('ADMIN'), admin('SUPER_ADMIN')).review, false);
-  assert.equal(growthAccess(session('SUPER_ADMIN'), admin('ADMIN')).review, false);
-  assert.equal(growthAccess(session('ADMIN'), { ...admin('ADMIN'), reportAccess: { restricted: true } }).read, false);
-  assert.equal(growthAccess(null, admin('SUPER_ADMIN')).read, false);
+  assert.equal(growthAccess(token, { ...profile, reportAccess: { restricted: true } }).read, false);
+  assert.equal(growthAccess(token, { ...profile, id: 0 }).read, false);
+  assert.equal(growthAccess(token, null).read, false);
+  assert.equal(growthAccess(null, profile).read, false);
+  assert.equal(growthAccess({ tokens: { idToken: token.tokens.accessToken } }, profile).read, false);
 });
 
 test('filter applies only selected catalog fields and ideas intersect without mutating applied filters', async () => {

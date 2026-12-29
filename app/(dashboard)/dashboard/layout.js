@@ -16,7 +16,7 @@ import navStyles from './navigation.module.css';
 
 const navItems = [
   { href: '/dashboard', labelKey: 'layout.nav.overview' },
-  { href: '/dashboard/growth', labelKey: 'layout.nav.growth', label: 'Growth Analysis', readRoles: ['ADMIN', 'SUPER_ADMIN'] },
+  { href: '/dashboard/growth', labelKey: 'layout.nav.growth', label: 'Growth Analysis', readRoles: ['SUPER_ADMIN'], superAdminOnly: true },
   { href: '/dashboard/reports', labelKey: 'layout.nav.reports', label: 'Reports', adminOnly: true, children: [
     { href: '/dashboard/reports/profitability', labelKey: 'layout.nav.companyHealthReports', label: 'Company health report' },
     { href: '/dashboard/reports/revenue', labelKey: 'layout.nav.revenueReports', label: 'Revenue reports' },

@@ -444,6 +444,6 @@ export default function GrowthPage() {
   const { session, adminProfile } = useAuth();
   const { t } = useGrowth();
   const actor = growthAccess(session, adminProfile);
-  if (!actor.read) return <p role="alert">{t('Administrator access required.', 'Accès administrateur requis.')}</p>;
+  if (!actor.read) return <p role="alert">{t('Super Admin access required.', 'Accès réservé aux super administrateurs.')}</p>;
   return <Workspace key={actor.id} actor={actor} />;
 }
