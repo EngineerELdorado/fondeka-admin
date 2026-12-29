@@ -49,14 +49,14 @@ function LimitFields({ values, change }) {
           <b>{t('Manual and automated Growth email', 'E-mails Growth manuels et automatisés')}</b>
           <small>
             {t(
-              'These limits apply even with automation off. Zero pauses promotional email. Service email continues.',
-              'Ces limites restent actives même sans automatisation. Zéro suspend les e-mails promotionnels. Les messages de service continuent.'
+              'Manual and automated campaigns share one rolling 24-hour limit. Set it to zero to pause Growth email. Service email continues.',
+              'Les campagnes manuelles et automatiques partagent un plafond sur 24 h glissantes. À zéro, les e-mails Growth sont suspendus. Les e-mails de service continuent.'
             )}
           </small>
           <small>
             {t(
-              'The gap follows both the person and the address. Exports and unconfirmed sends count toward capacity.',
-              'L’intervalle suit la personne et son adresse. Les exports et les envois incertains consomment des places.'
+              'The email gap applies to both the person and the address. Exports and unconfirmed sends count. After a TV, bill or referral reminder, the minimum contact gap also applies.',
+              'Le délai entre e-mails s’applique à la personne et à son adresse. Les exports et les envois incertains comptent. Après un rappel TV, de facture ou de parrainage, le délai minimum entre contacts s’applique aussi.'
             )}
           </small>
         </div>

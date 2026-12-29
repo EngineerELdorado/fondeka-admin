@@ -72,6 +72,14 @@ export function EmailReach({ audience, route = 'HOME' }) {
           ))}
         </div>
       )}
+      {data?.blockers.includes('NO_MATCHING_PERMISSION') && data.verifiedUnblocked > 0 && (
+        <small>
+          {t(
+            'No one in this selection has matching email permission. Verifying an address or receiving a reminder does not subscribe a customer.',
+            'Aucun client de cette sélection n’a donné le consentement requis. Vérifier une adresse ou recevoir un rappel n’inscrit pas le client aux e-mails marketing.'
+          )}
+        </small>
+      )}
       {expanded && data && (
         <div className={s.equal}>
           <div className={s.stages}>
@@ -84,13 +92,13 @@ export function EmailReach({ audience, route = 'HOME' }) {
             ))}
           </div>
           <div className={s.note}>
-            <strong>{t('Manual email capacity', 'Capacité des campagnes e-mail manuelles')}</strong>
+            <strong>{t('Shared Growth email limits', 'Plafonds communs des e-mails Growth')}</strong>
             <small>
               {t('As of', 'Au')} {date(data.asOf)} ·{' '}
               {data.workerReady ? t('Worker ready', 'Service prêt') : t('Worker unavailable', 'Service indisponible')}
             </small>
             <p>
-              {n(data.emailDailyLimit)} {t('emails per 24 h', 'e-mails par 24 h')} · {n(data.emailMinGapDays)}{' '}
+              {n(data.emailDailyLimit)} {t('attempts per rolling 24 h', 'tentatives sur 24 h glissantes')} · {n(data.emailMinGapDays)}{' '}
               {t('days between emails', 'jours entre e-mails')}
             </p>
             <p>
@@ -102,8 +110,8 @@ export function EmailReach({ audience, route = 'HOME' }) {
             </p>
             <small>
               {t(
-                'Unique addresses. Available slots account for queued and recent contacts across both limits. SES delivery can still fail.',
-                'Adresses uniques. Les places tiennent compte des contacts récents et en attente et des deux plafonds. La livraison par SES peut échouer.'
+                'Manual and automated campaigns share these slots. Queued and recent attempts count. A recent TV, bill or referral reminder can delay another email. SES delivery is not guaranteed.',
+                'Les campagnes manuelles et automatiques partagent ces places. Les tentatives récentes et en attente comptent. Un rappel TV, de facture ou de parrainage peut retarder un e-mail. La livraison par SES reste incertaine.'
               )}
             </small>
           </div>

@@ -1329,8 +1329,8 @@ const settings = {
     cooldownDays: 30,
     minContactGapDays: 7,
     maxContactsPer30Days: 2,
-    emailMinGapDays: 30,
-    emailDailyLimit: 10,
+    emailMinGapDays: 60,
+    emailDailyLimit: 5,
     strategies: { FIRST_USE: { enabled: false, markets: [], channels: [] } }
   },
   dailyLimit: 25,
@@ -1599,6 +1599,40 @@ test('paired push keeps one message and one preview but requires two fresh trans
   status.channels[2].paused_reason = 'pause';
   assert.equal(pairReady(status, now), false);
   assert.deepEqual(actions(paired), ['CANCEL']);
+});
+
+test('email reach explains permission and shows live shared limits in both languages', async () => {
+  for (const french of [false, true]) {
+    const data = {
+      verified: 100, verifiedUnblocked: 98, unsuppressed: 99, shared: 1, optedIn: 0, eligible: 0,
+      enabledMarkets: 0, withinSendingHours: 0, sesSendableNow: 0, remainingCapacity: 5,
+      emailDailyLimit: 5, emailMinGapDays: 60, workerReady: true, blockers: ['NO_MATCHING_PERMISSION']
+    };
+    const t = (en, fr) => french ? fr : en;
+    const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/EmailReach.js'), {
+      exportName: 'EmailReach',
+      props: {},
+      modules: {
+        './shared': {
+          useGrowth: () => ({ t, n: String, date: () => 'today', label: String }),
+          useRead: (load) => ({ data: load ? data : null })
+        },
+        './GrowthCharts': { Measure: 'measure' },
+        './growth.module.css': { __esModule: true, default: {} }
+      }
+    });
+    await view.click(t('▸ Email reach · all verified addresses', '▸ Portée e-mail · toutes les adresses vérifiées'));
+    assert.match(view.text(), french ? /5 tentatives sur 24 h glissantes.*60 jours entre/ : /5 attempts per rolling 24 h.*60 days between/);
+    const explanation = french ? /n’inscrit pas le client/ : /does not subscribe a customer/;
+    assert.match(view.text(), explanation);
+    data.blockers = [];
+    data.emailDailyLimit = 12;
+    data.emailMinGapDays = 30;
+    await view.click(t('▾ Email reach · all verified addresses', '▾ Portée e-mail · toutes les adresses vérifiées'));
+    await view.click(t('▸ Email reach · all verified addresses', '▸ Portée e-mail · toutes les adresses vérifiées'));
+    assert.doesNotMatch(view.text(), explanation);
+    assert.match(view.text(), french ? /12 tentatives.*30 jours entre/ : /12 attempts.*30 days between/);
+  }
 });
 
 test('email limits preserve zero and paired automation keeps the saved version and ordered fallback', async () => {

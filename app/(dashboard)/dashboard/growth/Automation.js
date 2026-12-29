@@ -152,7 +152,8 @@ function Strategies({ summary, open }) {
           </span>
           <small>
             {n(policy.emailMinGapDays)}{' '}
-            {t('days between emails · manual and automated', 'jours entre e-mails · manuels et automatisés')}
+            {t('days between Growth emails', 'jours entre deux e-mails Growth')} · {n(policy.minContactGapDays)}{' '}
+            {t('days after a TV, bill or referral reminder', 'jours après un rappel TV, de facture ou de parrainage')}
           </small>
         </div>
       )}
