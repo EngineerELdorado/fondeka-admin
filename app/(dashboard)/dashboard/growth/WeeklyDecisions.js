@@ -135,7 +135,7 @@ export function FundingRoutes({ rows }) {
   const { fraction, ratio } = useEvidence();
   const routes = congoFunding(rows);
   return (
-    <div className={c.investigation}>
+    <div className={routes.length > 1 ? c.investigation + ' ' + c.routes : c.investigation}>
       <b>{t('DR Congo · first funding attempts', 'RD Congo · premières tentatives de recharge')}</b>
       {routes.length > 0 ? (
         routes.map(({ operator, provider, all, failed }) => (
