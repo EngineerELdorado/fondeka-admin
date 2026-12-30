@@ -16,6 +16,11 @@
 .stack details[open] summary { margin-bottom:.65rem; }
 .health details small { margin-top:.5rem; }
 .push { border-radius:14px; padding:.85rem 1rem; background:var(--bg); font-size:.92rem; line-height:1.55; }
+.sender { display:flex; flex-wrap:wrap; gap:.3rem 1.4rem; font-size:.9rem; }
+.sender small { flex-basis:100%; }
+.filters { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr)); gap:.4rem 1rem; list-style:none; margin:.45rem 0 0; padding:0; }
+.filters li { border-left:3px solid var(--accent); padding-left:.65rem; }
+.filters + small { margin-top:.6rem; }
 .card .stack { gap:.6rem; padding:0; }
 .bar { display:flex; background:var(--bg); height:10px; border-radius:5px; overflow:hidden; margin:.6rem 0; }
 .stat { display:flex; align-items:center; gap:.4rem; font-size:.9rem; font-variant-numeric:tabular-nums; }
@@ -28,6 +33,12 @@
 .card label,.field { display:grid; min-width:0; gap:.45rem; line-height:1.4; font-weight:550; align-content:start; }
 .grid { align-items:start; }
 .card :is(select,input,textarea) { width:100%; min-width:0; color:var(--text); background:var(--surface); font:inherit; font-weight:400; padding:.65rem; }
+.rule { padding:1rem; border-radius:12px; border:1px solid var(--border); background:var(--bg); min-width:0; }
+div.rule,.rule[open] { display:grid; gap:.9rem; }
+.rule > .grid { margin-top:.5rem; }
+.shortcuts { display:flex; flex-wrap:wrap; gap:.5rem; }
+.shortcuts button[aria-pressed=true] { background:var(--accent-soft); color:var(--text); box-shadow:inset 0 0 0 2px var(--accent); }
+.checks { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr)); gap:.55rem; }
 .card textarea { resize:vertical; line-height:1.55; }
 .card label.check { display:flex; flex-direction:row; align-items:center; gap:.6rem; cursor:pointer; }
 .check input[type='checkbox'] { width:17px; height:17px; margin:0; flex-shrink:0; accent-color:var(--accent); }

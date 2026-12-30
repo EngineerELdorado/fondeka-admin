@@ -7,9 +7,10 @@ const dir = path.join(__dirname, '../app/(dashboard)/dashboard/service-notices')
 const model = import('data:text/javascript;base64,' + readFileSync(path.join(__dirname, '../lib/service-notices.js')).toString('base64'));
 const t = en => en;
 const composeModules = lib => ({
-  '@/lib/service-notices':lib, '@/components/CountrySelect':{}, '@/data/countries':[], './notices.module.css':{}
+  '@/lib/service-notices':lib, './Targeting':'targeting', '@/components/CountrySelect':{}, '@/data/countries':[], './notices.module.css':{}
 });
 const workspaceModules = lib => ({
+  './Targeting':{ useReviewCatalogs:()=>({}) },
   '@/lib/service-notices':lib, '@/lib/use-admin-resource':{}, '@/lib/growth':{}, '@/contexts/AuthContext':{},
   '@/contexts/LocaleContext':{ useLocale:()=>({ locale:'en' }) }, '@/lib/api':{api:{}},
   './Compose':{Messages:'messages', PushPreview:'push', Compose:'compose'},
@@ -31,6 +32,143 @@ test('all customers must be explicit, both translations must be finished and ema
   }
   assert.throws(() => toDraft({ ...form, everyone:true, fr:{...form.fr,body:'[date]'} },t), /bracketed/);
   assert.throws(() => toDraft({ ...form, everyone:true, expiresAt:'2020-01-01T10:00' },t), /expiry/);
+});
+
+test('pricing and operational templates support all customers or the same precise audience', async () => {
+  const lib = await model;
+  const { en, fr } = lib.initialForm('SECURITY');
+  const price = lib.initialForm('PRICE_CHANGE');
+  assert.equal(price.expiresAt,'');
+  assert.throws(()=>lib.toDraft({...price,en,fr,everyone:true},t),/expiry/);
+  assert.match(price.en.body,/old price and currency/);
+  assert.match(price.fr.body,/nouveau prix et devise/);
+  const card = { ...lib.productRule('CARD'), statuses:['ACTIVE',...lib.blocked], cardProviderIds:[4], cardProductIds:[7] };
+  const criteria = { kycStatuses:['APPROVED','PENDING'], transactionServices:['BILL_PAYMENTS'], billProductIds:['12'],
+    paymentMethodIds:['8'], paymentProviderIds:['23'], transactionStatuses:['COMPLETED','FAILED'],
+    minCompletedTransactionTotalUsd:'1.345678901234567891', maxTransactionsThisMonth:'8', deviceLanguages:'fr, en' };
+  for (const kind of ['PRICE_CHANGE','TERMS_CHANGE','PRIVACY_CHANGE','LIMIT_CHANGE','VERIFICATION','PAYMENT_DELAY',
+      'CARD_REPLACEMENT','SERVICE_CHANGE','CORRECTION','OUTAGE','SECURITY','REGULATORY','RESTORED']) {
+    const form = {...lib.initialForm(kind), expiresAt:lib.initialForm('SECURITY').expiresAt, en, fr, products:[card,lib.productRule('API')], criteria};
+    const draft = lib.toDraft(form,t);
+    assert.deepEqual(draft.filter.products[0],card);
+    assert.deepEqual(draft.filter.criteria.deviceLanguages,['fr','en']);
+    assert.deepEqual(draft.filter.criteria.billProductIds,[12]);
+    assert.equal(draft.filter.criteria.maxTransactionsThisMonth,8);
+    assert.equal(draft.filter.criteria.minCompletedTransactionTotalUsd,criteria.minCompletedTransactionTotalUsd);
+    assert.equal(draft.filter.everyone,false);
+    assert.deepEqual(lib.toDraft({...form,everyone:true},t).filter,{everyone:true});
+    const summary = lib.targetingSummary(draft.filter,t).join(' ');
+    assert.match(summary,/Blocked by provider/);
+    assert.match(summary,/Card providers — #4/);
+    assert.match(summary,/KYC status — Approved, Pending/);
+    assert.match(summary,/Bill products — #12/);
+    assert.match(summary,/Completed, Failed/);
+  }
+  assert.deepEqual(lib.savedRules({product:'CARD'}),[lib.productRule('CARD')]);
+  assert.deepEqual(lib.toDraft({...lib.initialForm('CORRECTION','original'),en,fr},t).filter,{previous:'original'});
+  assert.throws(()=>lib.toDraft({...price,en,fr,products:[{product:'CARD',statuses:[]}]},t),/status/);
+  assert.throws(()=>lib.toDraft({...price,en,fr,criteria:{minCompletedTransactions:'4',maxCompletedTransactions:'2'}},t),/Minimum/);
+  assert.throws(()=>lib.toDraft({...price,en,fr,criteria:{kycStatuses:[]}},t),/filter/);
+});
+
+test('review names saved products without losing IDs, exclusions or default transaction status', async () => {
+  const lib = await model;
+  const filter = {
+    products: [{ ...lib.productRule('CARD'), exclude:true, cardProviderIds:[4,8] },lib.productRule('BILL_PAYMENT')],
+    criteria:{ billProductIds:[10], paymentMethodIds:[23] }
+  };
+  const options = {
+    cardProviderIds:[{id:4,name:'Provider A'}], billProductIds:[{id:10,displayName:'Canal+ Rwanda'}],
+    paymentMethodIds:[{id:23,code:'MM'}]
+  };
+  const definition = { ...lib.initialForm('SECURITY'), channels:['EMAIL'], filter };
+  const row = { id:'source', state:'DRAFT', version:0, definition, reach:{accounts:3,email:3,uncovered:0} };
+  const view = await mountComponent(path.join(dir,'Workspace.js'), {
+    exportName:'Review', modules:{ ...workspaceModules(lib), './Targeting':{ useReviewCatalogs:()=>options } },
+    props:{ row, health:[], perform:assert.fail }
+  });
+  assert.match(view.text(), /No matching record for Virtual cards \(Active\)/);
+  assert.match(view.text(), /Provider A \(#4\), #8/);
+  assert.match(view.text(), /Canal\+ Rwanda \(#10\)/);
+  assert.match(view.text(), /MM \(#23\)/);
+  assert.match(view.text(), /Transaction status — Completed/);
+  assert.match(lib.targetingSummary({ activity:'INACTIVE_CARD' },t).join(' '), /Active only by default/);
+  assert.doesNotMatch(lib.targetingSummary({ activity:'INACTIVE_CARD',products:[lib.productRule('CARD')] },t).join(' '), /by default/);
+  view.unmount();
+});
+
+test('filter validation preserves precise USD bounds and prevents unintended all-account previews', async () => {
+  const lib = await model;
+  const draft = criteria => lib.toDraft({...lib.initialForm('SECURITY'),criteria},t);
+  assert.throws(()=>draft({minCompletedTransactions:0,minTransactionsThisMonth:'0'}),/filter/);
+  assert.throws(()=>draft({deviceLanguages:'English, fr'}),/device language/);
+  assert.throws(()=>draft({lastTransactionOlderThanDays:'36501'}),/number/);
+  assert.throws(()=>draft({
+    minCompletedTransactionTotalUsd:'1.000000000000000002',maxCompletedTransactionTotalUsd:'1.000000000000000001'
+  }),/Minimum/);
+  assert.deepEqual(draft({deviceLanguages:'FR, en-US, fr'}).filter.criteria.deviceLanguages,['fr','en-us']);
+  assert.equal(draft({maxTransactionsThisMonth:'0'}).filter.criteria.maxTransactionsThisMonth,0);
+});
+
+test('compose offers each product once, displays the active filters and keeps the selected transaction values', async () => {
+  const lib = await model;
+  const form={ ...lib.initialForm('SECURITY'),products:[lib.productRule('CARD')],criteria:{
+    transactionServices:['BILL_PAYMENTS'],billProductIds:[71],kycStatuses:['APPROVED']
+  }};
+  const data={products:{CARD:['ACTIVE'],ESIM:['EXPIRED']},kycStatuses:['APPROVED'],
+    transactionServices:['BILL_PAYMENTS'],transactionActions:['PAY_TV_SUBSCRIPTION'],transactionStatuses:['COMPLETED']};
+  const changes=[];
+  const view=await mountComponent(path.join(dir,'Targeting.js'), {
+    modules:{ '@/lib/service-notices':lib, '@/components/CatalogSelect':{}, '@/lib/transaction-actions':{},
+      '@/lib/api':{api:{serviceNotices:{}}}, '@/lib/use-admin-resource':{useAdminResource:()=>({data})}, './notices.module.css':{} },
+    props:{ t, form, busy:false, update:patch=>changes.push(patch) }
+  });
+  assert.match(view.text(),/Virtual cards \(Active\)/);
+  assert.match(view.text(),/Transaction status — Completed/);
+  assert.match(view.text(),/Bill products — #71/);
+  const choices=view.nodes().filter(node=>node.type==='option').map(node=>node.props.value);
+  assert.deepEqual(choices,['','ESIM']);
+  view.nodes().find(node=>node.type==='select').props.onChange({target:{value:'ESIM'}});
+  assert.deepEqual(changes.pop().products,[lib.productRule('CARD'),lib.productRule('ESIM')]);
+  view.unmount();
+});
+
+test('blocked shortcuts select the three real states and allow narrowing to just one', async () => {
+  const lib = await model;
+  const changes = [];
+  const view = await mountComponent(path.join(dir,'Targeting.js'), {
+    exportName:'ProductRule',
+    modules:{ '@/lib/service-notices':lib, '@/components/CatalogSelect':{}, '@/lib/transaction-actions':{}, '@/lib/api':{},
+      '@/lib/use-admin-resource':{}, './notices.module.css':{} },
+    props:{ t, rule:lib.productRule('CARD'), options:{ products:{CARD:['ACTIVE',...lib.blocked,'TERMINATED']} },
+      change:patch=>changes.push(patch),remove:assert.fail }
+  });
+  assert.equal(view.button('Active only')['aria-pressed'],true);
+  await view.click('Blocked');
+  assert.deepEqual(changes.pop().statuses,['BLOCKED_BY_USER','BLOCKED_BY_ADMIN','BLOCKED_BY_PROVIDER']);
+  await view.click('Active and blocked');
+  assert.deepEqual(changes.pop().statuses,['ACTIVE',...lib.blocked]);
+  await view.click('Any status');
+  assert.deepEqual(changes.pop().statuses,['ANY']);
+  view.nodes().filter(n=>n.type==='input')[3].props.onChange();
+  assert.deepEqual(changes.pop().statuses,['ACTIVE','BLOCKED_BY_PROVIDER']);
+  view.unmount();
+});
+
+test('a started price notice can be corrected for its saved audience', async () => {
+  const lib = await model;
+  const definition={ ...lib.initialForm('PRICE_CHANGE'), channels:['EMAIL'], filter:{products:[lib.productRule('CARD')]} };
+  const row={ id:'source', approvedAt:new Date().toISOString(), state:'PROCESSED',
+    startsAt:new Date(Date.now()-3600000).toISOString(), definition, reach:{accounts:3,email:3,uncovered:0} };
+  const calls=[];
+  const view=await mountComponent(path.join(dir,'Workspace.js'), {
+    exportName:'Review', modules:workspaceModules(lib),
+    props:{ row, health:[], perform:assert.fail, restore:(...args)=>calls.push(args) }
+  });
+  assert.match(view.text(),/Virtual cards \(Active\)/);
+  await view.click('Draft correction for this audience');
+  assert.deepEqual(calls,[['source','CORRECTION']]);
+  view.unmount();
 });
 
 test('closures require the correct activity filter and region withdrawals require country codes', async () => {
@@ -58,7 +196,9 @@ test('every notice preview shows the direct, localized app link', async () => {
       modules:composeModules(lib)
     });
     const links = view.nodes().filter(node => node.type === 'a');
-    assert.match(view.text(), /noreply@fondekamail\.com/);
+    assert.match(view.text(), /Fondeka <noreply@fondekamail\.com>/);
+    assert.match(view.text(), /Reply-To · noreply@fondekamail\.com/);
+    assert.match(view.text(), /Nobody monitors this inbox/);
     assert.doesNotMatch(view.text(), /@fondeka\.com/);
     assert.match(view.text(), /do not reply/);
     assert.match(view.text(), /ne pas répondre/);
@@ -180,7 +320,7 @@ test('the service notice route requires a verified Super Admin profile', async (
 
 test('lock screen preview matches the worker in both languages and keeps closure subjects private', async () => {
   const lib = await model;
-  for (const kind of ['OUTAGE','CARD_CLOSURE','ACCOUNT_CLOSURE']) {
+  for (const kind of ['OUTAGE','CARD_CLOSURE','ACCOUNT_CLOSURE','VERIFICATION','PAYMENT_DELAY','CARD_REPLACEMENT','CORRECTION']) {
     for (const announcement of [true,false]) {
       const form = { ...lib.initialForm(kind), announcement };
       const saved = { ...form, channels: announcement ? ['EMAIL','ANNOUNCEMENT','PUSH'] : ['PUSH','EMAIL'] };
@@ -234,6 +374,7 @@ test('only previously started incidents offer the frozen audience for a restorat
     });
     const button = 'Draft restoration for this audience';
     assert.equal(view.text().includes(button),expected);
+    assert.equal(view.text().includes('Draft correction for this audience'),started);
     if (expected) {
       await view.click(button);
       assert.deepEqual(restored,['source']);

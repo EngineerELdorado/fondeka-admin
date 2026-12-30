@@ -497,7 +497,7 @@ export default function AnnouncementsPage() {
   };
 
   const renderContentPreview = (row, key) => {
-    const original = String(row[key] || '');
+    const original = String(row[key] || row[key + 'Fr'] || '');
     const text = original.replace(/\s+/g, ' ').trim();
     const characters = Array.from(text);
     const preview = characters.length > 50 ? `${characters.slice(0, 49).join('').trimEnd()}…` : text || '—';
@@ -528,10 +528,11 @@ export default function AnnouncementsPage() {
       {
         key: 'bulkSource',
         label: 'Audience',
+        priority: source === 'NOTICE' ? 1 : undefined,
         minWidth: '10rem',
         render: (row) => row.bulkSource ? (
           <TableCellLines
-            primary={row.bulkSource === 'SERVICE_NOTICE' ? 'Service notice' : 'Growth campaign'}
+            primary={row.bulkSource === 'SERVICE_NOTICE' ? (row.titleFr && row.title ? 'Service notice · EN + FR' : 'Service notice') : 'Growth campaign'}
             secondary={`${formatCount(row.recipientCount)} recipients · ${formatCount(row.activeRecipientCount)} active`}
           />
         ) : row.targetAccountId ? `Account #${row.targetAccountId}` : row.audience ? 'Filtered audience' : 'General'
@@ -567,7 +568,8 @@ export default function AnnouncementsPage() {
       {
         key: 'viewCount',
         label: 'Views',
-        width: '5rem',
+        priority: source === 'NOTICE' ? 1 : undefined,
+        width: source === 'NOTICE' ? '7rem' : '5rem',
         minWidth: '4rem',
         render: (row) => row.bulkSource
           ? <TableCellLines primary={formatCount(row.viewCount)} secondary={`${formatCount(row.viewedRecipientCount)} accounts`} />
@@ -794,7 +796,9 @@ export default function AnnouncementsPage() {
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <div style={{ fontWeight: 800, fontSize: '20px' }}>Announcements</div>
-          <div style={{ color: 'var(--muted)' }}>Each Growth campaign and service notice appears once. Schedules use UTC.</div>
+          <div style={{ color: 'var(--muted)' }}>{source === 'NOTICE'
+            ? 'Counts cover private in-app announcements only. Choose View notice for delivery by channel or cancellation.'
+            : 'Each Growth campaign and service notice appears once. Schedules use UTC.'}</div>
         </div>
         <Link href="/dashboard" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           {'<- Dashboard'}
@@ -857,8 +861,16 @@ export default function AnnouncementsPage() {
 
       {previewAnnouncement && (
         <ContentModal title="Announcement content" onClose={() => setPreviewAnnouncement(null)}>
-          <h2 style={{ margin: 0, fontSize: '1.1rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{previewAnnouncement.title || '—'}</h2>
-          <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{previewAnnouncement.body || '—'}</div>
+          {['', 'Fr'].map(suffix => {
+            const title = previewAnnouncement['title' + suffix];
+            const body = previewAnnouncement['body' + suffix];
+            if (!title && !body) return null;
+            return <section key={suffix} lang={suffix ? 'fr' : 'en'} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+              {(previewAnnouncement.titleFr || previewAnnouncement.bodyFr) && <small>{suffix ? 'Français' : 'English'}</small>}
+              <h2 style={{ margin: '.25rem 0', fontSize: '1.1rem' }}>{title || previewAnnouncement.title || '—'}</h2>
+              <div>{body || previewAnnouncement.body || '—'}</div>
+            </section>;
+          })}
         </ContentModal>
       )}
 
