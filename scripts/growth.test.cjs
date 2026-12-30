@@ -43,14 +43,16 @@ const plan = {
 };
 const draft = { run: { id: member, state: 'DRAFT', version: 0 }, definition: plan, author: 7 };
 
-test('Growth requires an unrestricted Super Admin profile and access token for all views and actions', async () => {
-  const { growthAccess } = await helpers;
+test('Growth and finance require matching unrestricted dashboard credentials and reserve writes for Super Admins', async () => {
+  const { dashboardAccess } = await import('../lib/dashboard-access.mjs');
+  const growthAccess = (session, adminProfile) => dashboardAccess({ session, adminProfile });
   const profile = admin('SUPER_ADMIN');
   const token = session('SUPER_ADMIN');
-  assert.deepEqual(growthAccess(token, profile), { read: true, id: 42, review: true });
+  assert.deepEqual(growthAccess(token, profile), { read: true, id: 42, write: true });
   for (const role of ['ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER']) {
     for (const [auth, stored] of [[session(role), admin(role)], [token, admin(role)], [session(role), profile]]) {
-      assert.deepEqual(growthAccess(auth, stored), { read: false, id: 42, review: false });
+      const read = auth !== token && stored !== profile && role !== 'CUSTOMER';
+      assert.deepEqual(growthAccess(auth, stored), { read, id: read ? 42 : null, write: false });
     }
   }
   assert.equal(growthAccess(token, { ...profile, reportAccess: { restricted: true } }).read, false);
@@ -242,12 +244,15 @@ test('Growth keeps primary tabs and moves other available views into See more', 
       .nodes()
       .filter((node) => node.type === 'option' && node.props.value)
       .map((node) => node.props.value);
-  assert.deepEqual(tabs(), ['weekly', 'overview', 'retention', 'products', 'campaigns']);
-  assert.deepEqual(more(), ['journeys', 'experiment', 'ideas', 'audience']);
-  Object.assign(props, { review: true, appReturn: true });
+  assert.deepEqual(tabs(), ['weekly', 'overview', 'retention', 'products', 'campaigns', 'audience', 'followUps', 'automation', 'ideas']);
+  assert.deepEqual(more(), ['journeys', 'experiment']);
+  Object.assign(props, { width: 1220, appReturn: true });
   await view.flush();
   const all = [...tabs(), ...more()].sort();
-  assert.deepEqual(more().slice(-3), ['appReturn', 'followUps', 'automation']);
+  assert.deepEqual(tabs().slice(-6), ['campaigns', 'audience', 'appReturn', 'followUps', 'automation', 'ideas']);
+  props.width = 750;
+  await view.flush();
+  assert.ok(more().includes('followUps'));
   const menu = view.nodes().find((node) => node.type === 'select');
   assert.equal(menu.props['aria-label'], 'See more');
   menu.props.onChange({ target: { value: 'followUps' } });
@@ -725,16 +730,20 @@ test('campaign list and audience preview allow writing before settings, country 
   };
   const folder = path.join(__dirname, '../app/(dashboard)/dashboard/growth');
   let writing = false;
+  const actor = { review: false };
   const list = await mountComponent(path.join(folder, 'Campaigns.js'), {
     exportName: 'Campaigns',
     modules,
     props: {
-      actor: { review: false },
+      actor,
       create: () => {
         writing = true;
       }
     }
   });
+  assert.doesNotMatch(list.text(), /Write draft|Import feedback|Export users/);
+  actor.review = true;
+  await list.flush();
   assert.ok(!list.button('Write draft').disabled);
   await list.click('Write draft');
   assert.ok(writing);
@@ -2014,7 +2023,7 @@ test('revising a saved follow-up reuses the plan ID and version without starting
   const { intentStore } = await helpers;
   const view = await mountComponent(followPath('FollowUps'), {
     exportName: 'FollowUps',
-    props: { catalog: { data: catalog }, intent: intentStore(() => 'edit-key') },
+    props: { canWrite: true, catalog: { data: catalog }, intent: intentStore(() => 'edit-key') },
     modules: {
       ...await followMocks(),
       './AutomationFacts': {},

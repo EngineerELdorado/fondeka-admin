@@ -143,7 +143,15 @@ An unrestricted Super Admin can open **Registration Policy Config → Edit terms
 
 The app requires agreement with the current terms to create an account. Customers choose marketing email separately. **Growth Analysis → Campaigns → Push and email consent** shows historical signup agreements separately from Home responses and current subscriptions.
 
+## Dashboard reporting access
+
+Unrestricted staff with the STAFF, ASSISTANT, ADMIN or SUPER_ADMIN role can use Growth Analysis, financial reports, expenses, liquidity, assets, reseller analytics, payout refund audits, provider investigations and the savings and crypto holdings directory. Staff can generate and download reports. Each financial report job belongs to its requester. Partner report grants and Review mode still apply.
+
+Only Super Admins can change business data in these tools, manage campaigns, export contacts or stop a shared refund audit. Admins can still inspect recovery case files. Downloaded refund evidence omits the customer email field for everyone except Super Admins.
+
 ## Growth Analysis
+
+Campaign tools appear in the main tabs as space permits. Use **See more** for the remaining views. All staff can inspect campaigns and run aggregate previews.
 
 An unrestricted Super Admin can open **Growth Analysis → Follow-ups → New plan** to follow up with people who registered during a Meta or Google Ads campaign. See the [admin walkthrough for December signups](https://github.com/EngineerELdorado/fondeka-backend/blob/main/docs/marketing/admin-growth.md#follow-ups-after-external-ads) and the [schedule and example messages](https://github.com/EngineerELdorado/fondeka-backend/blob/main/docs/marketing/external-ad-follow-ups.md).
 

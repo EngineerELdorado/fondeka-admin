@@ -3,9 +3,10 @@
 import { useCallback, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
-import { resellerId, resellerPermissions, resellerRecord, resellerPage, resellerDate, resellerEnrollmentStatus } from '@/lib/resellers';
+import { resellerId, resellerRecord, resellerPage, resellerDate, resellerEnrollmentStatus } from '@/lib/resellers';
 import { Card, Alert, Badge, Field, ResourceStatus, actionStyle, useMounted, useResellerError, useResellerResource } from '@/components/resellers/Common';
 import SetupPanel from '@/components/resellers/SetupPanel';
 import StockFundingPanel from '@/components/resellers/StockFundingPanel';
@@ -19,13 +20,19 @@ import ResellerAnalyticsPanel from '@/components/resellers/AnalyticsPanel';
 import styles from '@/components/resellers/resellers.module.css';
 
 export default function ResellersPage() {
-  const { session } = useAuth();
-  const { canRead, canWrite } = resellerPermissions(session);
+  const auth = useAuth();
+  const { read, write: canWrite, id } = dashboardAccess(auth);
   const search = useSearchParams();
   const [accountId, setAccountId] = useState(() => { try { return search.get('accountId') ? resellerId(search.get('accountId')) : null; } catch { return null; } });
   const [tab, setTab] = useState(accountId == null ? 'analytics' : 'accounts');
   const [settingsTab, setSettingsTab] = useState('setup');
-  if (!canRead) return <Card title="Reseller program"><Alert>Permission denied. Admin or Super Admin access is required.</Alert></Card>;
+  if (!read) return <Card title="Reseller program"><Alert>Permission denied. Staff access is required.</Alert></Card>;
+  if (!canWrite && auth.adminProfile.role !== 'ADMIN') {
+    return <div className={styles.workspace}>
+      <header className={styles.heading}><h1>Reseller analytics</h1><small>Read only</small></header>
+      <ResellerAnalyticsPanel key={id} />
+    </div>;
+  }
   return <div className={styles.workspace}>
     <header className={styles.heading}><div><h1>Resellers</h1><p>Monitor performance and manage enrollment, commission rates and earning rules.</p></div>{!canWrite ? <small>Read only · Super Admin required to make changes.</small> : null}</header>
     <Navigation label="Reseller administration" items={[
@@ -45,7 +52,7 @@ export default function ResellersPage() {
       <Navigation label="Program settings" items={[
         ['setup', 'Enrollment & earning'], ['policies', 'Reward behavior'], ['currencies', 'Payment currencies'], ['copy', 'Stock explanation'], ['visibility', 'Business Tools card']
       ]} value={settingsTab} onChange={setSettingsTab} />
-      {settingsTab === 'setup' ? <SetupPanel canWrite={canWrite} /> : settingsTab === 'currencies' ? <PaymentCurrencyRulesPanel canWrite={canWrite} /> : settingsTab === 'copy' ? <StockFundingPanel canWrite={canWrite} /> : settingsTab === 'visibility' ? <CardVisibilityPanel /> : <ConfigurationPanel kind="policy" canWrite={canWrite} />}
+      {settingsTab === 'setup' ? <SetupPanel canWrite={canWrite} /> : settingsTab === 'currencies' ? <PaymentCurrencyRulesPanel canWrite={canWrite} /> : settingsTab === 'copy' ? <StockFundingPanel canWrite={canWrite} /> : settingsTab === 'visibility' ? <CardVisibilityPanel readOnly={!canWrite} /> : <ConfigurationPanel kind="policy" canWrite={canWrite} />}
     </> : null}
     {tab === 'recovery' ? <RecoveryPanel canWrite={canWrite} /> : null}
   </div>;

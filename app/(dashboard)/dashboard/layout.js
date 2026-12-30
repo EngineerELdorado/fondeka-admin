@@ -8,6 +8,7 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { RegulatorRouteBoundary } from '@/components/RegulatorPresentation';
 import { isRegulatorRestrictedRoute } from '@/lib/regulator-presentation';
 import { canReadSandboxHistory } from '@/lib/business-api-sandbox';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { reportAccessReady, reportLanding, reportRouteAllowed, reportNavigation } from '@/lib/admin-report-access';
 import { DashboardNavigationContext } from '@/contexts/DashboardNavigationContext';
 import { supportId, supportPermissions } from '@/lib/support.mjs';
@@ -20,9 +21,9 @@ const navSections = [
     { href: '/dashboard/transactions', labelKey: 'layout.nav.transactions', icon: 'transactions' },
     { href: '/dashboard/accounts/accounts', labelKey: 'layout.nav.accounts', icon: 'accounts' },
     { href: '/dashboard/support', labelKey: 'layout.nav.supportInbox', icon: 'supportInbox', label: 'Customer service inbox', readRoles: ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF'], openInNewTab: true },
-    { href: '/dashboard/growth', labelKey: 'layout.nav.growth', icon: 'growth', label: 'Growth Analysis', readRoles: ['SUPER_ADMIN'], superAdminOnly: true }
+    { href: '/dashboard/growth', labelKey: 'layout.nav.growth', icon: 'growth', label: 'Growth Analysis', reporting: true }
   ] },
-  { id: 'reports', adminOnly: true, items: [
+  { id: 'reports', items: [
     { href: '/dashboard/reports/profitability', labelKey: 'layout.nav.companyHealthReports', label: 'Company health report' },
     { href: '/dashboard/reports/revenue', labelKey: 'layout.nav.revenueReports', label: 'Revenue reports' },
     { href: '/dashboard/reports/expenses', labelKey: 'layout.nav.expenseReports', label: 'Expense reports' },
@@ -33,14 +34,14 @@ const navSections = [
     { href: '/dashboard/payment-requests', labelKey: 'layout.nav.paymentRequests' },
     { href: '/dashboard/payments/provider-coverage', labelKey: 'layout.nav.paymentProviderCoverage', label: 'Provider Coverage Map' },
     { href: '/dashboard/payout-failover', labelKey: 'layout.nav.payoutFailover', label: 'Payout failover', adminOnly: true },
-    { href: '/dashboard/payout-refund-audits', labelKey: 'layout.nav.payoutRefundAudits', label: 'Payout refund audit', adminOnly: true },
-    { href: '/dashboard/provider-investigations', labelKey: 'layout.nav.providerInvestigations', label: 'Provider investigations', adminOnly: true },
+    { href: '/dashboard/payout-refund-audits', labelKey: 'layout.nav.payoutRefundAudits', label: 'Payout refund audit', reporting: true },
+    { href: '/dashboard/provider-investigations', labelKey: 'layout.nav.providerInvestigations', label: 'Provider investigations', reporting: true },
     { href: '/dashboard/estimated-processing-times', labelKey: 'layout.nav.estimatedProcessingTimes' },
     { href: '/dashboard/provider-fx-policies', labelKey: 'layout.nav.providerFxPolicies' }
   ] },
   { id: 'banking', items: [
     { href: '/dashboard/fiat-wallets', labelKey: 'layout.nav.fiatWallets', label: 'Fiat Wallets' },
-    { href: '/dashboard/customer-holdings', labelKey: 'layout.nav.customerHoldings', label: 'Savings & crypto customers', readRoles: ['ADMIN', 'SUPER_ADMIN'] },
+    { href: '/dashboard/customer-holdings', labelKey: 'layout.nav.customerHoldings', label: 'Savings & crypto customers', reporting: true },
     { href: '/dashboard/bank-account-orders', labelKey: 'layout.nav.bankAccountOrders' },
     { href: '/dashboard/bank-deposit-proofs', labelKey: 'layout.nav.bankDepositProofs' },
     { href: '/dashboard/wallet-currency-audit', labelKey: 'layout.nav.walletCurrencyAudit', label: 'Wallet Currency Audit' },
@@ -69,7 +70,7 @@ const navSections = [
     { href: '/dashboard/commerce/products', labelKey: 'layout.nav.commerceProducts', label: 'Commerce Products' },
     { href: '/dashboard/commerce/marketplace-ranking-policy', labelKey: 'layout.nav.commerceMarketplaceRankingPolicy', label: 'Commerce Marketplace Ranking' },
     { href: '/dashboard/commerce/settlement-policy', labelKey: 'layout.nav.commerceSettlementPolicy', label: 'Commerce Settlement Policy' },
-    { href: '/dashboard/resellers', labelKey: 'layout.nav.resellers', label: 'Reseller program', adminOnly: true }
+    { href: '/dashboard/resellers', labelKey: 'layout.nav.resellers', label: 'Reseller program', reporting: true }
   ] },
   { id: 'products', items: [
     { href: '/dashboard/cards', labelKey: 'layout.nav.cardsProducts' },
@@ -104,9 +105,9 @@ const navSections = [
     { href: '/dashboard/recharge-provider-routing', labelKey: 'layout.nav.rechargeProviderRouting' }
   ] },
   { id: 'finance', items: [
-    { href: '/dashboard/expenses', labelKey: 'layout.nav.expenses', label: 'Expense budgets', adminOnly: true },
-    { href: '/dashboard/liquidity', labelKey: 'layout.nav.liquidity', label: 'Liquidity', adminOnly: true },
-    { href: '/dashboard/assets', labelKey: 'layout.nav.assets', label: 'Asset register', adminOnly: true },
+    { href: '/dashboard/expenses', labelKey: 'layout.nav.expenses', label: 'Expense budgets', reporting: true },
+    { href: '/dashboard/liquidity', labelKey: 'layout.nav.liquidity', label: 'Liquidity', reporting: true },
+    { href: '/dashboard/assets', labelKey: 'layout.nav.assets', label: 'Asset register', reporting: true },
     { href: '/dashboard/fees/fee-configs', labelKey: 'layout.nav.feeConfigs' },
     { href: '/dashboard/fees/service-fee-configs', labelKey: 'layout.nav.businessFees', label: 'Business fees' },
     { href: '/dashboard/accounts/custom-fees', labelKey: 'layout.nav.accountsCustomFees', label: 'Accounts with Custom Fees' },
@@ -248,6 +249,7 @@ export default function DashboardLayout({ children }) {
     const raw = accessTokenPayload?.['cognito:groups'] ?? accessTokenPayload?.groups;
     return (Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',') : []).some(role => String(role).trim().toUpperCase() === 'SUPER_ADMIN');
   }, [accessTokenPayload]);
+  const canReadReports = dashboardAccess({ session, adminProfile }).read;
   const scopedAccess = adminProfile?.reportAccess;
   const restrictedReports = scopedAccess?.restricted === true;
   const reportProfileReady = reportAccessReady(adminProfile);
@@ -262,29 +264,29 @@ export default function DashboardLayout({ children }) {
 
   const visibleSections = useMemo(() => {
     if (restrictedReports) return reportProfileReady ? [{ id: 'quick', items: reportNavigation(scopedAccess, locale) }] : [];
-    if (support.staff) {
-      const items = navSections.flatMap(section => section.items).filter(item =>
-        item.href === '/dashboard/businesses/customers' || (support.canRead && item.href === '/dashboard/support')
-      );
-      return [{ id: 'quick', items }];
-    }
-
-    const allowed = item => (item.href !== '/dashboard/support' || support.canRead)
-      && (!item.readRoles || adminGroups.some(role => item.readRoles.includes(role)))
-      && (!item.superAdminOnly || superAdminAuthority && Number.isSafeInteger(adminProfile?.id)
-        && adminProfile.id > 0 && adminProfile.role === 'SUPER_ADMIN' && adminProfile.reportAccess?.restricted === false)
-      && (!item.sandboxReadOnly || canReadSandboxHistory(session))
-      && ((item.href !== '/dashboard/admins' && !item.adminOnly) || canSeeAdminsMenu)
-      && (enableRegulatorMode === false || !isRegulatorRestrictedRoute(item.href));
-
-    return navSections.filter(section => !section.adminOnly || canSeeAdminsMenu).map(({ id, items }) => {
-      const links = items.filter(allowed);
-      if (id === 'system' && showQaStubFailureModes) {
+    const allowed = (item, section) => {
+      const reporting = section === 'reports' || item.reporting;
+      if (reporting && !canReadReports) return false;
+      if (support.staff && !reporting && item.href !== '/dashboard/support') return false;
+      return (item.href !== '/dashboard/support' || support.canRead)
+        && (!item.readRoles || adminGroups.some(role => item.readRoles.includes(role)))
+        && (!item.superAdminOnly || superAdminAuthority && Number.isSafeInteger(adminProfile?.id)
+          && adminProfile.id > 0 && adminProfile.role === 'SUPER_ADMIN' && adminProfile.reportAccess?.restricted === false)
+        && (!item.sandboxReadOnly || canReadSandboxHistory(session))
+        && ((item.href !== '/dashboard/admins' && !item.adminOnly) || canSeeAdminsMenu)
+        && (enableRegulatorMode === false || !isRegulatorRestrictedRoute(item.href));
+    };
+    return navSections.map(({ id, items }) => {
+      const links = items.filter(item => allowed(item, id));
+      if (support.staff && id === 'quick') {
+        links.push(...navSections.flatMap(section => section.items).filter(item => item.href === '/dashboard/businesses/customers'));
+      }
+      if (id === 'system' && !support.staff && showQaStubFailureModes) {
         links.push({ href: '/dashboard/admin/stub-failure-modes', labelKey: 'layout.nav.stubFailureModes' });
       }
       return { id, items: links };
     }).filter(section => section.items.length);
-  }, [support.canRead, support.staff, adminGroups, superAdminAuthority, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session, adminProfile, restrictedReports, reportProfileReady, scopedAccess, locale]);
+  }, [support.canRead, support.staff, canReadReports, adminGroups, superAdminAuthority, canSeeAdminsMenu, showQaStubFailureModes, enableRegulatorMode, session, adminProfile, restrictedReports, reportProfileReady, scopedAccess, locale]);
   const userLabel = useMemo(() => {
     const payload = idTokenPayload || accessTokenPayload;
     return (

@@ -570,7 +570,7 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness, openAut
             <div className={s.between}>
               <strong>{t('Automated run', 'Envoi automatisé')}</strong>
               <button type="button" className={s.link} onClick={openAutomation}>
-                {t('Manage automation', 'Gérer l’automatisation')} →
+                {actor.review ? t('Manage automation', 'Gérer l’automatisation') : t('View automation', 'Voir l’automatisation')} →
               </button>
             </div>
           )}
@@ -655,7 +655,7 @@ function Detail({ id, close, catalog, actor, intent, refresh, readiness, openAut
             />
           ))}
 
-          {!query.data.automation && ['DRAFT', 'RUNNING', 'PAUSED'].includes(run.state) && (
+          {actor.review && !query.data.automation && ['DRAFT', 'RUNNING', 'PAUSED'].includes(run.state) && (
             <Decision details={query.data} {...{ actor, catalog, intent, reload, busy, setBusy, blocked, readiness }} />
           )}
           {actor.review &&
@@ -725,14 +725,14 @@ export function Campaigns({
           >
             {t('Refresh', 'Actualiser')}
           </button>
-          {openExport && (
+          {actor.review && openExport && (
             <button className="btn-neutral" onClick={openExport}>
               {t('Export users', 'Exporter les utilisateurs')}
             </button>
           )}
-          <button className="btn-primary" onClick={create}>
+          {actor.review && create && <button className="btn-primary" onClick={create}>
             {t('Write draft', 'Rédiger un brouillon')}
-          </button>
+          </button>}
         </div>
       </div>
       <DeliveryStatus readiness={readiness} />
@@ -785,10 +785,10 @@ export function Campaigns({
           {t(
             Object.keys(filter).length
               ? 'No matching campaigns or exports.'
-              : 'No campaigns yet. Saving your first draft won’t send any messages.',
+              : !actor.review ? 'No campaigns yet.' : 'No campaigns yet. Saving your first draft won’t send any messages.',
             Object.keys(filter).length
               ? 'Aucun résultat pour cette recherche.'
-              : 'Aucune campagne. Enregistrer un premier brouillon ne déclenche aucun envoi.'
+              : !actor.review ? 'Aucune campagne.' : 'Aucune campagne. Enregistrer un premier brouillon ne déclenche aucun envoi.'
           )}
         </p>
       ) : (

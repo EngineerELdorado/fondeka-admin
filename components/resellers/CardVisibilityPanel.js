@@ -7,9 +7,9 @@ import { DataTable } from '@/components/DataTable';
 import { RESELLER_CARD_FLAG, resellerCardPermissions, resellerCardSettings, resellerCardTarget, resellerCardAccount, resellerCardPayload } from '@/lib/reseller-card-visibility';
 import { Card, Field, Alert, actionStyle, gridStyle, useMounted, useResellerError } from './Common';
 
-export default function CardVisibilityPanel() {
+export default function CardVisibilityPanel({ readOnly = false }) {
   const { session } = useAuth();
-  const { canWrite } = resellerCardPermissions(session);
+  const canWrite = !readOnly && resellerCardPermissions(session).canWrite;
   const [settings, setSettings] = useState(null), [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [denied, setDenied] = useState(false);
   const [error, setError] = useState(''), [info, setInfo] = useState(''), [globalDraft, setGlobalDraft] = useState(null);
   const [selector, setSelector] = useState('accountId'), [target, setTarget] = useState(''), [choice, setChoice] = useState('inherit'), [page, setPage] = useState(0);
@@ -60,7 +60,7 @@ export default function CardVisibilityPanel() {
     <div style={{ ...actionStyle, justifyContent: 'space-between' }}><p style={{ margin: 0, color: 'var(--muted)' }}>Show or hide the complete reseller card, including its Free / Gratuit badge.</p><button type="button" className="btn-neutral btn-sm" disabled={busy} onClick={() => void refresh()}>Refresh visibility</button></div>
     <Alert>{error}</Alert><Alert success>{info}</Alert>
     {busy ? <div role="status">Loading or saving visibility…</div> : null}
-    {!canWrite || denied ? <small>Read only. Admin or Super Admin access is required to save feature flags.</small> : null}
+    {!canWrite || denied ? <small>Read only. You cannot edit card visibility here.</small> : null}
     <div style={{ ...actionStyle, justifyContent: 'space-between' }}><strong>Global default: {ready ? settings.enabled ? 'Shown' : 'Hidden' : 'Unavailable'}</strong>
       {canWrite && !denied ? <div style={actionStyle}><Field label="Default card visibility"><select value={String(globalDraft ?? (ready ? settings.enabled : ''))} disabled={disabled} onChange={(event) => { if (!lock.current) setGlobalDraft(event.target.value === 'true'); }}><option value="" disabled>Unavailable</option><option value="false">Hidden</option><option value="true">Shown</option></select></Field><button type="button" className="btn-primary" disabled={disabled || globalDraft == null || globalDraft === settings?.enabled} onClick={() => void save('global')}>Save global visibility</button></div> : null}
     </div>

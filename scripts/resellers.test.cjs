@@ -455,7 +455,7 @@ async function resellerWorkspace(role = 'SUPER_ADMIN', initialAccount = null) {
   const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/resellers/page.js'), {
     props: {}, modules: {
       'next/navigation': { useSearchParams: () => new URLSearchParams(initialAccount == null ? '' : `accountId=${initialAccount}`) },
-      '@/contexts/AuthContext': { useAuth: () => ({ session: session(role) }) }, '@/lib/resellers': helpers,
+      '@/contexts/AuthContext': { useAuth: () => require('./helpers/component-harness.cjs').dashboardAuth({ id: 1, role }) }, '@/lib/resellers': helpers,
       '@/lib/api': { api: {} }, '@/components/DataTable': { DataTable: 'table' },
       '@/components/resellers/Common': { Card: 'section', Alert: 'alert', actionStyle: {} },
       '@/components/resellers/SetupPanel': { __esModule: true, default: 'setup' },
@@ -523,8 +523,10 @@ test('account deep links open the scoped workspace and unauthorized roles never 
   await linked.select('Program settings', 'copy');
   assert.equal(linked.view.nodes().find((node) => node.type === 'stock-copy').props.canWrite, false);
   for (const role of ['ASSISTANT', 'STAFF']) {
-    const { view } = await resellerWorkspace(role);
-    assert.match(view.text(), /Permission denied/);
+    const { view } = await resellerWorkspace(role, 42);
+    const analytics = view.nodes().find(node => node.type === 'analytics');
+    assert.ok(analytics);
+    assert.equal(analytics.props.onManage, undefined);
     assert.ok(!view.nodes().some((node) => ['navigation', 'setup', 'configuration', 'account', 'recovery', 'stock-copy'].includes(node.type)));
   }
 });

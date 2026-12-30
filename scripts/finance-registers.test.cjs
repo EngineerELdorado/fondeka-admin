@@ -1,3 +1,4 @@
+const { dashboardAuth } = require('./helpers/component-harness.cjs');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
@@ -26,7 +27,7 @@ const write = view => component(view, 'WriteStatus').write;
 const change = async (view, label, value) => { const field = input(view, label); assert.ok(field, label); field.onChange({ target: { value } }); await view.flush(); };
 async function rowAction(view, label, row = source) { const column = tables(view)[0].columns.find(column => column.key === 'actions'); const cell = column.render(row); const buttons = Array.isArray(cell.props.children) ? cell.props.children : [cell]; const button = buttons.find(button => textOf(button) === label); assert.ok(button, label); button.props.onClick(); await view.flush(); }
 
-async function fixture(t, file, { props = {}, handlers = {}, storage = memory(), role = 'ADMIN', locale = 'en', exportName = 'default' } = {}) {
+async function fixture(t, file, { props = {}, handlers = {}, storage = memory(), role = 'SUPER_ADMIN', locale = 'en', exportName = 'default' } = {}) {
   const previous = Object.getOwnPropertyDescriptor(global, 'sessionStorage'); global.sessionStorage = storage;
   const h = await helper, state = { profile: { id: 1, role }, locale, calls: [], handlers }, views = [];
   const defaults = {
@@ -44,10 +45,10 @@ async function fixture(t, file, { props = {}, handlers = {}, storage = memory(),
   const api = { expenses: {}, expenseEntries: {}, liquidity: {} };
   for (const [name, fallback] of Object.entries(defaults)) { const [scope, method] = name.split('.'); api[scope][method] = async (...args) => { state.calls.push({ name, args }); return (state.handlers[name] || fallback)(...args); }; }
   const common = await compileComponent(path.join(root, 'components/finance/RegisterCommon.js'));
-  const viewProps = { actor: '1', ...props };
+  const viewProps = { actor: '1', canWrite: role === 'SUPER_ADMIN', ...props };
   const mount = async () => {
     const view = await mountComponent(path.join(root, file), { props: viewProps, exportName, modules: hooks => {
-      const modules = { '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: state.profile }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) }, '@/lib/api': { api }, '@/lib/finance-registers': h,
+      const modules = { '@/contexts/AuthContext': { useAuth: () => dashboardAuth(state.profile) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) }, '@/lib/api': { api }, '@/lib/finance-registers': h,
         '@/components/ContentModal': { ContentModal: 'modal' }, '@/components/DataTable': { DataTable: 'data-table' }, './registers.module.css': { __esModule: true, default: {} } };
       return { ...modules, './RegisterCommon': common(hooks, modules) };
     } }); views.push(view); await view.flush(); return view;
@@ -359,11 +360,14 @@ test('a lost registry import replays its saved original criteria/key after reloa
   const calls = f.state.calls.filter(call => call.name === 'liquidity.importRegistry'); assert.equal(calls.length, 2); assert.deepEqual(calls[0].args.slice(0, 2), calls[1].args.slice(0, 2)); assert.deepEqual(calls[1].args[0], request); assert.equal(f.storage.getItem(f.h.financeRecoveryKey(1, 'liquidity')), null);
 });
 
-test('only ADMIN and SUPER_ADMIN can open finance workspaces; other roles perform no financial reads', async t => {
-  for (const role of ['ASSISTANT', 'STAFF', 'CUSTOMER']) for (const file of ['ExpenseEntries', 'LiquidityRegister']) {
+test('all four dashboard roles can read finance registers but only Super Admins can update them', async t => {
+  for (const role of ['CUSTOMER']) for (const file of ['ExpenseEntries', 'LiquidityRegister']) {
     const f = await fixture(t, `components/finance/${file}.js`, { role }); assert.match(f.view.text(), /Admin access is required/); assert.equal(f.state.calls.length, 0);
   }
-  for (const role of ['ADMIN', 'SUPER_ADMIN']) { const f = await fixture(t, 'components/finance/LiquidityRegister.js', { role }); assert.ok(f.view.nodes().some(node => node.type?.name === 'LiquidityWorkspace')); }
+  for (const role of ['ADMIN', 'SUPER_ADMIN', 'STAFF', 'ASSISTANT']) {
+    const f = await fixture(t, 'components/finance/LiquidityRegister.js', { role });
+    assert.equal(component(f.view, 'LiquidityWorkspace').canWrite, role === 'SUPER_ADMIN');
+  }
 });
 
 test('late filtered reads are aborted and do not replace newer financial rows', async t => {
@@ -471,4 +475,14 @@ test('review list filters and pagination never recalculate or mix the scoped tot
   assert.equal(h.reviewLiquidityPage(rows, { search: 'Bank 24' }, 4).page.number, 0);
   assert.equal(h.reviewLiquidityPage([{ ...source, active: false }], {}).page.totalElements, 0);
   assert.equal(h.reviewLiquidityPage([{ ...source, active: false }], { includeInactive: true }).page.totalElements, 1);
+});
+
+test('read-only liquidity keeps details and history but removes imports, changes and deletion', async t => {
+  const f = await fixture(t, 'components/finance/LiquidityRegister.js', { role: 'STAFF', exportName: 'LiquidityWorkspace' });
+  assert.doesNotMatch(f.view.text(), /Add source|Starter registry|Retry saved change/);
+  const actions = tables(f.view)[0].columns.find(column => column.key === 'actions');
+  assert.equal(textOf(actions.render({ ...source, active: true })), 'DetailsHistory');
+  await f.view.click('Categories');
+  assert.doesNotMatch(f.view.text(), /Add category/);
+  assert.equal(tables(f.view)[0].columns.some(column => column.key === 'actions'), false);
 });

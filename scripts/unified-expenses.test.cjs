@@ -42,7 +42,7 @@ async function fixture(t, options = {}) {
   Object.assign(state.handlers, options.handlers);
   const common = await compileComponent(path.join(root, 'components/finance/RegisterCommon.js')), views = [];
   const mount = async () => {
-    const view = await mountComponent(path.join(root, 'components/finance/UnifiedExpenses.js'), { props: { actor: '1' }, exportName: 'ExpenseWorkspace', modules: hooks => {
+    const view = await mountComponent(path.join(root, 'components/finance/UnifiedExpenses.js'), { props: { actor: '1', canWrite: options.canWrite ?? true }, exportName: 'ExpenseWorkspace', modules: hooks => {
       const modules = { '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: { id: 1, role: 'ADMIN' } }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) }, '@/lib/api': { api }, '@/lib/finance-registers': h, '@/lib/expense-budgets': b, '@/components/ContentModal': { ContentModal: 'modal' }, '@/components/DataTable': { DataTable: 'data-table' }, '@/components/MonthPicker': { __esModule: true, default: 'month-picker' }, '@/components/ExpenseReportExport': { __esModule: true, default: 'expense-export' }, './registers.module.css': { __esModule: true, default: {} } };
       return { ...modules, './RegisterCommon': common(hooks, modules) };
     } }); views.push(view); await view.flush(); return view;
@@ -102,4 +102,14 @@ test('old pending budget edits remain blocked and recover with their original re
 });
 test('French uses the same expense table and CRUD actions', async t => {
   const f = await fixture(t, { locale: 'fr' }); assert.equal(table(f.view).columns[0].label, 'Dépense'); assert.equal(table(f.view).columns[0].render(table(f.view).rows[0]), 'Loyer du bureau'); assert.ok(f.view.button('Ajouter une dépense')); assert.doesNotMatch(f.view.text(), /Dépenses individuelles/);
+});
+
+test('read-only expense registers keep filtering and exports without write recovery or row actions', async t => {
+  const f = await fixture(t, { canWrite: false });
+  assert.match(f.view.text(), /Read only/);
+  assert.doesNotMatch(f.view.text(), /Add expense|Manage categories|Retry saved change/);
+  assert.equal(table(f.view).columns.some(col => col.key === 'actions'), false);
+  assert.equal(f.view.nodes().find(n => n.type === 'month-picker').props.disabled, false);
+  assert.ok(f.view.nodes().some(n => n.type === 'expense-export'));
+  assert.deepEqual(f.state.calls.map(call => call.name), ['expenseEntries.monthly']);
 });

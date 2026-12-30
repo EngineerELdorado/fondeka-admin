@@ -1,5 +1,8 @@
 'use client';
 
+import { useAuth } from '@/contexts/AuthContext';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
+
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
@@ -75,7 +78,7 @@ function RecoveryAccountLink({ link, accountId, busy, onDismiss }) {
   const [note, setNote] = useState('');
   const showingOriginal = link.sourceAccountId === accountId;
   const relatedId = showingOriginal ? link.linkedAccountId : link.sourceAccountId;
-  const canReview = link.active && link.adminNote;
+  const canReview = onDismiss && link.active && link.adminNote;
   const status = link.dismissedAt ? 'Dismissed' : !link.active ? 'Recovery closed' :
     link.restrictsServices ? 'Same restrictions applied' : 'Needs review';
 
@@ -111,6 +114,7 @@ function RecoveryAccountLink({ link, accountId, busy, onDismiss }) {
 }
 
 export function RecoveryAccountDialog({ accountId, onClose, onChanged }) {
+  const { write: canWrite } = dashboardAccess(useAuth());
   const [account, setAccount] = useState(null), [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [debits, setDebits] = useState(''), [note, setNote] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -160,9 +164,9 @@ export function RecoveryAccountDialog({ accountId, onClose, onChanged }) {
           <h3>Linked accounts</h3>
           {account.accountLinks.map((link) => <RecoveryAccountLink
             key={[link.sourceAccountId, link.linkedAccountId, link.matchType].join(':')}
-            link={link} accountId={accountId} busy={busy} onDismiss={dismissLink} />)}
+            link={link} accountId={accountId} busy={busy} onDismiss={canWrite && dismissLink} />)}
         </section>}
-        {hasOutstandingCases && <form onSubmit={release}>
+        {canWrite && hasOutstandingCases && <form onSubmit={release}>
           <div className={styles.notice}>First debit the deposited funds using the existing admin wallet debit action. Then enter the resulting transaction IDs below to verify recovery and lift this restriction. This action does not make another debit. A deposit, pending debit, or customer payment cannot clear it.</div>
           <p><Link href={`/dashboard/accounts/accounts/${accountId}`} target="_blank" rel="noopener noreferrer">Open account to debit wallet ↗</Link></p>
           <label><span>Completed admin debit transaction IDs</span><input required disabled={busy} value={debits} maxLength={2000} placeholder="e.g. 12345, 12346" onChange={(event) => setDebits(event.target.value)} /></label>

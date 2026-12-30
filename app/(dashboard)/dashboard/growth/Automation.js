@@ -83,7 +83,7 @@ function Progress({ data }) {
   );
 }
 
-function Strategies({ summary, open }) {
+function Strategies({ canWrite, summary, open }) {
   const { t, name, audience, goal, n } = useAutomationLabels();
   const { policy, readiness } = summary;
   return (
@@ -94,9 +94,9 @@ function Strategies({ summary, open }) {
           <small>{t('One strategy per person, in priority order.', 'Une stratégie par personne, par ordre de priorité.')}</small>
         </div>
         <div className={s.row}>
-          <button className="btn-neutral btn-sm" onClick={() => open('limits')}>
+          {canWrite && (<button className="btn-neutral btn-sm" onClick={() => open('limits')}>
             {t('Contact limits', 'Limites de contact')}
-          </button>
+          </button>)}
           <button className="btn-primary btn-sm" onClick={() => open('preview')}>
             {policy.version === 0
               ? t('Preview proposed rules', 'Simuler les règles proposées')
@@ -131,14 +131,14 @@ function Strategies({ summary, open }) {
                 ) : (
                   <State enabled={rule.enabled} />
                 )}
-                <button
+                {canWrite && (<button
                   type="button"
                   className="btn-neutral btn-sm"
                   aria-label={t('Edit ', 'Modifier ') + name(key)}
                   onClick={() => open(key)}
                 >
                   {t('Edit', 'Modifier')}
-                </button>
+                </button>)}
               </div>
             </li>
           );
@@ -169,7 +169,7 @@ function Strategies({ summary, open }) {
   );
 }
 
-export function Automation({ intent, catalog, health }) {
+export function Automation({ canWrite, intent, catalog, health }) {
   const { t, n } = useAutomationLabels();
   const [view, setView] = useState('strategies');
   const [editor, setEditor] = useState(null);
@@ -181,7 +181,7 @@ export function Automation({ intent, catalog, health }) {
   const menu = {
     strategies: t('Strategies', 'Stratégies'),
     results: t('Results', 'Résultats'),
-    history: t('History', 'Historique')
+    ...(canWrite && { history: t('History', 'Historique') })
   };
   function refresh() {
     settings.retry();
@@ -189,6 +189,7 @@ export function Automation({ intent, catalog, health }) {
     health.check();
   }
   function open(mode) {
+    if (!canWrite && mode !== 'preview') return;
     setNotice('');
     setEditor({ mode, initial: data });
   }
@@ -253,8 +254,8 @@ export function Automation({ intent, catalog, health }) {
                   <small>
                     {!policy.enabled
                       ? t(
-                          'You can edit rules and run simulations while automation is off.',
-                          'Vous pouvez modifier et simuler les règles quand l’automatisation est désactivée.'
+                          'You can simulate rules while automation is off.',
+                          'Vous pouvez simuler les règles quand l’automatisation est désactivée.'
                         )
                       : data.dailyLimit === 0 && !data.uncappedChannels?.length
                         ? t(
@@ -267,13 +268,13 @@ export function Automation({ intent, catalog, health }) {
                           )}
                   </small>
                 </div>
-                <button className={policy.enabled ? 'btn-danger btn-sm' : 'btn-neutral btn-sm'} onClick={() => open('master')}>
+                {canWrite && (<button className={policy.enabled ? 'btn-danger btn-sm' : 'btn-neutral btn-sm'} onClick={() => open('master')}>
                   {policy.enabled
                     ? t('Stop automation', 'Arrêter l’automatisation')
                     : t('Turn on automation', 'Activer l’automatisation')}
-                </button>
+                </button>)}
               </section>
-              <Strategies summary={data} open={open} />
+              <Strategies canWrite={canWrite} summary={data} open={open} />
             </>
           ) : (
             <section className={s.card}>

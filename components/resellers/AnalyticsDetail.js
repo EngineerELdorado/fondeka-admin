@@ -4,6 +4,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
 import { ContentModal } from '@/components/ContentModal';
 import { DataTable } from '@/components/DataTable';
+import { useAuth } from '@/contexts/AuthContext';
+import { canOpenCustomerRecords } from '@/lib/dashboard-access.mjs';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { api } from '@/lib/api';
 import { analyticsDecimal, analyticsSingleFilters, readAnalyticsResult } from '@/lib/reseller-analytics';
@@ -14,6 +16,7 @@ import AnalyticsTable from './AnalyticsTables';
 import styles from './analytics.module.css';
 
 export default function AnalyticsDetail({ accountId, filters, options, onClose, onManage }) {
+  const openRecords = canOpenCustomerRecords(useAuth());
   const { locale } = useLocale();
   const [tab, setTab] = useState('activities'), [revision, setRevision] = useState(0), [behavior, setBehavior] = useState(null);
   const singleFilters = useMemo(() => analyticsSingleFilters(filters), [filters]);
@@ -28,9 +31,9 @@ export default function AnalyticsDetail({ accountId, filters, options, onClose, 
   const simpleTable = (rows, columns, emptyLabel) => <DataTable rows={rows} columns={columns} showIndex={false} showAccountQuickNav={false} pageSize={10} emptyLabel={emptyLabel} />;
   return <ContentModal title={reseller ? `${reseller.displayName || 'Reseller'} · ${reseller.accountReference || `Account ${accountId}`}` : `Reseller account ${accountId}`} onClose={onClose} width="min(1320px, 96vw)">
     <div className={styles.details}>
-      <div className={styles.toolbar}><Link href={`/dashboard/accounts/accounts/${accountId}`}>Open customer account ↗</Link><div className={styles.rankings}>
+      <div className={styles.toolbar}>{openRecords && <Link href={`/dashboard/accounts/accounts/${accountId}`}>Open customer account ↗</Link>}<div className={styles.rankings}>
         <button type="button" className="btn-neutral btn-sm" disabled={resource.loading} onClick={() => setRevision(value => value + 1)}>Refresh reseller</button>
-        <button type="button" className="btn-neutral btn-sm" onClick={() => onManage(accountId)}>Enrollment & account settings</button>
+        {onManage && <button type="button" className="btn-neutral btn-sm" onClick={() => onManage(accountId)}>Enrollment & account settings</button>}
       </div></div>
       <AnalyticsStatus resource={resource} />
       {detail && <>

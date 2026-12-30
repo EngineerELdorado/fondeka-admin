@@ -1,3 +1,4 @@
+const { dashboardAuth } = require('./helpers/component-harness.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
@@ -31,7 +32,7 @@ async function panel(t, options = {}) {
   const props = { selectedAsOf: '2025-12-31', selectedCurrency: 'CDF', selectedCategoryId: '6', selectedNature: 'RECEIVABLE', selectedIncludeInactive: true };
   const mount = async () => {
     const view = await mountComponent(path.join(root, 'components/AssetReportExport.js'), { props, modules: {
-      '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: state.profile }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) },
+      '@/contexts/AuthContext': { useAuth: () => dashboardAuth(state.profile) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) },
       '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api }, '@/lib/asset-reports': h, './RevenueReportExport.module.css': { __esModule: true, default: {} }
     } }); views.push(view); await view.flush(); return view;
   };

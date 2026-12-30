@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
@@ -14,10 +15,9 @@ import styles from './ProfitabilityReport.module.css';
 const initialForm = (locale, timeZone = 'UTC') => ({ mode: 'month', month: reportToday(timeZone).slice(0, 7), monthIsDefault: true, date: '', year: String(new Date().getUTCFullYear() - 1), from: '', to: '', language: locale === 'fr' ? 'fr' : 'en', timeZone, format: 'PDF', comparisonMode: 'PREVIOUS_PERIOD' });
 
 export default function ProfitabilityReportPage() {
-  const { adminProfile } = useAuth();
+  const { read: canExport, id } = dashboardAccess(useAuth());
   const { locale } = useLocale();
-  const canExport = ['ADMIN', 'SUPER_ADMIN'].includes(adminProfile?.role);
-  const actor = canExport && adminProfile?.id != null ? String(adminProfile.id) : null;
+  const actor = canExport ? String(id) : null;
   const identity = useRef(actor); identity.current = actor;
   const controller = useRef(null), intentRef = useRef(null), priorActor = useRef(null), readCount = useRef(0);
   const open = true;

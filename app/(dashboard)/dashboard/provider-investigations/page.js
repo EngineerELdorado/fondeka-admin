@@ -6,10 +6,11 @@ import Link from 'next/link';
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { canOpenCustomerRecords, dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { api } from '@/lib/api';
 import ExportProgress from '@/components/ExportProgress';
 import { DataTable } from '@/components/DataTable';
-import { auditMoney, canReadRefundAudit } from '@/lib/payout-refund-audit';
+import { auditMoney } from '@/lib/payout-refund-audit';
 import { initialProviderFilters, providerDocumentRequest, providerIssues, providerQuery } from '@/lib/provider-investigations';
 import base from '../payout-refund-audits/page.module.css';
 import styles from './page.module.css';
@@ -66,8 +67,9 @@ function Evidence({ event }) {
 }
 
 function Workspace() {
-  const { session, enableRegulatorMode } = useAuth(), search = useSearchParams();
-  const visible = canReadRefundAudit(session) && enableRegulatorMode === false;
+  const auth = useAuth(), { session, enableRegulatorMode } = auth, search = useSearchParams();
+  const { read } = dashboardAccess(auth);
+  const visible = read && enableRegulatorMode === false;
   const identity = session?.tokens?.accessToken?.payload?.sub || session?.tokens?.idToken?.payload?.sub || '';
   const [draft, setDraft] = useState(() => initialProviderFilters(search)), [filters, setFilters] = useState(() => initialProviderFilters(search));
   const [options, setOptions] = useState(null), [rows, setRows] = useState([]), [total, setTotal] = useState(0), [totalPages, setTotalPages] = useState(0), [page, setPage] = useState(0);
@@ -140,12 +142,12 @@ function Workspace() {
   const clearAudit = () => { const next = initialProviderFilters(new URLSearchParams({ provider: draft.provider }));setDraft(next);setFilters(next);setSelected([]);setPage(0); };
   const columns = [
     { key: 'selection', label: <input type="checkbox" aria-label="Select this page" checked={pageSelected} onChange={togglePage} />, width: '3rem', priority: 0, render: (row) => <input type="checkbox" aria-label={`Select ${row.reference}`} checked={selected.includes(row.transactionId)} onChange={() => toggle(row.transactionId)} /> },
-    { key: 'reference', label: 'Transaction', width: '15rem', render: (row) => <span className={styles.cell}><Link href={`/dashboard/transactions?transactionId=${row.transactionId}`}>{row.reference} ↗</Link><small>{utc(row.createdAt)}</small>{row.providerReference && <small>Provider #{row.providerReference}</small>}</span> },
+    { key: 'reference', label: 'Transaction', width: '15rem', render: (row) => <span className={styles.cell}>{canOpenCustomerRecords(auth) ? <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`}>{row.reference} ↗</Link> : row.reference}<small>{utc(row.createdAt)}</small>{row.providerReference && <small>Provider #{row.providerReference}</small>}</span> },
     { key: 'amount', label: 'Local amount', width: '9rem', render: (row) => <span className={styles.cell}><strong>{auditMoney(row.amount, row.currency)}</strong><small>{row.context}</small></span> },
     { key: 'status', label: 'Recorded issue / status', width: '15rem', render: (row) => <span className={styles.cell}>{row.recordedError && <span className={styles.badge}>Provider error recorded</span>}{row.reportedFailure && <span className={styles.badge}>Failure / decline reported</span>}{row.latestRecordedApproval && <span className={styles.approved}>Approval in later history</span>}<small>Local: {row.localStatus}{row.latestRecordedStatus ? ` · Provider: ${row.latestRecordedStatus}` : ''}</small></span> },
     { key: 'evidence', label: 'Retained evidence', width: '12rem', render: (row) => <span className={styles.cell}><span>{row.requestCount} request(s) · {row.responseCount} response(s)</span>{(!row.requestCount || !row.responseCount) && <small className={styles.missingText}>Some evidence is missing</small>}</span> }
   ];
-  if (!canReadRefundAudit(session)) return <div className="card" role="alert">Admin or Super Admin access is required.</div>;
+  if (!read) return <div className="card" role="alert">Staff access is required.</div>;
   if (enableRegulatorMode !== false) return <div className="card">Provider investigations are unavailable in the current dashboard presentation.</div>;
   const count = selected.length || total, limit = options?.maxTransactions || 100;
   const dirtyFilters = JSON.stringify(draft) !== JSON.stringify(filters);

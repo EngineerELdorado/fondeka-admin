@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { readFileSync } = require('node:fs');
-const { mountComponent, compileComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent, compileComponent, dashboardAuth } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 const load = file => import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, file), 'utf8')).toString('base64')}`);
 const session = (role = 'ADMIN', sub = 'admin-1') => ({ tokens: { accessToken: { payload: { sub, 'cognito:groups': [role] } } } });
@@ -31,7 +31,7 @@ async function fixture(t, file, props = {}, handlers = {}, exportName = 'default
   const resolvedProps = { options: opts, filters: h.analyticsFilters(h.analyticsDefaults(opts)), onManage: id => { state.managed = id; }, ...props };
   const view = await mountComponent(path.join(root, file), { props: resolvedProps, exportName, modules: hooks => {
     const modules = {
-      '@/contexts/AuthContext': { useAuth: () => ({ session: state.auth }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) },
+      '@/contexts/AuthContext': { useAuth: () => ({ ...dashboardAuth({ id: 1, role: state.auth.tokens.accessToken.payload['cognito:groups'][0] }), session: state.auth }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: state.locale }) },
       '@/lib/api': { api }, '@/lib/reseller-analytics': h, '@/lib/resellers': resellerHelpers,
       '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/DataTable': { DataTable: 'data-table' }, '@/components/ContentModal': { ContentModal: 'modal' }, '@/components/TransactionStatusBadge': { __esModule: true, default: 'status-badge' },
       './Common': { Card: 'section', Alert: 'alert', Facts: 'facts', Field: 'field', BehaviorFacts: 'behavior-facts' }, './analytics.module.css': styles,
@@ -242,11 +242,11 @@ test('late filter/session responses are discarded, active reads are aborted, and
   f.state.handlers.directory = () => page([]); f.resource().reload(); await f.view.flush(); assert.equal(f.table().rows.length, 0);
 });
 
-test('only ADMIN and SUPER_ADMIN request analytics; missing deployment and permission errors are honest unavailable states', async t => {
-  for (const role of ['ADMIN', 'SUPER_ADMIN']) {
+test('all dashboard roles can request analytics; missing deployment and permission errors are honest unavailable states', async t => {
+  for (const role of ['STAFF', 'ASSISTANT', 'ADMIN', 'SUPER_ADMIN']) {
     const f = await fixture(t, 'components/resellers/AnalyticsPanel.js'); f.state.auth = session(role, role); await f.view.flush(); assert.ok(f.view.nodes().some(node => node.type?.name === 'AnalyticsWorkspace'));
   }
-  const denied = await fixture(t, 'components/resellers/AnalyticsPanel.js'); denied.state.calls.length = 0; denied.state.auth = session('ASSISTANT'); await denied.view.flush(); assert.match(denied.view.text(), /Permission denied/); assert.equal(denied.state.calls.length, 0); assert.ok(!denied.view.nodes().some(node => node.type?.name === 'AnalyticsWorkspace'));
+  const denied = await fixture(t, 'components/resellers/AnalyticsPanel.js'); denied.state.calls.length = 0; denied.state.auth = session('CUSTOMER'); await denied.view.flush(); assert.match(denied.view.text(), /Permission denied/); assert.equal(denied.state.calls.length, 0); assert.ok(!denied.view.nodes().some(node => node.type?.name === 'AnalyticsWorkspace'));
   const missing = await fixture(t, 'components/resellers/AnalyticsPanel.js', {}, { options: () => { throw fail(404, 'Not deployed'); } }); assert.ok(!missing.view.nodes().some(node => node.type?.name === 'AnalyticsWorkspace')); assert.equal(missing.state.calls.length, 1);
   missing.state.handlers.options = () => missing.state.options; missing.resource().reload(); await missing.view.flush(); assert.ok(missing.view.nodes().some(node => node.type?.name === 'AnalyticsWorkspace'));
 });

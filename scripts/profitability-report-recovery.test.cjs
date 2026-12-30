@@ -1,3 +1,4 @@
+const { dashboardAuth } = require('./helpers/component-harness.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
@@ -31,7 +32,7 @@ async function panel(t, options = {}) {
   } };
   const mount = async () => {
     const view = await mountComponent(path.join(root, 'components/ProfitabilityReportPage.js'), { props: {}, modules: {
-      '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: state.profile }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) },
+      '@/contexts/AuthContext': { useAuth: () => dashboardAuth(state.profile) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'en' }) },
       'next/link': { __esModule: true, default: 'a' }, recharts: Object.fromEntries(['Bar','BarChart','CartesianGrid','Legend','ReferenceLine','ResponsiveContainer','Tooltip','XAxis','YAxis'].map(key => [key, key])), '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api }, '@/lib/profitability-reports': h, '@/components/MonthPicker': { __esModule: true, default: 'month-picker' }, './ProfitabilityReport.module.css': { __esModule: true, default: {} }
     } }); views.push(view); await view.flush(); return view;
   };
@@ -133,8 +134,8 @@ test('uncertain 5xx retains frozen criteria and key, without allowing a new inte
   assert.deepEqual(p.state.posts[0].body, p.state.posts[1].body); assert.equal(p.state.posts[0].key, p.state.posts[1].key);
 });
 
-test('staff cannot submit a report and stale account recovery is removed', async t => {
-  const p = await panel(t); await send(p.view); p.state.profile = { id: 2, role: 'STAFF' }; await p.view.flush();
+test('customers cannot submit a report and stale account recovery is removed', async t => {
+  const p = await panel(t); await send(p.view); p.state.profile = { id: 2, role: 'CUSTOMER' }; await p.view.flush();
   assert.match(p.view.text(), /Admin access is required/); assert.equal(p.storage.getItem(p.h.reportStorageKey(1)), null);
   assert.equal(p.view.nodes().some(node => node.type === 'form'), false);
 });

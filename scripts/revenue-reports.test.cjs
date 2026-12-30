@@ -1,3 +1,4 @@
+const { dashboardAuth } = require('./helpers/component-harness.cjs');
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
@@ -81,7 +82,7 @@ async function reportPanel(t, options = {}) {
   } };
   async function mount() {
     const view = await mountComponent(path.join(__dirname, '../components/RevenueReportExport.js'), { props: {}, modules: {
-      '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: state.profile }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) },
+      '@/contexts/AuthContext': { useAuth: () => dashboardAuth(state.profile) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en' }) },
       '@/components/ExportProgress': { __esModule: true, default: 'export-progress', ReportExportProgress: 'report-export-progress' }, '@/lib/api': { api }, '@/lib/revenue-reports': h, './RevenueReportExport.module.css': { __esModule: true, default: {} }
     } }); views.push(view); await view.flush(); return view;
   }
@@ -160,11 +161,11 @@ test('account switching aborts pending work, clears prior recovery and ignores l
   await panel.view.click('Export net profit PDF'); await send(panel.view); const pending = panel.nextTimer(); await panel.view.flush();
   panel.state.profile = { id: 43, role: 'ADMIN' }; await panel.view.flush(); assert.equal(panel.storage.getItem('fondeka:revenue-report:v1:42'), null); assert.equal(panel.state.gets[0].config.signal.aborted, true);
   finish(); await pending; await panel.view.flush(); assert.ok(!panel.view.nodes().some((node) => node.type === 'a')); assert.doesNotMatch(panel.view.text(), /Report ready/);
-  panel.state.profile = { id: 43, role: 'ASSISTANT' }; await panel.view.flush(); assert.equal(panel.view.nodes().length, 0);
+  panel.state.profile = { id: 43, role: 'CUSTOMER' }; await panel.view.flush(); assert.equal(panel.view.nodes().length, 0);
 });
 
 test('roles without export access cannot submit or recover reports', async (t) => {
-  const panel = await reportPanel(t, { profile: { id: 44, role: 'ASSISTANT' } });
+  const panel = await reportPanel(t, { profile: { id: 44, role: 'CUSTOMER' } });
   assert.equal(panel.view.nodes().length, 0); assert.equal(panel.state.posts.length, 0); assert.equal(panel.state.gets.length, 0);
 });
 

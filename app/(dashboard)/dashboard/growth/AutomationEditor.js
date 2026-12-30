@@ -423,7 +423,7 @@ export function AutomationEditor({ mode, initial, intent, progress, health, cata
   const simulate = useCallback(async (signal) => checkedSimulation(await growth.automationPreview(proposal, signal)), [proposal]);
   const preview = useRead(proposal ? simulate : null);
   const outdated = conflict || preview.error?.status === 409;
-  const changedLimits = Object.keys(values).some((k) => values[k] !== String(policy[k]));
+  const changedLimits = mode !== 'preview' && Object.keys(values).some((k) => values[k] !== String(policy[k]));
   const original = policy.strategies[strategy];
   const changedRule =
     strategy &&
@@ -454,7 +454,7 @@ export function AutomationEditor({ mode, initial, intent, progress, health, cata
     }
   }
   async function save() {
-    if (lock.current) return;
+    if (mode === 'preview' || lock.current) return;
     lock.current = true;
     setBusy(true);
     setError('');

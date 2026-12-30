@@ -305,10 +305,9 @@ test('routine fallback can be saved or cleared without changing other channel ex
 
 test('the service notice route requires a verified Super Admin profile', async () => {
   const lib = await model;
-  const access = await import('data:text/javascript;base64,' + readFileSync(path.join(__dirname, '../lib/growth.js')).toString('base64'));
   for (const role of ['ADMIN','SUPER_ADMIN']) {
     const view = await mountComponent(path.join(dir,'Workspace.js'), {
-      modules:{ ...workspaceModules(lib), '@/lib/growth':access,
+      modules:{ ...workspaceModules(lib),
         '@/contexts/AuthContext':{ useAuth:()=>({session:{tokens:{accessToken:{payload:{groups:[role]}}}},
           adminProfile:{role,id:12,reportAccess:{restricted:false}}}) },
         '@/contexts/LocaleContext':{ useLocale:()=>({locale:'fr'}) } }

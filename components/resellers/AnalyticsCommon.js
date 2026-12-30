@@ -3,17 +3,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
-import { resellerDate, resellerPermissions } from '@/lib/resellers';
+import { resellerDate } from '@/lib/resellers';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { analyticsUsd } from '@/lib/reseller-analytics';
 import styles from './analytics.module.css';
 
 // Every result stays tied to its exact filters and signed-in admin. A late read
 // cannot place another account or period's financial data into the current view.
 export function useAnalyticsResource(key, load, enabled = true) {
-  const { session } = useAuth(), { canRead } = resellerPermissions(session);
+  const auth = useAuth(), { session } = auth, { read: canRead, id } = dashboardAccess(auth);
   const subject = session?.tokens?.accessToken?.payload?.sub || session?.tokens?.idToken?.payload?.sub || '';
   const [revision, setRevision] = useState(0), [state, setState] = useState(null);
-  const identity = JSON.stringify([subject, canRead, key, revision]);
+  const identity = JSON.stringify([subject, id, key, revision]);
   useEffect(() => {
     if (!enabled || !canRead) return undefined;
     let active = true; const controller = new AbortController();

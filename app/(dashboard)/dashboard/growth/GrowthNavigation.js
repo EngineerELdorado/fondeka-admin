@@ -3,9 +3,7 @@ import { useGrowth } from './shared';
 import { ChartIcon } from './GrowthCharts';
 import s from './growth.module.css';
 
-const primary = ['weekly', 'overview', 'retention', 'products', 'campaigns'];
-
-export function GrowthNavigation({ width, active, select, customDates, ideas, appReturn, review }) {
+export function GrowthNavigation({ width, active, select, customDates, ideas, appReturn }) {
   const { t, n } = useGrowth();
   const reports = {
     weekly: customDates ? t('Review', 'Bilan') : t('This week', 'Semaine'),
@@ -20,10 +18,13 @@ export function GrowthNavigation({ width, active, select, customDates, ideas, ap
     ideas: t('Campaign ideas', 'Idées de campagne'),
     audience: t('Audience', 'Audience'),
     ...(appReturn && { appReturn: t('App return', 'Retour dans l’appli') }),
-    ...(review && { followUps: t('Follow-ups', 'Relances'), automation: t('Automation', 'Automatisation') })
+    followUps: t('Follow-ups', 'Relances'),
+    automation: t('Automation', 'Automatisation')
   };
   const labels = { ...reports, ...outreach };
-  const slots = [275, 340, 560, 735, 910].filter((min) => width >= min).length + 1;
+  const primary = ['weekly', 'overview', 'retention', 'products', 'campaigns', 'audience',
+    'appReturn', 'followUps', 'automation', 'ideas'].filter(key => labels[key]);
+  const slots = [285, 378, 525, 655, 775, 875, 985, 1095, 1190].filter((min) => width >= min).length + 1;
   // Keep the selected view in the keyboard tab order, even when opened from a deep link.
   const pinned = primary.slice(0, slots);
   const visible = pinned.includes(active) ? pinned : [...primary.slice(0, slots - 1), active];
@@ -58,7 +59,7 @@ export function GrowthNavigation({ width, active, select, customDates, ideas, ap
           <option value="" disabled>
             {more}
           </option>
-          {groups.map(([group, entries]) => (
+          {groups.filter(([, entries]) => Object.keys(entries).some(key => !visible.includes(key))).map(([group, entries]) => (
             <optgroup key={group} label={group}>
               {Object.entries(entries)
                 .filter(([key]) => !visible.includes(key))

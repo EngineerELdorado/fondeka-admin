@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { api } from '@/lib/api';
-import { activeAudit, auditMoney, canReadRefundAudit } from '@/lib/payout-refund-audit';
+import { activeAudit, auditMoney } from '@/lib/payout-refund-audit';
 
 export default function PayoutRefundAuditCard() {
-  const { session, enableRegulatorMode } = useAuth();
-  const visible = canReadRefundAudit(session) && enableRegulatorMode === false;
+  const auth = useAuth(), { enableRegulatorMode } = auth;
+  const visible = dashboardAccess(auth).read && enableRegulatorMode === false;
   const [report, setReport] = useState(null), [loaded, setLoaded] = useState(false), [error, setError] = useState('');
   useEffect(() => {
     if (!visible) return undefined;

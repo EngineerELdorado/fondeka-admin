@@ -2,6 +2,8 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useLocale } from '@/contexts/LocaleContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { canOpenCustomerRecords } from '@/lib/dashboard-access.mjs';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { DataTable } from '@/components/DataTable';
 import { ContentModal } from '@/components/ContentModal';
@@ -14,8 +16,9 @@ import { AnalyticsStatus, PeriodStamp, useAnalyticsResource } from './AnalyticsC
 import styles from './analytics.module.css';
 
 export function ActivityDetails({ row, onClose }) {
+  const openRecords = canOpenCustomerRecords(useAuth());
   return <ContentModal title={`Purchase · ${row.transactionReference || row.transactionId}`} onClose={onClose} width="min(1000px, 95vw)"><div className={styles.workspace}>
-    <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`}>Open protected transaction / timeline ↗</Link>
+    {openRecords && <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`}>Open protected transaction / timeline ↗</Link>}
     <h3>Purchase</h3><Facts rows={[
       ['Buyer', [row.buyerName, row.buyerReference, row.buyerCountryCode].filter(Boolean).join(' · ')], ['Buyer account ID', row.buyerAccountId], ['Reseller account ID', row.resellerAccountId],
       ['Transaction status', row.status], ['Recognized sale', row.sale ? 'Yes' : 'No'], ['Created', resellerDate(row.createdAt)], ['Refunded', resellerDate(row.refundedAt)],
@@ -33,6 +36,7 @@ export function ActivityDetails({ row, onClose }) {
 
 export default function AnalyticsTable({ kind, filters, options, accountId = null, revision = 0, order, onOrder, onOpenReseller }) {
   const { locale } = useLocale();
+  const openRecords = canOpenCustomerRecords(useAuth());
   const [page, setPage] = useState(0), [size, setSize] = useState(Math.min(20, options.maximumPageSize));
   const [localOrder, setLocalOrder] = useState({ sortBy: kind === 'activities' ? 'CREATED_AT' : kind === 'breakdown' ? 'VOLUME_USD' : 'SALES_COUNT', direction: 'DESC' });
   const [groupBy, setGroupBy] = useState('PRODUCT'), [activity, setActivity] = useState(null);
@@ -67,9 +71,9 @@ export default function AnalyticsTable({ kind, filters, options, accountId = nul
     { key: 'account', label: 'Invitee / buyer', priority: 0, render: identity }, { key: 'country', label: 'Country', render: country },
     { key: 'relationship', label: 'Relationship', render: row => resellerLabel(row.relationship) }, { key: 'boundAt', label: 'Current binding', render: row => resellerDate(row.boundAt) },
     { key: 'attributionSource', label: 'Attribution source' }, { key: 'currentlyReseller', label: 'Currently reseller', render: row => row.currentlyReseller ? 'Yes' : 'No' }, ...metricColumns,
-    { key: 'actions', label: 'Actions', render: row => <Link className="btn-neutral btn-sm" href={`/dashboard/accounts/accounts/${row.accountId}`}>Open account</Link> }
+    ...(openRecords ? [{ key: 'actions', label: 'Actions', render: row => <Link className="btn-neutral btn-sm" href={`/dashboard/accounts/accounts/${row.accountId}`}>Open account</Link> }] : [])
   ] : [
-    { key: 'reference', label: 'Transaction', priority: 0, render: row => <span className={styles.identity}><Link href={`/dashboard/transactions?transactionId=${row.transactionId}`}>{row.transactionReference || `Transaction ${row.transactionId}`}</Link><small>{resellerDate(row.createdAt)}</small></span> },
+    { key: 'reference', label: 'Transaction', priority: 0, render: row => <span className={styles.identity}>{openRecords ? <Link href={`/dashboard/transactions?transactionId=${row.transactionId}`}>{row.transactionReference || `Transaction ${row.transactionId}`}</Link> : row.transactionReference || `Transaction ${row.transactionId}`}<small>{resellerDate(row.createdAt)}</small></span> },
     { key: 'buyer', label: 'Buyer', render: row => <span className={styles.identity}><strong>{row.buyerName || `Account ${row.buyerAccountId}`}</strong><small>{[row.buyerReference, row.buyerCountryCode].filter(Boolean).join(' · ')}</small></span> },
     { key: 'product', label: 'Product / payment', render: row => <span className={styles.identity}><strong>{row.billProductName || (row.action ? resellerLabel(row.action) : 'Unspecified')}</strong><small>{[row.billProviderName, row.paymentMethodName].filter(Boolean).join(' · ')}</small></span> },
     { key: 'status', label: 'Status', priority: 1, render: row => <span><TransactionStatusBadge value={row.status} />{row.refundedAt && <small> · Refunded</small>}</span> },

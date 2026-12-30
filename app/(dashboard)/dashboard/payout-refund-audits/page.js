@@ -6,11 +6,12 @@ import Link from 'next/link';
 import { Suspense, useEffect, useId, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { canOpenCustomerRecords, refundAccess } from '@/lib/dashboard-access.mjs';
 import { api } from '@/lib/api';
 import ExportProgress from '@/components/ExportProgress';
 import { DataTable } from '@/components/DataTable';
 import { RestrictionPreviewDialog, RecoveryAccountDialog } from '@/components/RefundRecoveryDialog';
-import { activeAudit, auditCsv, auditMoney, auditOutcomes, auditQuery, auditScope, canReadRefundAudit, creditTotals, outcomeInfo } from '@/lib/payout-refund-audit';
+import { activeAudit, auditCsv, auditMoney, auditOutcomes, auditQuery, auditScope, creditTotals, outcomeInfo } from '@/lib/payout-refund-audit';
 import styles from './page.module.css';
 
 const emptyFilters = { outcome: 'CONFIRMED', query: '', accountId: '', currency: '' };
@@ -49,7 +50,7 @@ function Dialog({ title, children, onClose, wide = false }) {
     </section>
   </div>;
 }
-function Detail({ runId, transactionId, onClose }) {
+function Detail({ runId, transactionId, openRecords, onClose }) {
   const [item, setItem] = useState(null), [error, setError] = useState('');
   useEffect(() => {
     let active = true;
@@ -67,10 +68,10 @@ function Detail({ runId, transactionId, onClose }) {
         <div><small>Wallet credits</small><strong><Money totals={creditTotals(item.credits)} empty="No verified credit" /></strong><span>{String(item.refundEvidence || '').replaceAll('_', ' ').toLowerCase()}</span></div>
         <div><small>ArakaPay transaction ID</small><strong>{item.providerTransactionId || '—'}</strong><span>Payout created {dateTime(item.createdAt)}</span></div>
       </div>
-      <div className={styles.detailLinks}><Link href={`/dashboard/accounts/accounts/${item.accountId}`}>Open account ↗</Link><Link href={`/dashboard/transactions?transactionId=${item.transactionId}`}>Open transaction ↗</Link></div>
+      {openRecords && <div className={styles.detailLinks}><Link href={`/dashboard/accounts/accounts/${item.accountId}`}>Open account ↗</Link><Link href={`/dashboard/transactions?transactionId=${item.transactionId}`}>Open transaction ↗</Link></div>}
       <h3>Refund credit evidence</h3>
       {item.credits?.length ? <div className={styles.creditList}>{item.credits.map((credit, index) => <div key={`${credit.refundTransactionId}-${credit.activityId}-${index}`}>
-        <div><strong>{auditMoney(credit.amount, credit.currency)}</strong><Link href={`/dashboard/transactions?transactionId=${credit.refundTransactionId}`}>{credit.refundReference} ↗</Link></div>
+        <div><strong>{auditMoney(credit.amount, credit.currency)}</strong>{openRecords ? <Link href={`/dashboard/transactions?transactionId=${credit.refundTransactionId}`}>{credit.refundReference} ↗</Link> : credit.refundReference}</div>
         <p>{credit.linkMethod === 'EXACT_REFERENCE' ? 'Linked by original transaction reference' : credit.linkMethod === 'AMBIGUOUS_LINK' ? 'Ambiguous source link · needs review' : 'Matched by account, time and amount · needs review'}</p>
         <small>{credit.ledger} #{credit.activityId} · {auditMoney(credit.previousBalance, credit.currency)} → {auditMoney(credit.newBalance, credit.currency)} · {dateTime(credit.createdAt)}</small>
       </div>)}</div> : <div className={styles.notice}>The refund marker does not have a linked positive wallet credit in this report.{item.expectedCryptoRefund ? <span> Expected crypto quantity: {item.expectedCryptoRefund}; wallet #{item.cryptoWalletId}. This is not proof of a credit.</span> : null}</div>}
@@ -86,9 +87,11 @@ function Detail({ runId, transactionId, onClose }) {
 }
 
 function Workspace() {
-  const { session, enableRegulatorMode } = useAuth();
+  const auth = useAuth(), { session, enableRegulatorMode } = auth;
   const search = useSearchParams(), router = useRouter();
-  const canRead = canReadRefundAudit(session), visible = canRead && enableRegulatorMode === false;
+  const openRecords = canOpenCustomerRecords(auth);
+  const { read: canRead, write: canWrite, recovery } = refundAccess(auth);
+  const visible = canRead && enableRegulatorMode === false;
   const identity = session?.tokens?.accessToken?.payload?.sub || session?.tokens?.idToken?.payload?.sub || '';
   const [runs, setRuns] = useState([]), [runId, setRunId] = useState(''), [run, setRun] = useState(null);
   const [historyPage, setHistoryPage] = useState(0), [historyTotalPages, setHistoryTotalPages] = useState(0);
@@ -172,6 +175,7 @@ function Workspace() {
     finally { setStarting(false); }
   };
   const stop = async () => {
+    if (!canWrite) return;
     setStopping(true); setError('');
     try { const response = await api.payoutRefundAudits.cancel(runId); setRun(response); setNotice('Audit stopped. Completed observations remain available.'); }
     catch (err) { setError(err.message); }
@@ -194,22 +198,22 @@ function Workspace() {
     catch (err) { setError(err.message); }
   };
   const accountRows = [
-    { key: 'account', label: 'Account', minWidth: '16rem', render: (row) => <span className={styles.cellStack}><Link href={`/dashboard/accounts/accounts/${row.accountId}`} className={styles.cellTitle}>{row.accountName || row.accountReference}</Link><small>{row.email || row.accountReference} · #{row.accountId}</small></span> },
+    { key: 'account', label: 'Account', minWidth: '16rem', render: (row) => <span className={styles.cellStack}>{openRecords ? <Link href={`/dashboard/accounts/accounts/${row.accountId}`} className={styles.cellTitle}>{row.accountName || row.accountReference}</Link> : row.accountName || row.accountReference}<small>{row.email || row.accountReference} · #{row.accountId}</small></span> },
     { key: 'payoutCount', label: 'Matched payouts', render: (row) => <strong>{row.payoutCount}</strong> },
     { key: 'payoutTotals', label: 'Payout principal', render: (row) => <Money totals={row.payoutTotals} /> },
     { key: 'confirmedRefundTotals', label: 'Confirmed refunds', render: (row) => <Money totals={row.confirmedRefundTotals} /> },
-    { key: 'details', label: '', render: (row) => <span className={styles.cellStack}><button className={styles.textButton} onClick={() => { const next = { ...filters, accountId: String(row.accountId) }; setFilters(next); setDraft(next); setView('transactions'); setPage(0); }}>View payouts →</button><button className={styles.textButton} onClick={() => setRecoveryAccount(row.accountId)}>Recovery details</button></span> }
+    { key: 'details', label: '', render: (row) => <span className={styles.cellStack}><button className={styles.textButton} onClick={() => { const next = { ...filters, accountId: String(row.accountId) }; setFilters(next); setDraft(next); setView('transactions'); setPage(0); }}>View payouts →</button>{recovery && <button className={styles.textButton} onClick={() => setRecoveryAccount(row.accountId)}>Recovery details</button>}</span> }
   ];
   const transactionRows = [
     { key: 'reference', label: 'Payout', minWidth: '12rem', render: (row) => <span className={styles.cellStack}><button className={styles.referenceButton} onClick={() => setSelected(row.transactionId)}>{row.reference}</button><small>{dateOnly(row.createdAt)} · {row.localStatus}</small></span> },
-    { key: 'account', label: 'Account', minWidth: '12rem', render: (row) => <span className={styles.cellStack}><Link href={`/dashboard/accounts/accounts/${row.accountId}`}>{row.accountName || row.accountReference}</Link><small>Account #{row.accountId}</small></span> },
+    { key: 'account', label: 'Account', minWidth: '12rem', render: (row) => <span className={styles.cellStack}>{openRecords ? <Link href={`/dashboard/accounts/accounts/${row.accountId}`}>{row.accountName || row.accountReference}</Link> : row.accountName || row.accountReference}<small>Account #{row.accountId}</small></span> },
     { key: 'amount', label: 'Payout principal', render: (row) => auditMoney(row.amount, row.currency) },
     { key: 'credits', label: 'Wallet credits', render: (row) => <Money totals={creditTotals(row.credits)} /> },
     { key: 'outcome', label: 'Audit outcome', minWidth: '13rem', render: (row) => <span className={styles.cellStack}><Outcome value={row.outcome} />{row.providerTransactionId && <small>ArakaPay #{row.providerTransactionId}</small>}</span> },
     { key: 'details', label: '', render: (row) => <button className={styles.textButton} onClick={() => setSelected(row.transactionId)}>Evidence ↗</button> }
   ];
 
-  if (!canRead) return <div className="card" role="alert">Admin or Super Admin access is required to view refund audits.</div>;
+  if (!canRead) return <div className="card" role="alert">Staff access is required to view refund audits.</div>;
   if (enableRegulatorMode !== false) return <div className="card">This report is unavailable in the current dashboard presentation.</div>;
   const checked = run?.checkedCount || 0, candidates = run?.candidateCount || 0;
   const progress = candidates ? Math.min(100, Math.round(checked / candidates * 100)) : run?.status === 'COMPLETED' ? 100 : 0;
@@ -217,7 +221,7 @@ function Workspace() {
   return <div className={styles.workspace}>
     <header className={styles.heading}>
       <div><div className={styles.eyebrow}>PAYMENTS / RECONCILIATION</div><h1>Payout refund audit</h1><p>Compare ArakaPay payout status with recorded wallet refunds.</p></div>
-      <div className={styles.headerActions}><Link className={styles.button} href="/dashboard/payout-refund-audits/restricted-accounts">Restricted accounts</Link><button className={styles.button} onClick={() => setReload((v) => v + 1)} disabled={loading}>↻ Refresh</button><button className={styles.primary} onClick={() => { setNewAudit(true); setStartError(''); }} disabled={denied}>+ Run audit</button></div>
+      <div className={styles.headerActions}>{recovery && <Link className={styles.button} href="/dashboard/payout-refund-audits/restricted-accounts">Restricted accounts</Link>}<button className={styles.button} onClick={() => setReload((v) => v + 1)} disabled={loading}>↻ Refresh</button><button className={styles.primary} onClick={() => { setNewAudit(true); setStartError(''); }} disabled={denied}>+ Run audit</button></div>
     </header>
     {error && <div className={styles.error} role="alert">{error}</div>}
     {notice && <div className={styles.notice} role="status">{notice}</div>}
@@ -234,7 +238,7 @@ function Workspace() {
       {(processing || run.status === 'CANCELED' || run.status === 'FAILED') && <section className={styles.progressPanel}>
         <div><strong>{processing ? run.status === 'QUEUED' ? 'Audit queued' : 'Checking ArakaPay reporting' : run.status === 'CANCELED' ? 'Audit stopped · partial results' : 'Audit incomplete'}</strong><span>{checked.toLocaleString()} of {candidates.toLocaleString()} payouts checked · {progress}%</span></div>
         <div className={styles.progress} role="progressbar" aria-label="Provider lookups complete" aria-valuenow={checked} aria-valuemin={0} aria-valuemax={Math.max(1, candidates)}><span style={{ width: `${progress}%` }} /></div>
-        <div><span>Last progress {dateTime(run.lastProgressAt)}{run.diagnostic ? ` · ${run.diagnostic}` : ''}</span>{processing && <button className={styles.textButton} disabled={stopping} onClick={stop}>{stopping ? 'Stopping…' : 'Stop audit'}</button>}</div>
+        <div><span>Last progress {dateTime(run.lastProgressAt)}{run.diagnostic ? ` · ${run.diagnostic}` : ''}</span>{canWrite && processing && <button className={styles.textButton} disabled={stopping} onClick={stop}>{stopping ? 'Stopping…' : 'Stop audit'}</button>}</div>
       </section>}
       <section className={styles.stats} aria-label="Audit summary">
         <div className={`${styles.stat} ${styles.confirmedStat}`}><span>{processing ? 'Confirmed so far' : 'Confirmed payouts'}</span><strong>{(run.confirmedCount || 0).toLocaleString()}</strong><small>Refunded + approved by ArakaPay</small></div>
@@ -250,7 +254,7 @@ function Workspace() {
       </section>
       <section className={styles.results} aria-label="Audit results">
         {exporting && <ExportProgress status="REQUESTING" />}
-        <div className={styles.sectionTop}><div className={styles.tabs} role="tablist" aria-label="Results view">{['accounts', 'transactions'].map((value) => <button key={value} role="tab" aria-selected={view === value} onClick={() => { setView(value); setPage(0); }}>{value === 'accounts' ? 'Accounts' : 'Transactions'}</button>)}</div><div className={styles.exports}><button className={styles.button} disabled={run.status !== 'COMPLETED' || denied} onClick={() => setRestrictionPreview(true)}>Restrict confirmed accounts</button><Link className={styles.button} style={{ textDecoration: 'none' }} href={providerReportHref()}>Provider document</Link><button className={styles.button} disabled={exporting || denied} onClick={() => exportReport('csv')}>{exporting ? 'Exporting…' : 'Export CSV'}</button><button className={styles.button} disabled={exporting || denied} onClick={() => exportReport('json')}>Evidence JSON</button></div></div>
+        <div className={styles.sectionTop}><div className={styles.tabs} role="tablist" aria-label="Results view">{['accounts', 'transactions'].map((value) => <button key={value} role="tab" aria-selected={view === value} onClick={() => { setView(value); setPage(0); }}>{value === 'accounts' ? 'Accounts' : 'Transactions'}</button>)}</div><div className={styles.exports}>{canWrite && <button className={styles.button} disabled={run.status !== 'COMPLETED' || denied} onClick={() => setRestrictionPreview(true)}>Restrict confirmed accounts</button>}<Link className={styles.button} style={{ textDecoration: 'none' }} href={providerReportHref()}>Provider document</Link><button className={styles.button} disabled={exporting || denied} onClick={() => exportReport('csv')}>{exporting ? 'Exporting…' : 'Export CSV'}</button><button className={styles.button} disabled={exporting || denied} onClick={() => exportReport('json')}>Evidence JSON</button></div></div>
         <details className="filter-section"><summary>Filters</summary><form className={styles.filters} onSubmit={apply}>
           <label className={styles.search}><span>Search</span><input aria-label="Search accounts or payouts" placeholder="Name, email, reference or ID" value={draft.query} maxLength={200} onChange={(e) => setDraft({ ...draft, query: e.target.value })} /></label>
           <label><span>Outcome</span><select aria-label="Outcome" value={draft.outcome} onChange={(e) => setDraft({ ...draft, outcome: e.target.value })}><option value="ALL">All outcomes</option>{auditOutcomes.map((o) => <option value={o.value} key={o.value}>{o.label}</option>)}</select></label>
@@ -273,9 +277,9 @@ function Workspace() {
       {startError && <div className={styles.error} role="alert">{startError}</div>}
       <div className={styles.dialogActions}><button type="button" className={styles.button} disabled={starting} onClick={() => setNewAudit(false)}>Cancel</button><button type="submit" className={styles.primary} disabled={starting}>{starting ? 'Preparing audit…' : 'Start audit'}</button></div>
     </form></Dialog>}
-    {restrictionPreview && runId && <RestrictionPreviewDialog runId={runId} onClose={() => setRestrictionPreview(false)} onApplied={(result) => { setNotice(`Restrictions applied to ${result.restrictedAccounts} accounts. Deposits and admin wallet debits remain available.`); setReload((value) => value + 1); }} />}
-    {recoveryAccount != null && <RecoveryAccountDialog accountId={recoveryAccount} onClose={() => setRecoveryAccount(null)} onChanged={() => setReload((value) => value + 1)} />}
-    {selected != null && runId && <Detail runId={runId} transactionId={selected} onClose={() => setSelected(null)} />}
+    {canWrite && restrictionPreview && runId && <RestrictionPreviewDialog runId={runId} onClose={() => setRestrictionPreview(false)} onApplied={(result) => { setNotice(`Restrictions applied to ${result.restrictedAccounts} accounts. Deposits and admin wallet debits remain available.`); setReload((value) => value + 1); }} />}
+    {recovery && recoveryAccount != null && <RecoveryAccountDialog accountId={recoveryAccount} onClose={() => setRecoveryAccount(null)} onChanged={() => setReload((value) => value + 1)} />}
+    {selected != null && runId && <Detail openRecords={openRecords} runId={runId} transactionId={selected} onClose={() => setSelected(null)} />}
   </div>;
 }
 export default function PayoutRefundAuditsPage() { return <Suspense fallback={<div role="status">Loading refund audits…</div>}><Workspace /></Suspense>; }

@@ -5,6 +5,7 @@ import { useAdminResource as useRead } from '@/lib/use-admin-resource';
 import CustomerEmailCampaignDialog from './CustomerEmailCampaigns';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
+import { canOpenCustomerRecords, dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { holdingAmount, holdingKinds, holdingsPage, positiveAmount } from '@/lib/customer-holdings';
@@ -32,13 +33,15 @@ function PagedTable({ resource, columns, onPageChange, emptyLabel, rowStyle }) {
 }
 
 export default function CustomerHoldingsPage() {
-  const { adminProfile, enableRegulatorMode } = useAuth(), text = useText();
+  const auth = useAuth(), { enableRegulatorMode } = auth, text = useText();
+  const { read, write, id } = dashboardAccess(auth);
   if (enableRegulatorMode === true) return <p>{text('Customer savings and crypto details are unavailable in Review mode.', 'Les détails des épargnes et cryptos des clients sont indisponibles en mode revue.')}</p>;
-  if (!['ADMIN', 'SUPER_ADMIN'].includes(adminProfile?.role)) return <p role="alert">{text('Administrator access is required.', 'Un accès administrateur est nécessaire.')}</p>;
-  return <CustomerHoldingsWorkspace key={adminProfile.id} />;
+  if (!read) return <p role="alert">{text('Administrator access is required.', 'Un accès administrateur est nécessaire.')}</p>;
+  return <CustomerHoldingsWorkspace key={`${id}-${write}`} />;
 }
 
 export function CustomerHoldingsWorkspace() {
+  const { write: canWrite } = dashboardAccess(useAuth());
   const text = useText();
   const [draft, setDraft] = useState({ kind: 'ALL', search: '' }), [filters, setFilters] = useState({ kind: 'ALL', search: '' });
   const [sort, setSort] = useState('HOLDINGS_DESC');
@@ -50,7 +53,7 @@ export function CustomerHoldingsWorkspace() {
   const filterCount = Number(filters.kind !== 'ALL') + Number(Boolean(filters.search));
   const resetFilters = () => { setDraft({ kind: 'ALL', search: '' });setFilters({ kind: 'ALL', search: '' });setPage(0);setCheckedIds([]); };
   const columns = [
-    { key: 'selected', label: <span className="sr-only">{text('Select customers', 'Sélectionner des clients')}</span>, width: '2.5rem', minWidth: '2.5rem', priority: 0, render: row => <input className={styles.checkbox} type="checkbox" aria-label={`${text('Select', 'Sélectionner')} ${row.name}`} checked={checkedIds.includes(row.accountId)} onChange={event => setCheckedIds(ids => event.target.checked ? [...new Set([...ids, row.accountId])] : ids.filter(id => id !== row.accountId))} /> },
+    canWrite && { key: 'selected', label: <span className="sr-only">{text('Select customers', 'Sélectionner des clients')}</span>, width: '2.5rem', minWidth: '2.5rem', priority: 0, render: row => <input className={styles.checkbox} type="checkbox" aria-label={`${text('Select', 'Sélectionner')} ${row.name}`} checked={checkedIds.includes(row.accountId)} onChange={event => setCheckedIds(ids => event.target.checked ? [...new Set([...ids, row.accountId])] : ids.filter(id => id !== row.accountId))} /> },
     { key: 'name', label: text('Customer', 'Client'), width: '12rem', minWidth: '11rem', priority: 0, render: row => <div className={styles.identity}><strong>{row.name}</strong><small>{row.accountReference} · #{row.accountId}</small><small>{row.countryName || '—'}</small></div> },
     { key: 'contacts', label: text('Contact', 'Contact'), width: '12rem', minWidth: '12rem', priority: 2, render: row => <div className={styles.contacts}>{row.email ? <a href={`mailto:${row.email}`}>{row.email}</a> : <span className={styles.emptyBalance}>{text('No email', 'Aucun email')}</span>}{row.phone ? <a href={`tel:${row.phone}`}>{row.phone}</a> : <span className={styles.emptyBalance}>{text('No phone', 'Aucun téléphone')}</span>}</div> },
     { key: 'estimatedHoldingsUsd', label: text('Estimated holdings (USD)', 'Avoirs estimés (USD)'), width: '9rem', minWidth: '8rem', priority: 1, render: row => row.estimatedHoldingsUsd != null ? <strong className={styles.estimatedAmount}>{holdingAmount(row.estimatedHoldingsUsd, 'USD')}</strong> : <span className={styles.valuationNote}>{row.personalSavingCount + row.cryptoWalletCount > 0 ? text('Value unavailable', 'Valeur indisponible') : text('Group funds separate', 'Fonds du groupe séparés')}</span> },
@@ -58,9 +61,9 @@ export function CustomerHoldingsWorkspace() {
     { key: 'activeGroupMembershipCount', label: text('Active groups', 'Groupes actifs'), width: '5.5rem', priority: 2, render: row => <span className={styles.groupCount}>{row.activeGroupMembershipCount ?? '—'}</span> },
     { key: 'cryptoBalances', label: labels.CRYPTO, width: '14rem', minWidth: '14rem', priority: 1, render: row => <Balances values={row.cryptoBalances} /> },
     { key: 'actions', label: text('Details', 'Détails'), width: '7rem', priority: 0, render: row => <button type="button" className={`btn-neutral ${styles.viewButton}`} onClick={() => setSelected(row.accountId)}>{text('View customer', 'Voir le client')}</button> }
-  ];
+  ].filter(Boolean);
   async function exportContacts() {
-    if (exporting) return;
+    if (!canWrite || exporting) return;
     setExporting(true);setExportError('');
     try {
       const blob = await api.customerHoldings.exportContacts({ ...filters, sort });
@@ -75,7 +78,7 @@ export function CustomerHoldingsWorkspace() {
     <section className={styles.directory} aria-label={text('Customer directory', 'Répertoire des clients')}>
     <div className={styles.toolbar}>
       <div className={styles.filterActions}><button type="button" className="btn-neutral" aria-expanded={showFilters} aria-controls="customer-holdings-filters" onClick={() => setShowFilters(value => !value)}>{showFilters ? text('Hide filters', 'Masquer les filtres') : text('Show filters', 'Afficher les filtres')}{filterCount > 0 && <span className={styles.filterCount}>{filterCount}</span>}</button>{checkedIds.length > 0 && <span role="status" className={styles.selectionCount}>{checkedIds.length} {text('selected', 'sélectionnés')}</span>}</div>
-      <div className={styles.directoryActions}><button type="button" className="btn-neutral" onClick={() => setCampaignDialog({ audience: null })}>{text('Campaign history', 'Historique des campagnes')}</button><button type="button" className="btn-neutral" disabled={exporting || resource.loading || Boolean(resource.error)} onClick={exportContacts}>{exporting ? text('Exporting…', 'Export en cours…') : text('Export contacts (CSV)', 'Exporter les contacts (CSV)')}</button><button type="button" className="btn-primary" disabled={resource.loading || Boolean(resource.error) || !resource.data?.page.totalElements} onClick={() => setCampaignDialog({ audience: { ...filters, accountIds: checkedIds } })}>{checkedIds.length ? `${text('Email selected', 'Écrire à la sélection')} (${checkedIds.length})` : text('Email customers', 'Écrire aux clients')}</button></div>
+      {canWrite && <div className={styles.directoryActions}><button type="button" className="btn-neutral" onClick={() => setCampaignDialog({ audience: null })}>{text('Campaign history', 'Historique des campagnes')}</button><button type="button" className="btn-neutral" disabled={exporting || resource.loading || Boolean(resource.error)} onClick={exportContacts}>{exporting ? text('Exporting…', 'Export en cours…') : text('Export contacts (CSV)', 'Exporter les contacts (CSV)')}</button><button type="button" className="btn-primary" disabled={resource.loading || Boolean(resource.error) || !resource.data?.page.totalElements} onClick={() => setCampaignDialog({ audience: { ...filters, accountIds: checkedIds } })}>{checkedIds.length ? `${text('Email selected', 'Écrire à la sélection')} (${checkedIds.length})` : text('Email customers', 'Écrire aux clients')}</button></div>}
     </div>
     {showFilters && <form id="customer-holdings-filters" className={styles.filters} onSubmit={event => { event.preventDefault();setFilters({ kind: draft.kind, search: draft.search.trim() });setPage(0);setCheckedIds([]); }}>
       <label>{text('Holdings', 'Avoirs')}<select aria-label={text('Holdings', 'Avoirs')} value={draft.kind} onChange={event => setDraft(value => ({ ...value, kind: event.target.value }))}>{holdingKinds.map(key => <option key={key} value={key}>{labels[key]}</option>)}</select></label>
@@ -89,12 +92,13 @@ export function CustomerHoldingsWorkspace() {
     <PagedTable resource={resource} columns={columns} onPageChange={setPage} rowStyle={row => checkedIds.includes(row.accountId) ? { background: 'var(--accent-soft)' } : undefined} emptyLabel={text('No customers match these current holdings.', 'Aucun client ne correspond à ces avoirs actuels.')} />
     <details className={styles.balanceNote}><summary>{text('About these balances', 'À propos de ces soldes')}</summary><p>{text('Ordering uses estimated USD value of personal savings and crypto. Missing values appear last. Native balances and pending withdrawals remain separate; group funds belong to the group.', 'Le tri utilise la valeur estimée en USD des épargnes personnelles et cryptos. Les valeurs indisponibles sont placées à la fin. Les soldes natifs et retraits en attente restent séparés ; les fonds des groupes appartiennent au groupe.')}</p></details>
     </section>
-    {campaignDialog && <CustomerEmailCampaignDialog audience={campaignDialog.audience} onClose={() => setCampaignDialog(null)} />}
-    {selected != null && <CustomerHoldingsDetail key={selected} accountId={selected} onEmail={id => { setSelected(null);setCampaignDialog({ audience: { kind: 'ALL', accountIds: [id] } }); }} onClose={() => setSelected(null)} />}
+    {canWrite && campaignDialog && <CustomerEmailCampaignDialog audience={campaignDialog.audience} onClose={() => setCampaignDialog(null)} />}
+    {selected != null && <CustomerHoldingsDetail key={selected} accountId={selected} onEmail={canWrite && (id => { setSelected(null);setCampaignDialog({ audience: { kind: 'ALL', accountIds: [id] } }); })} onClose={() => setSelected(null)} />}
   </main>;
 }
 
 export function CustomerHoldingsDetail({ accountId, onClose, onEmail }) {
+  const openRecords = canOpenCustomerRecords(useAuth());
   const text = useText();
   const [section, setSection] = useState(null), [record, setRecord] = useState(null);
   const load = useCallback(async signal => { const result = await api.customerHoldings.get(accountId, { signal }); if (result?.accountId !== accountId) throw new Error('The customer could not be confirmed. Refresh to retry.'); return result; }, [accountId]);
@@ -103,7 +107,7 @@ export function CustomerHoldingsDetail({ accountId, onClose, onEmail }) {
   return <ContentModal title={text('Customer holdings', 'Avoirs du client')} width="min(1200px, 96vw)" onClose={onClose} closeLabel={text('Close', 'Fermer')}>
     {record ? <HoldingRecord key={`${record.kind}:${record.position.id}`} record={record} onBack={() => setRecord(null)} /> : <>
       <ReadState resource={customer} />
-      {customer.data && <><div className={styles.customerHeader}><div><h3>{customer.data.name}</h3><p>{customer.data.accountReference} · #{customer.data.accountId}</p></div><div className={styles.directoryActions}><Link className="btn-neutral" href={`/dashboard/accounts/accounts/${accountId}`}>{text('Full account details', 'Détails complets du compte')}</Link>{onEmail && <button type="button" className="btn-primary" onClick={() => onEmail(accountId)}>{text('Email this customer', 'Envoyer un email à ce client')}</button>}</div></div>
+      {customer.data && <><div className={styles.customerHeader}><div><h3>{customer.data.name}</h3><p>{customer.data.accountReference} · #{customer.data.accountId}</p></div><div className={styles.directoryActions}>{openRecords && <Link className="btn-neutral" href={`/dashboard/accounts/accounts/${accountId}`}>{text('Full account details', 'Détails complets du compte')}</Link>}{onEmail && <button type="button" className="btn-primary" onClick={() => onEmail(accountId)}>{text('Email this customer', 'Envoyer un email à ce client')}</button>}</div></div>
         <dl className={styles.customerFacts}>
           <div><dt>{text('Email', 'Email')}</dt><dd>{customer.data.email ? <a href={`mailto:${customer.data.email}`}>{customer.data.email}</a> : '—'}</dd></div>
           <div><dt>{text('Phone', 'Téléphone')}</dt><dd>{customer.data.phone ? <a href={`tel:${customer.data.phone}`}>{customer.data.phone}</a> : '—'}</dd></div>
@@ -119,6 +123,7 @@ export function CustomerHoldingsDetail({ accountId, onClose, onEmail }) {
 }
 
 export function HoldingPositions({ accountId, section, onRecord }) {
+  const openRecords = canOpenCustomerRecords(useAuth());
   const text = useText(), [page, setPage] = useState(0);
   const load = useCallback(async signal => holdingsPage(await api.customerHoldings[section](accountId, { page, size: 20 }, { signal })), [accountId, section, page]);
   const resource = useRead(JSON.stringify([accountId, section, page]), load);
@@ -134,7 +139,7 @@ export function HoldingPositions({ accountId, section, onRecord }) {
     { key: 'role', label: text('Member role', 'Rôle du membre') }, { key: 'groupStatus', label: text('Group status', 'Statut du groupe') },
     { key: 'contributionAmount', label: text('Contribution', 'Cotisation'), render: row => `${holdingAmount(row.contributionAmount, row.currency)} · ${row.frequency}` },
     { key: 'joinedAt', label: text('Joined', 'Adhésion'), render: row => when(row.joinedAt) },
-    { key: 'actions', label: text('Details', 'Détails'), render: row => <Link className="btn-neutral" href={`/dashboard/savings/groups/${row.groupId}`}>{text('Full group details', 'Détails complets du groupe')}</Link> }
+    ...(openRecords ? [{ key: 'actions', label: text('Details', 'Détails'), render: row => <Link className="btn-neutral" href={`/dashboard/savings/groups/${row.groupId}`}>{text('Full group details', 'Détails complets du groupe')}</Link> }] : [])
   ] : [
     { key: 'productName', label: text('Asset', 'Actif'), priority: 0, render: row => <div className={styles.identity}><strong>{row.productName || row.currency || text('Unknown asset', 'Actif inconnu')}</strong><small>{row.productNetworkName} · #{row.id}</small></div> },
     { key: 'networkName', label: text('Network', 'Réseau') },

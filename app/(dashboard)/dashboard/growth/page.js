@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
-import { growthAccess, withSignal, withoutCriterion, intentStore, reportMonths, hasAppReturn } from '@/lib/growth';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
+import { withSignal, withoutCriterion, intentStore, reportMonths, hasAppReturn } from '@/lib/growth';
 import { GrowthNavigation } from './GrowthNavigation';
 import { useGrowth, useRead, growth, ReadState, FilterSummary, downloadCsv } from './shared';
 import { Filters } from './Filters';
@@ -49,8 +50,8 @@ function Workspace({ actor }) {
     }
   }, []);
   const [decisionRevision, refreshDecisions] = useState(0);
-  const followUps = view === 'followUps' && actor.review;
-  const automation = view === 'automation' && actor.review;
+  const followUps = view === 'followUps';
+  const automation = view === 'automation';
   const returning = view === 'appReturn' && hasAppReturn(catalog.data);
   const weekly = view === 'weekly';
   const experiment = view === 'experiment';
@@ -79,10 +80,11 @@ function Workspace({ actor }) {
   const overview = view === 'overview' || (weekly && !!diagnostics.error);
   const company = !weekly || !!diagnostics.error;
   const filtered = Object.keys(filter).length > 0;
-  const users = view === 'users';
+  const users = actor.write && view === 'users';
   const audience = view === 'audience' || view === 'draft' || users;
   const readiness = useReadiness(automation || returning || audience || experiment || view === 'campaigns');
   const userExportAvailable =
+    actor.write &&
     catalog.data?.modes?.includes('USER_CSV') &&
     catalog.data.exportFields?.length > 0 &&
     Array.isArray(catalog.data.defaultExportFields);
@@ -135,6 +137,7 @@ function Workspace({ actor }) {
       <header className={s.between}>
         <div className={s.pageTitle}>
           <h1>{t('Growth Analysis', 'Analyse de la croissance')}</h1>
+          {!actor.write && <small>{t('Read only', 'Lecture seule')}</small>}
         </div>
         {(showReports || datedView) && (
           <div className={s.row}>
@@ -214,7 +217,6 @@ function Workspace({ actor }) {
         customDates={!!range}
         ideas={report?.ideas.length}
         appReturn={hasAppReturn(catalog.data)}
-        review={actor.review}
       />
       <div className={s.stack} role="tabpanel" aria-labelledby={'growth-' + activeTab} id="growth-panel">
         {weekly && <WeeklyDecisions key={decisionRevision} filter={filter} period={period} />}
@@ -319,11 +321,11 @@ function Workspace({ actor }) {
           />
         )}
         {returning ? (
-          <AppReturn catalog={catalog.data} readiness={readiness} intent={intent} onCreated={created} />
+          <AppReturn canWrite={actor.write} catalog={catalog.data} readiness={readiness} intent={intent} onCreated={created} />
         ) : followUps ? (
-          <FollowUps intent={intent} catalog={catalog} />
+          <FollowUps canWrite={actor.write} intent={intent} catalog={catalog} />
         ) : automation ? (
-          <Automation intent={intent} catalog={catalog.data} health={readiness} />
+          <Automation canWrite={actor.write} intent={intent} catalog={catalog.data} health={readiness} />
         ) : journeys ? (
           <Journeys range={period} catalog={catalog.data} markets={report?.markets} showReport={() => setView('overview')} />
         ) : weekly && !company ? (
@@ -353,7 +355,7 @@ function Workspace({ actor }) {
             openExport={userExportAvailable ? () => openExport() : null}
             catalog={catalog.data}
             refreshCatalog={catalog.retry}
-            create={() => setView('draft')}
+            create={actor.write ? () => setView('draft') : null}
           />
         ) : users && userExportAvailable ? (
           <UserExport
@@ -370,8 +372,8 @@ function Workspace({ actor }) {
             openExport={userExportAvailable ? openExport : null}
             query={query}
             settings={catalog}
-            writing={view === 'draft'}
-            write={() => setView('draft')}
+            writing={actor.write && view === 'draft'}
+            write={actor.write ? () => setView('draft') : null}
             apply={apply}
             editFilter={() => setEditing(true)}
             back={() => setView('campaigns')}
@@ -451,7 +453,7 @@ function HistoryLength({ months, setMonths }) {
 export default function GrowthPage() {
   const { session, adminProfile } = useAuth();
   const { t } = useGrowth();
-  const actor = growthAccess(session, adminProfile);
-  if (!actor.read) return <p role="alert">{t('Super Admin access required.', 'Accès réservé aux super administrateurs.')}</p>;
-  return <Workspace key={actor.id} actor={actor} />;
+  const actor = dashboardAccess({ session, adminProfile });
+  if (!actor.read) return <p role="alert">{t('Dashboard access required.', 'Accès au tableau de bord requis.')}</p>;
+  return <Workspace key={actor.id + '/' + actor.write} actor={{ ...actor, review: actor.write }} />;
 }

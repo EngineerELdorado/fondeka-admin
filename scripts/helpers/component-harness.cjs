@@ -4,9 +4,11 @@ const { transform } = require('next/dist/build/swc');
 
 async function compileComponent(filename) {
   const { code } = await transform(readFileSync(filename, 'utf8'), { filename, jsc: { parser: { syntax: 'ecmascript', jsx: true }, target: 'es2020', transform: { react: { runtime: 'automatic' } } }, module: { type: 'commonjs' } });
+  const shared = code.includes('@/lib/dashboard-access.mjs')
+    ? { '@/lib/dashboard-access.mjs': await import('../../lib/dashboard-access.mjs') } : {};
   return (react, modules = {}) => {
     const module = { exports: {} };
-    new Function('require', 'module', 'exports', code)((name) => name === 'react' ? react : modules[name] || require(name), module, module.exports);
+    new Function('require', 'module', 'exports', code)((name) => name === 'react' ? react : modules[name] || shared[name] || require(name), module, module.exports);
     return module.exports;
   };
 }
@@ -61,4 +63,10 @@ async function mountComponent(filename, { props, modules = {}, exportName = 'def
     unmount() { slots.forEach((slot) => slot?.cleanup?.()); }
   };
 }
-module.exports = { mountComponent, compileComponent };
+function dashboardAuth(profile) {
+  return {
+    adminProfile: profile && { reportAccess: { restricted: false }, ...profile },
+    session: { tokens: { accessToken: { payload: { 'cognito:groups': [profile?.role] } } } }
+  };
+}
+module.exports = { mountComponent, compileComponent, dashboardAuth };

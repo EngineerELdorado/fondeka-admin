@@ -1,3 +1,4 @@
+const { dashboardAuth } = require('./helpers/component-harness.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
@@ -5,7 +6,7 @@ const reportAccessHelpers = import('data:text/javascript;base64,' + Buffer.from(
 const { mountComponent } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 
-test('Growth Analysis is Super Admin only while Reports expands for both admin roles and marks the selected report', async t => {
+test('All dashboard roles can open Growth and financial reports while unrelated tools stay restricted', async t => {
   const refreshSession = async () => {};
   for (const role of ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER']) {
     const view = await mountComponent(path.join(root, 'app/(dashboard)/dashboard/layout.js'), {
@@ -27,19 +28,19 @@ test('Growth Analysis is Super Admin only while Reports expands for both admin r
         './navigation.module.css': { __esModule: true, default: {} }
       }
     }); t.after(() => view.unmount()); await view.flush();
-    assert.equal(view.nodes().some(node => node.props.href === '/dashboard/growth'), role === 'SUPER_ADMIN', role);
+    assert.equal(view.nodes().some(node => node.props.href === '/dashboard/growth'), role !== 'CUSTOMER', role);
     const search = view.nodes().find(node => node.props.type === 'search');
-    assert.equal(Boolean(search), role !== 'STAFF');
-    const allowed = ['ADMIN', 'SUPER_ADMIN'].includes(role);
+    assert.ok(search);
+    const allowed = role !== 'CUSTOMER';
     const toggle = () => view.nodes().find(node => node.props['aria-controls'] === 'reports-submenu');
     assert.equal(Boolean(toggle()), allowed, role);
     const links = () => view.nodes().filter(node => node.type === 'a' && node.props.href?.startsWith('/dashboard/reports/'));
     if (search) {
       const filter = async value => { search.props.onChange({ target: { value } }); await view.flush(); };
       await filter('Growth');
-      assert.equal(view.nodes().some(node => node.props.href === '/dashboard/growth'), role === 'SUPER_ADMIN');
+      assert.equal(view.nodes().some(node => node.props.href === '/dashboard/growth'), role !== 'CUSTOMER');
       await filter('ENTREPRISES verification');
-      assert.equal(view.nodes().some(node => node.props.href === '/dashboard/businesses/verification'), allowed);
+      assert.equal(view.nodes().some(node => node.props.href === '/dashboard/businesses/verification'), ['ADMIN', 'SUPER_ADMIN'].includes(role));
       await filter('expenses');
       assert.equal(links().length, allowed ? 1 : 0);
       await filter('no-such-tool');
@@ -52,6 +53,23 @@ test('Growth Analysis is Super Admin only while Reports expands for both admin r
     assert.equal(links().find(link => link.props.href === '/dashboard/reports/expenses').props['aria-current'], 'page');
     toggle().props.onClick(); await view.flush(); assert.equal(links().length, 0);
     toggle().props.onClick(); await view.flush(); assert.equal(links().length, 4);
+    if (role === 'STAFF') {
+      for (const [section, paths] of [
+        ['payments', ['payout-refund-audits', 'provider-investigations']],
+        ['banking', ['customer-holdings']],
+        ['business', ['resellers']]
+      ]) {
+        view.nodes().find(node => node.props['aria-controls'] === section + '-submenu').props.onClick();
+        await view.flush();
+        for (const path of paths) assert.ok(view.nodes().some(node => node.props.href === '/dashboard/' + path));
+      }
+      assert.ok(!view.nodes().some(node => node.props.href === '/dashboard/payout-failover'));
+      view.nodes().find(node => node.props['aria-controls'] === 'finance-submenu').props.onClick();
+      await view.flush();
+      assert.deepEqual(view.nodes().filter(node => node.type === 'a' && ['/dashboard/expenses', '/dashboard/assets', '/dashboard/liquidity'].includes(node.props.href)).length, 3);
+      assert.ok(!view.nodes().some(node => node.props.href === '/dashboard/fees/fee-configs'));
+      continue;
+    }
     view.nodes().find(node => node.props['aria-controls'] === 'payments-submenu').props.onClick();
     await view.flush();
     assert.equal(toggle().props['aria-expanded'], false);
@@ -61,17 +79,17 @@ test('Growth Analysis is Super Admin only while Reports expands for both admin r
 });
 
 test('dedicated report pages reuse the matching export flow, localize labels and deny other roles', async t => {
-  for (const kind of ['revenue', 'expenses', 'assets']) for (const role of ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF']) {
+  for (const kind of ['revenue', 'expenses', 'assets']) for (const role of ['ADMIN', 'SUPER_ADMIN', 'ASSISTANT', 'STAFF', 'CUSTOMER']) {
     const view = await mountComponent(path.join(root, 'components/ReportsPage.js'), { props: { kind }, modules: {
       'next/link': { __esModule: true, default: 'a' },
-      '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: { id: 1, role } }) },
+      '@/contexts/AuthContext': { useAuth: () => dashboardAuth({ id: 1, role }) },
       '@/contexts/LocaleContext': { useLocale: () => ({ locale: 'fr' }) },
       '@/components/RevenueReportExport': { __esModule: true, default: 'revenue-export' },
       '@/components/ExpenseReportExport': { __esModule: true, default: 'expense-export' },
       '@/components/AssetReportExport': { __esModule: true, default: 'asset-export' }
     } }); t.after(() => view.unmount());
     const exports = view.nodes().filter(node => ['revenue-export', 'expense-export', 'asset-export'].includes(node.type));
-    if (['ADMIN', 'SUPER_ADMIN'].includes(role)) {
+    if (role !== 'CUSTOMER') {
       assert.deepEqual(exports.map(node => node.type), [kind === 'revenue' ? 'revenue-export' : kind === 'assets' ? 'asset-export' : 'expense-export']);
       assert.match(view.text(), kind === 'revenue' ? /Rapports de revenus/ : kind === 'assets' ? /Rapports de valorisation des actifs/ : /Rapports de dépenses/);
       if (kind === 'assets') assert.ok(view.nodes().some(node => node.props.href === '/dashboard/assets'));

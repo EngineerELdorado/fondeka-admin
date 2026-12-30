@@ -54,6 +54,7 @@ test('app return starts with prior customers and allows a reviewed draft at zero
   const ui = await mountComponent(path.resolve(__dirname, '../app/(dashboard)/dashboard/growth/AppReturn.js'), {
     exportName: 'AppReturn',
     props: {
+      canWrite: true,
       catalog,
       intent: async (method, plan) => {
         saved = plan;
@@ -314,6 +315,7 @@ test('changing markets, product, language and channels cancels old counts and pr
   const ui = await mountComponent(path.join(folder, 'AppReturn.js'), {
     exportName: 'AppReturn',
     props: {
+      canWrite: true,
       catalog: { ...catalog, enabled: ['PUSH', 'SMS', 'WHATSAPP'] },
       intent: intentStore(() => 'key'),
       onCreated: (id) => assert.equal(id, 'draft')

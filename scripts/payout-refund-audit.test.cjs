@@ -5,10 +5,16 @@ const path = require('node:path');
 const load = (file, suffix = '') => { let source = readFileSync(path.join(__dirname, '..', file), 'utf8'); if (file === 'lib/payout-refund-audit.js') source = source.replace("'./date-filters'", JSON.stringify('data:text/javascript;base64,' + Buffer.from(readFileSync(path.join(__dirname, '../lib/date-filters.js'), 'utf8')).toString('base64'))); return import('data:text/javascript;base64,' + Buffer.from(source).toString('base64') + '#' + suffix); };
 const helpers = load('lib/payout-refund-audit.js');
 
-test('audit roles exclude assistants and customers', async () => {
-  const h = await helpers;
-  for (const group of ['ADMIN', 'SUPER_ADMIN']) assert.equal(h.canReadRefundAudit({ tokens: { accessToken: { payload: { 'cognito:groups': [group] } } } }), true);
-  for (const group of ['ASSISTANT', 'CUSTOMER', '']) assert.equal(h.canReadRefundAudit({ tokens: { idToken: { payload: { groups: group } } } }), false);
+test('report readers never inherit recovery controls or contact exports', async () => {
+  const { refundAccess } = await import('../lib/dashboard-access.mjs');
+  const { dashboardAuth } = require('./helpers/component-harness.cjs');
+  for (const role of ['STAFF', 'ASSISTANT', 'ADMIN', 'SUPER_ADMIN', 'CUSTOMER']) {
+    const auth = dashboardAuth({ id: 1, role });
+    assert.deepEqual(refundAccess(auth), { read: role !== 'CUSTOMER', write: role === 'SUPER_ADMIN', recovery: ['SUPER_ADMIN', 'ADMIN'].includes(role) });
+    auth.adminProfile.reportAccess.restricted = true;
+    assert.deepEqual(refundAccess(auth), { read: false, write: false, recovery: false });
+  }
+  assert.doesNotMatch((await helpers).auditCsv([{ accountId: 7, reference: 'TX123' }]), /Email/);
 });
 test('scope uses whole UTC days, nullable defaults and validated account IDs', async () => {
   const h = await helpers;

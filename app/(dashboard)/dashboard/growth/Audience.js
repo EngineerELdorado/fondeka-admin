@@ -460,12 +460,12 @@ export function Audience({
                 </b>
                 <small>{t('Products & markets', 'Produits et marchés')}</small>
               </button>
-              <button type="button" className={s.choice} onClick={write}>
+              {write && <button type="button" className={s.choice} onClick={write}>
                 <b>
                   {t('Write draft', 'Rédiger')} <span aria-hidden>→</span>
                 </b>
                 <small>{t('Campaign for review', 'Campagne à valider')}</small>
-              </button>
+              </button>}
               {openExport && (
                 <button type="button" className={s.choice} onClick={() => openExport({ topic, locale })}>
                   <b>

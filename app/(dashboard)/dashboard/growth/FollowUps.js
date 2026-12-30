@@ -180,7 +180,7 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
           </div>
           <div className={s.row}>
             <MessagePreview plan={plan} starts={stages.map((stage) => stage.opens)} />
-            {decisions.map((key) => (
+            {decide && decisions.map((key) => (
               <button
                 key={key}
                 type="button"
@@ -218,7 +218,7 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
               {readiness === 'DAILY_LIMIT' && (
                 <small>{t('Refresh the preview another day.', 'Actualisez l’aperçu un autre jour.')}</small>
               )}
-              {state === 'RUNNING' && !step.automatic && (
+              {decide && state === 'RUNNING' && !step.automatic && (
                 <button
                   className="btn-primary"
                   type="button"
@@ -312,7 +312,7 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
             )}
           </details>
         )}
-        {confirm && (
+        {decide && confirm && (
           <Dialog compact busy={busy} close={close} heading={t(...operations[confirm])}>
             {confirm === 'QUEUE' ? (
               <BatchPreview {...{ data, busy, decide, close, refresh, error }} />
@@ -408,7 +408,7 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
   );
 }
 
-export function FollowUps({ intent, catalog }) {
+export function FollowUps({ canWrite, intent, catalog }) {
   const { t, label, n, action } = useGrowth();
   const [page, setPage] = useState(0);
   const [selected, select] = useState(null);
@@ -428,7 +428,7 @@ export function FollowUps({ intent, catalog }) {
     setNotice('');
   }
   async function submit(input) {
-    if (pending.current) return;
+    if (!canWrite || pending.current) return;
     pending.current = true;
     setBusy(true);
     setError('');
@@ -501,7 +501,7 @@ export function FollowUps({ intent, catalog }) {
             )}
             <div className={s.row}>
               {!selected && <DownloadExamples />}
-              {selected && ['DRAFT', 'PAUSED'].includes(details.data?.row.state) && (
+              {canWrite && selected && ['DRAFT', 'PAUSED'].includes(details.data?.row.state) && (
                 <button
                   type="button"
                   className="btn-neutral"
@@ -528,14 +528,14 @@ export function FollowUps({ intent, catalog }) {
                   {t('Refresh', 'Actualiser')}
                 </button>
               )}
-              <button
+              {canWrite && (<button
                 type="button"
                 className="btn-primary"
                 disabled={busy || !catalog.data || !list.data}
                 onClick={() => open(null, true)}
               >
                 {t('New plan', 'Nouveau plan')}
-              </button>
+              </button>)}
             </div>
           </div>
           {catalog.error && <ReadState query={catalog} />}
@@ -608,7 +608,7 @@ export function FollowUps({ intent, catalog }) {
           {error && <p role="alert">{error}</p>}
         </section>
       )}
-      {editing && catalog.data && (
+      {canWrite && editing && catalog.data && (
         <FollowUpEditor
           catalog={catalog.data}
           draft={editing.plan}
@@ -629,7 +629,7 @@ export function FollowUps({ intent, catalog }) {
             key={selected}
             products={catalog.data?.billProducts}
             data={details.data}
-            decide={submit}
+            decide={canWrite ? submit : null}
             busy={busy}
             refresh={details.retry}
             error={error}

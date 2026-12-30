@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { api } from '@/lib/api';
-import { resellerPermissions } from '@/lib/resellers';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { analyticsDefaults, analyticsFilters, analyticsRanking, ANALYTICS_RANKINGS, readAnalyticsOptions, readAnalyticsResult } from '@/lib/reseller-analytics';
 import { Card, Alert } from './Common';
 import { AnalyticsStatus, MetricCards, PeriodStamp, useAnalyticsResource } from './AnalyticsCommon';
@@ -13,11 +13,11 @@ import AnalyticsDetail from './AnalyticsDetail';
 import styles from './analytics.module.css';
 
 export default function ResellerAnalyticsPanel({ onManage }) {
-  const { session } = useAuth(), { canRead } = resellerPermissions(session);
+  const auth = useAuth(), { session } = auth, { read: canRead } = dashboardAccess(auth);
   const subject = session?.tokens?.accessToken?.payload?.sub || session?.tokens?.idToken?.payload?.sub || '';
   const load = useCallback(async signal => readAnalyticsOptions(await api.resellers.analytics.options(signal)), []);
   const resource = useAnalyticsResource('options', load, canRead);
-  if (!canRead) return <Alert>Permission denied. Reseller analytics requires Admin or Super Admin access.</Alert>;
+  if (!canRead) return <Alert>Permission denied. Staff access is required for reseller analytics.</Alert>;
   return <div className={styles.workspace}><AnalyticsStatus resource={resource} />{resource.data && <AnalyticsWorkspace key={subject} options={resource.data} onManage={onManage} />}</div>;
 }
 
@@ -51,6 +51,6 @@ export function AnalyticsWorkspace({ options, onManage }) {
       <small className={styles.muted}>Cards cover the complete filtered directory. Each read has its own snapshot; a later table read may include newer activity. These metrics do not measure a reseller’s retail markup or profit.</small>
     </Card>
     <details className="card"><summary style={{ cursor: 'pointer' }}>Accounting & attribution basis</summary><p className={styles.muted}>Recognized sales are completed, unrefunded reseller-program purchases. Net revenue is platform revenue less captured referral and reseller costs; company expenses are separate. USD uses captured transaction values, without today’s exchange rates. Historical sales follow captured routing, with legacy reward snapshots as a fallback.</p></details>
-    {selected != null && <AnalyticsDetail key={`${selected}:${JSON.stringify(filters)}`} accountId={selected} filters={filters} options={options} onClose={() => setSelected(null)} onManage={accountId => { setSelected(null); onManage(accountId); }} />}
+    {selected != null && <AnalyticsDetail key={`${selected}:${JSON.stringify(filters)}`} accountId={selected} filters={filters} options={options} onClose={() => setSelected(null)} onManage={onManage && (accountId => { setSelected(null); onManage(accountId); })} />}
   </div>;
 }

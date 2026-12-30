@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import RevenueReportExport from '@/components/RevenueReportExport';
@@ -8,10 +9,10 @@ import ExpenseReportExport from '@/components/ExpenseReportExport';
 import AssetReportExport from '@/components/AssetReportExport';
 
 export default function ReportsPage({ kind }) {
-  const { adminProfile } = useAuth();
+  const { read: canExport, id } = dashboardAccess(useAuth());
   const { locale } = useLocale();
   const text = (en, fr) => locale === 'fr' ? fr : en;
-  if (!['ADMIN', 'SUPER_ADMIN'].includes(adminProfile?.role)) {
+  if (!canExport) {
     return <p role="alert">{text('Admin access is required.', 'Un accès administrateur est nécessaire.')}</p>;
   }
   const revenue = kind === 'revenue';
@@ -26,7 +27,7 @@ export default function ReportsPage({ kind }) {
         : text('Export recorded actual expenses or compare budget and actual amounts, for complete calendar months in one currency.', 'Exportez les dépenses réalisées ou comparez le budget et le réalisé, pour des mois calendaires complets dans une seule devise.')}</p>
       {revenue ? <RevenueReportExport /> : assets ? <AssetReportExport /> : <ExpenseReportExport />}
       <p style={{ margin: 0, color: 'var(--muted)', lineHeight: 1.6 }}>{text('Return here to recover an interrupted request or check an export that is still being prepared.', 'Revenez ici pour reprendre une demande interrompue ou vérifier un export en cours de préparation.')}</p>
-      {assets ? <Link href="/dashboard/assets">{text('Manage the asset register →', 'Gérer le registre des actifs →')}</Link> : !revenue && <Link href="/dashboard/expenses">{text('Manage expenses →', 'Gérer les dépenses →')}</Link>}
+      {assets ? <Link href="/dashboard/assets">{text('View the asset register →', 'Voir le registre des actifs →')}</Link> : !revenue && <Link href="/dashboard/expenses">{text('View expenses →', 'Voir les dépenses →')}</Link>}
     </section> : <nav aria-label={title} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))', gap: '1rem' }}>
       <Link className="card" href="/dashboard/reports/profitability">{text('Company health: net revenue vs expenses →', 'Santé financière : revenus nets et dépenses →')}</Link>
       <Link className="card" href="/dashboard/reports/revenue">{text('Revenue reports →', 'Rapports de revenus →')}</Link>

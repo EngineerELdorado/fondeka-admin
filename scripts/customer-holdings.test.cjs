@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { readFileSync } = require('node:fs');
-const { mountComponent, compileComponent } = require('./helpers/component-harness.cjs');
+const { mountComponent, compileComponent, dashboardAuth } = require('./helpers/component-harness.cjs');
 const root = path.join(__dirname, '..');
 const load = name => import(`data:text/javascript;base64,${Buffer.from(readFileSync(path.join(root, name), 'utf8')).toString('base64')}`);
 const page = (content, number = 0, total = content.length) => ({ content, page: { number, size: 20, totalElements: total, totalPages: Math.ceil(total / 20) } });
@@ -12,7 +12,7 @@ const saving = { id: 11, name: 'Main saving', reference: 'S-11', principalBalanc
 const crypto = { id: 41, productName: 'Bitcoin', currency: 'BTC', balance: '0.000000000000000001', networkName: 'BITCOIN' };
 const group = { groupId: 21, memberId: 31, name: 'Current group', reference: 'G-21', type: 'LIKELEMBA', role: 'MEMBER', groupStatus: 'ACTIVE', contributionAmount: '10.00', currency: 'USD', frequency: 'MONTHLY' };
 const textOf = node => Array.isArray(node) ? node.map(textOf).join('') : node && typeof node === 'object' && node.props ? textOf(node.props.children) : node == null || typeof node === 'boolean' ? '' : String(node);
-async function fixture(t, { exportName = 'CustomerHoldingsWorkspace', props = {}, handlers = {}, role = 'ADMIN', review = false, locale = 'en' } = {}) {
+async function fixture(t, { exportName = 'CustomerHoldingsWorkspace', props = {}, handlers = {}, role = 'SUPER_ADMIN', review = false, locale = 'en' } = {}) {
   const calls = [], defaults = {
     list: query => page([customer], query.page, 41), get: () => customer,
     savings: (_id, query) => page([saving], query.page, 41), groups: (_id, query) => page([group], query.page), crypto: (_id, query) => page([crypto], query.page),
@@ -27,7 +27,7 @@ async function fixture(t, { exportName = 'CustomerHoldingsWorkspace', props = {}
   const common = await compileComponent(path.join(root, 'lib/use-admin-resource.js'));
   const view = await mountComponent(path.join(root, 'components/holdings/CustomerHoldings.js'), { exportName, props, modules: hooks => ({
     '@/lib/api': { api: { customerHoldings: methods } }, '@/lib/use-admin-resource': common(hooks), './CustomerEmailCampaigns': { __esModule: true, default: 'email-campaign-dialog' }, '@/lib/customer-holdings': h,
-    '@/contexts/AuthContext': { useAuth: () => ({ adminProfile: { id: 1, role }, enableRegulatorMode: review }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale }) },
+    '@/contexts/AuthContext': { useAuth: () => ({ ...dashboardAuth({ id: 1, role }), enableRegulatorMode: review }) }, '@/contexts/LocaleContext': { useLocale: () => ({ locale }) },
     'next/link': { __esModule: true, default: 'a' }, '@/components/DataTable': { DataTable: 'data-table' }, '@/components/ContentModal': { ContentModal: 'modal' },
     './holdings.module.css': { __esModule: true, default: new Proxy({}, { get: (_v, key) => key }) }
   }) });
@@ -195,8 +195,24 @@ test('customer holdings navigation is reachable from savings, crypto and the adm
   const presentation = await load('lib/regulator-presentation.js');assert.equal(presentation.isRegulatorRestrictedRoute('/dashboard/customer-holdings'), true);
 });
 
+test('all staff can open holdings and inspect positions, only Super Admins can choose recipients or export contacts', async t => {
+  for (const role of ['STAFF', 'ASSISTANT', 'ADMIN', 'SUPER_ADMIN']) {
+    const page = await fixture(t, { role, exportName: 'default' });
+    assert.ok(page.view.nodes().some(n => n.type?.name === 'CustomerHoldingsWorkspace'));
+    const f = await fixture(t, { role });
+    assert.equal(f.paged().resource.data.content[0].accountId, 7);
+    assert.equal(f.paged().columns.some(row => row.key === 'selected'), role === 'SUPER_ADMIN');
+    assert.equal(f.view.text().includes('Export contacts'), role === 'SUPER_ADMIN');
+    assert.equal(f.view.text().includes('Email customers'), role === 'SUPER_ADMIN');
+    f.paged().columns.find(row => row.key === 'actions').render(customer).props.onClick();
+    await f.view.flush();
+    const details = f.view.nodes().find(n => n.type?.name === 'CustomerHoldingsDetail');
+    assert.equal(typeof details.props.onEmail === 'function', role === 'SUPER_ADMIN');
+  }
+});
+
 test('restricted roles and Review mode never fetch the financial contact directory; French labels are present', async t => {
-  for (const options of [{ role: 'ASSISTANT' }, { role: 'CUSTOMER' }, { role: 'ADMIN', review: true }]) {
+  for (const options of [{ role: 'CUSTOMER' }, { role: 'ADMIN', review: true }]) {
     const f = await fixture(t, { exportName: 'default', ...options });assert.deepEqual(f.calls, []);assert.doesNotMatch(f.view.text(), /alice@test/);
   }
   const f = await fixture(t, { locale: 'fr' });assert.match(f.view.text(), /Clients avec épargne ou cryptos/);assert.match(f.view.text(), /Exporter les contacts \(CSV\)/);

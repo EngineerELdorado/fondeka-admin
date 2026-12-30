@@ -3,15 +3,15 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
+import { refundAccess } from '@/lib/dashboard-access.mjs';
 import { api } from '@/lib/api';
 import { DataTable } from '@/components/DataTable';
 import { RecoveryAccountDialog, RecoveryMoney } from '@/components/RefundRecoveryDialog';
-import { canReadRefundAudit } from '@/lib/payout-refund-audit';
 import styles from '../page.module.css';
 
 export default function RestrictedAccountsPage() {
-  const { session, enableRegulatorMode } = useAuth();
-  const visible = canReadRefundAudit(session) && enableRegulatorMode === false;
+  const auth = useAuth(), { session, enableRegulatorMode } = auth;
+  const visible = refundAccess(auth).recovery && enableRegulatorMode === false;
   const identity = session?.tokens?.accessToken?.payload?.sub || session?.tokens?.idToken?.payload?.sub || '';
   const [query, setQuery] = useState(''), [draft, setDraft] = useState(''), [page, setPage] = useState(0), [reload, setReload] = useState(0);
   const [result, setResult] = useState(null), [error, setError] = useState(''), [selected, setSelected] = useState(null), [loading, setLoading] = useState(false);

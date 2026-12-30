@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { useAdminResource } from '@/lib/use-admin-resource';
-import { growthAccess } from '@/lib/growth';
+import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { initialForm, kinds, products, activities, savedRules, targetingSummary } from '@/lib/service-notices';
 import { Compose, Messages, PushPreview } from './Compose';
 import { useReviewCatalogs } from './Targeting';
@@ -273,7 +273,7 @@ export function Workspace() {
 export default function ServiceNoticesPage() {
   const { session, adminProfile } = useAuth();
   const { t } = useLabels();
-  const actor = growthAccess(session, adminProfile);
-  if (!actor.read) return <p role="alert">{t('Super Admin access required.', 'Accès réservé aux super administrateurs.')}</p>;
+  const actor = dashboardAccess({ session, adminProfile });
+  if (!actor.write) return <p role="alert">{t('Super Admin access required.', 'Accès réservé aux super administrateurs.')}</p>;
   return <Workspace key={actor.id} />;
 }

@@ -106,7 +106,7 @@ function PublicInvitation({ locale, theme, home }) {
   );
 }
 
-export function AppReturn({ catalog, readiness, intent, onCreated }) {
+export function AppReturn({ canWrite, catalog, readiness, intent, onCreated }) {
   const { t, n, label, date, locale: ui } = useGrowth();
   const levels = catalog.appReturnPriorities;
   const [filter, setFilter] = useState({});
@@ -152,7 +152,7 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
 
   async function save(event) {
     event.preventDefault();
-    if (lock.current || !ready) return;
+    if (!canWrite || lock.current || !ready) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -280,7 +280,7 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
               {t('First eligible channel only', 'Premier canal éligible uniquement')}
             </small>
             {deliveryOff && (
-              <b role="status">{t('Delivery off · Drafts only', 'Envoi désactivé · Brouillons uniquement')}</b>
+              <b role="status">{canWrite ? t('Delivery off · Drafts only', 'Envoi désactivé · Brouillons uniquement') : t('Delivery off', 'Envoi désactivé')}</b>
             )}
           </div>
         </section>
@@ -378,14 +378,14 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
               {noReach && (
                 <div className={s.note}>
                   <p role="status">
-                    {!publicHome
+                    {!canWrite || !publicHome
                       ? t('No eligible invitations yet.', 'Aucune invitation éligible pour le moment.')
                       : t(
                           'No eligible invitations yet. Save a draft for later or use the public invitation below.',
                           'Aucune invitation éligible pour le moment. Enregistrez un brouillon ou utilisez l’invitation publique ci-dessous.'
                         )}
                   </p>
-                  {publicHome && <PublicInvitation key={copyKey} locale={locale} theme={theme} home={publicHome} />}
+                  {canWrite && publicHome && <PublicInvitation key={copyKey} locale={locale} theme={theme} home={publicHome} />}
                 </div>
               )}
               <details>
@@ -419,7 +419,7 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
           )}
         </section>
 
-        <section className={s.card}>
+        {canWrite && (<section className={s.card}>
           <div className={s.between}>
             <h3>{t('Prepare invitations', 'Préparer les invitations')}</h3>
             <label>
@@ -529,8 +529,8 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
               {t('Save draft', 'Enregistrer le brouillon')}
             </button>
           </div>
-        </section>
-        {!noReach && publicHome && (
+        </section>)}
+        {canWrite && !noReach && publicHome && (
           <details className={s.card}>
             <summary>
               {t('Public invitation for social channels', 'Invitation publique pour les réseaux sociaux')}
