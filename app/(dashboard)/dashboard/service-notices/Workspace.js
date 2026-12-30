@@ -107,7 +107,7 @@ export function Review({ row, health, busy, perform, restore, revise }) {
       </p>}
       {inactive && <p className={s.alert}>{t('This notice cannot close or reopen an account or card. Opening the link takes the customer to the app or website and does not cancel a closure.',
         'Cet avis ne ferme ni ne réactive aucun compte ou carte. Le lien ouvre l’application ou le site sans annuler une clôture.')}</p>}
-      <Messages value={draft} t={t} />
+      <Messages value={draft} t={t} preview={draftOnly} />
       {draft.channels.includes('PUSH') && <PushPreview t={t} value={draft} />}
     </div>
     {row.approvedAt && <DeliveryResults labels={labels} row={row} busy={busy} download={() => perform('report', id)} />}

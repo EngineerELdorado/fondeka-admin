@@ -46,6 +46,9 @@ test('message preview is a draft operation, keeps the selected audience and neve
 test('sending requires review then explicit confirmation and uses the frozen campaign version', async t => {
   const f = await fixture(t);assert.equal(f.writes.length, 0);
   assert.match(f.view.text(), /Withdrawal notice/);assert.match(f.view.text(), /Please withdraw your funds/);
+  assert.match(f.view.text(),/noreply@fondekamail\.com/);
+  assert.match(f.view.text(),/Open Fondeka · Ouvrir Fondeka/);
+  assert.ok(f.view.nodes().some(n => n.type === 'a' && n.props.href === 'https://www.fondeka.com/HomeScreen'));
   await f.view.click('Send reviewed campaign');assert.equal(f.writes.length, 0);
   assert.match(f.view.text(), /3/);await f.view.click('Confirm and send emails');
   assert.deepEqual(f.writes, [['send', id, { expectedVersion: 0 }]]);

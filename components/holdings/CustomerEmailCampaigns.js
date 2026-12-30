@@ -118,6 +118,11 @@ export function CustomerEmailCampaignDetail({ id, write, onBack }) {
     <div className={styles.tabs}><button type="button" className="btn-neutral" disabled={write.frozen} onClick={onBack}>{text('Back', 'Retour')}</button><button type="button" className="btn-neutral" onClick={() => { campaign.reload();recipients.reload(); }}>{text('Refresh delivery', 'Actualiser la livraison')}</button></div>
     <Status resource={campaign} />
     {value && <><h3>{value.subject}</h3><span>{value.state} · {date(value.createdAt)}</span><article className={`card ${styles.message}`}>{value.message}</article>
+      {value.state === 'DRAFT' && <div>
+        <small>{text('From and reply address', 'Adresse d’envoi et de réponse')} · noreply@fondekamail.com</small>
+        <p>{text('Please do not reply to this email. For help, contact support in the Fondeka app.', 'Merci de ne pas répondre à cet e-mail. Pour obtenir de l’aide, contactez l’assistance dans l’application Fondeka.')}</p>
+        <a className="btn-primary" href="https://www.fondeka.com/HomeScreen" rel="noreferrer" target="_blank">Open Fondeka · Ouvrir Fondeka ↗</a>
+      </div>}
       <p>{text('The audience and message are frozen for this campaign. Duplicate email addresses are included once.', 'Les destinataires et le message sont figés pour cette campagne. Chaque adresse email est incluse une seule fois.')}</p>
       <small>{value.eligibleCustomerCount} {text('eligible customers', 'clients éligibles')} · {value.skippedEmailCount} {text('missing, invalid or duplicate email addresses excluded', 'adresses absentes, invalides ou dupliquées exclues')}</small>
       <div className={styles.summary}>{metrics.map(([key, label]) => <div key={key}><strong>{label}</strong><span>{value[key]}</span></div>)}</div>

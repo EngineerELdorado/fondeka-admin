@@ -47,9 +47,9 @@ export function PushPreview({ t, value }) {
   </div>;
 }
 
-export function Messages({ t, value, edit }) {
+export function Messages({ t, value, edit, preview = true }) {
   return <>
-    <small>{t('From', 'De')} service@fondeka.com · {t('Replies to', 'Réponses à')} info@fondeka.com</small>
+    {preview && <small>{t('From and reply address', 'Adresse d’envoi et de réponse')} · noreply@fondekamail.com</small>}
     <div className={s.grid}>
       {['en', 'fr'].map(language => {
         const copy = value[language];
@@ -61,14 +61,16 @@ export function Messages({ t, value, edit }) {
             <label>{t('Subject', 'Objet')}<input lang={language} maxLength={150} {...field('subject')} /></label>
             <label>{t('Message', 'Message')}<textarea lang={language} rows={9} maxLength={5000} {...field('body')} /></label>
           </> : <div lang={language}><h3>{copy.subject}</h3><div className={s.body}>{copy.body}</div></div>}
-          {inactivity[value.kind] && <a className={s.link} href={homeLink} rel="noreferrer" target="_blank">
+          {preview && <a className={s.link} href={homeLink} rel="noreferrer" target="_blank">
             {language === 'fr' ? 'Ouvrir Fondeka' : 'Open Fondeka'} ↗
           </a>}
-          <small>{language === 'fr' ? 'Besoin d’aide ? Contactez-nous à info@fondeka.com.' : 'Need help? Contact us at info@fondeka.com.'}</small>
+          {preview && <small>{language === 'fr'
+            ? 'Merci de ne pas répondre à cet e-mail. Pour obtenir de l’aide, contactez l’assistance dans l’application Fondeka.'
+            : 'Please do not reply to this email. For help, contact support in the Fondeka app.'}</small>}
         </div>;
       })}
     </div>
-    {inactivity[value.kind] && <small>{t('Plain-text email link', 'Lien en texte brut')} · {homeLink}</small>}
+    {preview && <small>{t('Plain-text email link', 'Lien en texte brut')} · {homeLink}</small>}
   </>;
 }
 

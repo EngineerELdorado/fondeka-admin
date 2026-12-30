@@ -50,7 +50,7 @@ test('closures require the correct activity filter and region withdrawals requir
   assert.deepEqual(toDraft({ ...initialForm('RESTORED','prior'), en, fr },t).filter,{ previous:'prior' });
 });
 
-test('only account and card inactivity previews show the direct, localized app link', async () => {
+test('every notice preview shows the direct, localized app link', async () => {
   const lib = await model;
   for (const kind of Object.keys(lib.kinds)) {
     const view = await mountComponent(path.join(dir,'Compose.js'), {
@@ -58,16 +58,28 @@ test('only account and card inactivity previews show the direct, localized app l
       modules:composeModules(lib)
     });
     const links = view.nodes().filter(node => node.type === 'a');
-    assert.match(view.text(), /service@fondeka.com.*info@fondeka.com/);
-    assert.equal(view.text().includes(lib.homeLink), Boolean(lib.inactivity[kind]));
-    assert.equal(links.length,lib.inactivity[kind] ? 2 : 0);
-    if (links.length) {
-      assert.match(view.text(),/Open Fondeka/);
-      assert.match(view.text(),/Ouvrir Fondeka/);
-      for (const link of links) assert.equal(link.props.href, 'https://www.fondeka.com/HomeScreen');
-    }
+    assert.match(view.text(), /noreply@fondekamail\.com/);
+    assert.doesNotMatch(view.text(), /@fondeka\.com/);
+    assert.match(view.text(), /do not reply/);
+    assert.match(view.text(), /ne pas répondre/);
+    assert.ok(view.text().includes(lib.homeLink));
+    assert.equal(links.length, 2);
+    assert.match(view.text(),/Open Fondeka/);
+    assert.match(view.text(),/Ouvrir Fondeka/);
+    for (const link of links) assert.equal(link.props.href, 'https://www.fondeka.com/HomeScreen');
     view.unmount();
   }
+});
+
+test('historical notices do not claim today’s sender or footer', async () => {
+  const lib = await model;
+  const view = await mountComponent(path.join(dir,'Compose.js'), {
+    exportName:'Messages', props:{ t, value:lib.initialForm('SECURITY'), preview:false }, modules:composeModules(lib)
+  });
+  assert.doesNotMatch(view.text(), /noreply@|do not reply|ne pas répondre/);
+  assert.match(view.text(), /PIN/);
+  assert.equal(view.nodes().filter(node => node.type === 'a').length, 0);
+  view.unmount();
 });
 
 test('approval requires reviewed count, available transports, a service attestation and explicit confirmation', async () => {
