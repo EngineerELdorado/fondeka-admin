@@ -6,10 +6,42 @@ const { mountComponent } = require('./helpers/component-harness.cjs');
 const dir = path.join(__dirname, '../app/(dashboard)/dashboard/service-notices');
 const model = import('data:text/javascript;base64,' + readFileSync(path.join(__dirname, '../lib/service-notices.js')).toString('base64'));
 const t = en => en;
+
+test('a super admin checks a mailbox, confirms a block, and can only lift the checked block', async (ctx) => {
+  const calls = [];
+  const serviceNotices = {
+    checkEmail: async email => { calls.push(['check',email]); return { blocked:false }; },
+    blockEmail: async (email,reason) => { calls.push(['block',email,reason]); return { blocked:true,blockId:'id1',reason }; },
+    unblockEmail: async (email,id) => { calls.push(['unblock',email,id]); return { blocked:false }; }
+  };
+  const page = await mountComponent(path.join(dir,'EmailBlocks.js'), {
+    props:{ t,date:()=> 'Today' }, modules:{ '@/lib/api':{api:{serviceNotices}},'./notices.module.css':{} }
+  });
+  const control = type => page.nodes().find(n=>n.type===type).props;
+  const change = async (type,value) => { control(type).onChange({target:{value}}); await page.flush(); };
+  await change('input','one@example.org');
+  await control('form').onSubmit({preventDefault(){}});
+  await page.flush();
+  assert.ok(page.button('Block all email').disabled);
+  await change('select','DISPUTED_ACCOUNT');
+  const previous = global.window;
+  ctx.after(()=>{global.window=previous;});
+  global.window={confirm:()=>false};
+  await page.click('Block all email');
+  assert.equal(calls.length,1);
+  global.window.confirm=()=>true;
+  await page.click('Block all email');
+  assert.match(page.text(), /Email blocked/);
+  await page.click('Unblock email');
+  assert.deepEqual(calls,[['check','one@example.org'],['block','one@example.org','DISPUTED_ACCOUNT'],['unblock','one@example.org','id1']]);
+  await change('input','two@example.org');
+  assert.doesNotMatch(page.text(),/Block all email|Unblock email|No email block/);
+});
 const composeModules = lib => ({
   '@/lib/service-notices':lib, './Targeting':'targeting', '@/components/CountrySelect':{}, '@/data/countries':[], './notices.module.css':{}
 });
 const workspaceModules = lib => ({
+  './EmailBlocks':'email-blocks',
   './Targeting':{ useReviewCatalogs:()=>({}) },
   '@/lib/service-notices':lib, '@/lib/use-admin-resource':{}, '@/lib/growth':{}, '@/contexts/AuthContext':{},
   '@/contexts/LocaleContext':{ useLocale:()=>({ locale:'en' }) }, '@/lib/api':{api:{}},

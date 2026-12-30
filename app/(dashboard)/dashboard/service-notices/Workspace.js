@@ -9,6 +9,7 @@ import { dashboardAccess } from '@/lib/dashboard-access.mjs';
 import { initialForm, kinds, products, activities, savedRules, targetingSummary } from '@/lib/service-notices';
 import { Compose, Messages, PushPreview } from './Compose';
 import { useReviewCatalogs } from './Targeting';
+import EmailBlocks from './EmailBlocks';
 import { DeliveryHealth, DeliveryResults } from './Delivery';
 import s from './notices.module.css';
 
@@ -106,8 +107,8 @@ export function Review({ row, health, busy, perform, restore, revise }) {
       </div>
       <details>
         <summary>{t('How recipients are counted', 'Calcul des destinataires')}</summary>
-        <p>{t('The saved audience is fixed. Email and push counts can overlap. Each verified address counts once. The worker rechecks eligibility and matching destinations before sending. Language follows the latest device preference, then the account country.',
-          'Les destinataires sont fixés à l’enregistrement. Les comptes avec e-mail et push peuvent se recouper. Chaque adresse vérifiée compte une fois. Le service revérifie les critères et les coordonnées avant l’envoi. La langue dépend de la dernière préférence de l’appareil, puis du pays du compte.')}</p>
+        <p>{t('The saved audience is fixed. Email and push counts can overlap. Each verified address counts once. Blacklisted accounts are excluded from every channel. Blocked addresses are excluded from email. The worker rechecks eligibility and matching destinations before sending. Language follows the latest device preference, then the account country.',
+          'Les destinataires sont fixés à l’enregistrement. Les comptes avec e-mail et push peuvent se recouper. Chaque adresse vérifiée compte une fois. Les comptes sur liste noire sont exclus de tous les canaux. Les adresses bloquées sont exclues des envois par e-mail. Le service revérifie les critères et les coordonnées avant l’envoi. La langue dépend de la dernière préférence de l’appareil, puis du pays du compte.')}</p>
       </details>
       <strong>{schedule}</strong>
       <small>{t('Saved', 'Enregistré')} {date(row.createdAt)} · #{row.author}
@@ -245,6 +246,7 @@ export function Workspace() {
       </div>
     </header>
     <DeliveryHealth labels={labels} health={health} />
+    {!form && !id && <EmailBlocks t={t} date={date} />}
     {problem && <div role="alert" className={s.alert}>{problem}</div>}
     {form ? <Compose t={t} initial={form} revising={!!id && resource.data?.state === 'DRAFT'} busy={busy}
       original={form.previous && form.previous === resource.data?.id ? resource.data : null}
