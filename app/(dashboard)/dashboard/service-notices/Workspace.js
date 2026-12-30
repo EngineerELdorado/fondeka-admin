@@ -7,7 +7,8 @@ import { api } from '@/lib/api';
 import { useAdminResource } from '@/lib/use-admin-resource';
 import { growthAccess } from '@/lib/growth';
 import { initialForm, kinds, products, activities } from '@/lib/service-notices';
-import { Compose, Messages } from './Compose';
+import { Compose, Messages, PushPreview } from './Compose';
+import { DeliveryHealth, DeliveryResults } from './Delivery';
 import s from './notices.module.css';
 
 const notices = api.serviceNotices;
@@ -17,7 +18,7 @@ const states = {
   PROCESSED: ['Processed', 'Traité'], CANCELED: ['Canceled', 'Annulé'], EXPIRED: ['Expired', 'Expiré'],
   QUEUED: ['Queued', 'En attente'], SENDING: ['Sending', 'Envoi en cours'], ACCEPTED: ['Accepted', 'Accepté'],
   DELIVERED: ['Delivered', 'Distribué'], BOUNCED: ['Bounced', 'Rejeté'], BLOCKED: ['Blocked', 'Bloqué'],
-  COMPLAINT: ['Complaint', 'Plainte'], SKIPPED: ['Skipped', 'Ignoré'], FAILED: ['Failed', 'Échec'], UNKNOWN: ['Unknown', 'Inconnu']
+  COMPLAINT: ['Complaint', 'Plainte'], SKIPPED: ['Skipped', 'Ignoré'], FAILED: ['Failed', 'Échec'], UNKNOWN: ['Uncertain', 'Incertain']
 };
 
 function useLabels() {
@@ -35,86 +36,104 @@ function audienceText(filter, label, t) {
   return [
     filter.countries?.join(', '), filter.product && label(filter.product),
     filter.activity && filter.activity !== 'ANY' && label(filter.activity),
-    filter.inactiveSince && t('Since ', 'Depuis le ') + filter.inactiveSince,
-    filter.from && t('Joined from ', 'Inscription dès le ') + filter.from,
-    filter.through && t('Joined through ', 'Inscription jusqu’au ') + filter.through
+    filter.inactiveSince && t('Since ', 'Depuis le ') + filter.inactiveSince + ' UTC',
+    filter.from && t('Joined from ', 'Inscription dès le ') + filter.from + ' UTC',
+    filter.through && t('Joined through ', 'Inscription jusqu’au ') + filter.through + ' UTC'
   ].filter(Boolean).join(' · ');
 }
 
 export function Review({ row, health, busy, perform, restore, revise }) {
-  const { t, n, label, date } = useLabels();
+  const labels = useLabels();
+  const { t, n, label, date } = labels;
   const [checked, setChecked] = useState(false);
   const { definition: draft, reach, state, id, version } = row;
   const email = health.find(item => item.channel === 'EMAIL');
   const draftOnly = state === 'DRAFT';
   const inactive = ['ACCOUNT_CLOSURE','CARD_CLOSURE'].includes(draft.kind);
+  const canRestore = row.approvedAt && ['MAINTENANCE','OUTAGE'].includes(draft.kind) && Date.parse(row.startsAt) <= Date.now();
+  const audience = audienceText(draft.filter, label, t);
+  const expiry = row.expiresAt || draft.expiresAt;
+  const start = row.startsAt || draft.startsAt;
+  const schedule = (start ? date(start) : t('On approval', 'Dès approbation')) + ' → ' + date(expiry)
+    + ' · ' + Intl.DateTimeFormat().resolvedOptions().timeZone;
+  // Match the server's one-minute grace period when approval crosses the scheduled start.
+  const outdated = () => Date.parse(expiry) <= Date.now() || Date.parse(start) < Date.now() - 60000;
+  const [missed, setMissed] = useState(false);
+  const needsRevision = draftOnly && (missed || outdated());
   const unavailable = draft.channels.filter(channel => {
     if (channel === 'EMAIL' && !reach.email || channel === 'PUSH' && !reach.push) return false;
     return !health.some(item => item.channel === channel && item.ready);
   });
-  const enableSend = checked && !busy && unavailable.length === 0 && reach.accounts > reach.uncovered;
+  const enableSend = draftOnly && checked && !busy && !needsRevision && unavailable.length === 0 && reach.accounts > reach.uncovered;
   const send = () => {
     if (!enableSend) return;
-    const prompt = t('Approve delivery to ', 'Confirmer l’envoi à ') + n(reach.accounts) + t(' accounts?', ' comptes ?');
-    if (window.confirm(prompt)) perform('send', id, { version, recipients: reach.accounts, serviceOnly: true });
+    const prompt = [
+      t('Approve delivery to ', 'Confirmer l’envoi à ') + n(reach.accounts) + t(' accounts?', ' comptes ?'),
+      label(draft.kind) + ' · ' + audience, draft.channels.map(label).join(' + '), schedule
+    ].join('\n');
+    if (!window.confirm(prompt)) return;
+    if (outdated()) return setMissed(true);
+    perform('send', id, { version, recipients: reach.accounts, serviceOnly: true });
   };
   const cancel = () => {
-    if (window.confirm(t('Cancel this notice and hide its announcements? In-flight messages may still arrive.', 'Annuler cet avis et retirer ses annonces ? Les envois en cours peuvent encore arriver.')))
-      perform('cancel', id, { version });
+    const question = draftOnly ? t('Discard this unsent draft?', 'Supprimer ce brouillon non envoyé ?')
+      : t('Cancel this notice and hide its announcements? In-flight messages may still arrive.', 'Annuler cet avis et retirer ses annonces ? Les envois en cours peuvent encore arriver.');
+    if (window.confirm(question)) perform('cancel', id, { version });
   };
   return <section className={s.stack}>
     <div className={s.card}>
       <div className={s.between}><h2>{label(draft.kind)}</h2><strong className={s.badge}>{label(state)}</strong></div>
-      <p>{audienceText(draft.filter, label, t)}</p>
+      <p>{audience}</p>
       <div className={s.metrics}>
         {[[t('Accounts', 'Comptes'), reach.accounts],[t('Unique verified emails', 'E-mails uniques vérifiés'), reach.email],
-          [t('Registered phones', 'Téléphones enregistrés'), reach.push],[t('No selected channel', 'Aucun canal sélectionné'), reach.uncovered]]
+          [t('Trusted push registrations', 'Inscriptions push fiables'), reach.push],[t('Unreachable on selected channels', 'Injoignables sur les canaux choisis'), reach.uncovered]]
           .map(([title,count]) => <div key={title}><b>{n(count)}</b><small>{title}</small></div>)}
       </div>
       <div className={s.row}>
         <strong>{draft.channels.map(label).join(' + ')}</strong>
         <span>FR {n(reach.french)} · EN {n(reach.english)}</span>
       </div>
-      <small>{row.startsAt || draft.startsAt ? date(row.startsAt || draft.startsAt) : t('On approval', 'Dès approbation')} → {date(row.expiresAt)}</small>
+      <details>
+        <summary>{t('How recipients are counted', 'Calcul des destinataires')}</summary>
+        <p>{t('The saved audience is fixed. Email and push counts can overlap. Each verified address counts once. The worker rechecks eligibility and matching destinations before sending. Language follows the latest device preference, then the account country.',
+          'Les destinataires sont fixés à l’enregistrement. Les comptes avec e-mail et push peuvent se recouper. Chaque adresse vérifiée compte une fois. Le service revérifie les critères et les coordonnées avant l’envoi. La langue dépend de la dernière préférence de l’appareil, puis du pays du compte.')}</p>
+      </details>
+      <strong>{schedule}</strong>
       <small>{t('Saved', 'Enregistré')} {date(row.createdAt)} · #{row.author}
         {row.approvedAt && <> · {t('Approved', 'Approuvé')} {date(row.approvedAt)} · #{row.approvedBy}</>}</small>
       {draftOnly && email?.remaining != null && reach.email > email.remaining && <p className={s.alert}>
         {t('The remaining SES quota will not cover this audience in one pass. Unsent email waits for capacity until expiry.',
           'Le quota SES restant ne couvre pas tous ces destinataires. Les envois attendront le renouvellement du quota jusqu’à expiration.')}
       </p>}
-      {inactive && <p>{t('This notice changes no account or card. The link opens Fondeka and does not guarantee continued access.',
-        'Cet avis ne modifie aucun compte ni aucune carte. Le lien ouvre Fondeka sans garantir le maintien de l’accès.')}</p>}
+      {inactive && <p className={s.alert}>{t('This notice cannot close or reopen an account or card. Opening the link takes the customer to the app or website and does not cancel a closure.',
+        'Cet avis ne ferme ni ne réactive aucun compte ou carte. Le lien ouvre l’application ou le site sans annuler une clôture.')}</p>}
       <Messages value={draft} t={t} />
+      {draft.channels.includes('PUSH') && <PushPreview t={t} value={draft} />}
     </div>
-    {row.approvedAt && <div className={s.card}>
-      <div className={s.between}><h2>{t('Delivery results', 'Résultats de diffusion')}</h2>
-        <button type="button" className="btn-neutral" disabled={busy} onClick={() => perform('report', id)}>{t('Download CSV', 'Télécharger le CSV')}</button></div>
-      {draft.channels.map(channel => <div className={s.row} key={channel}>
-        <strong>{label(channel)}</strong>
-        {Object.entries(row.delivery?.[channel] || {}).map(([status,count]) => <span key={status}>{label(status)} {n(count)}</span>)}
-      </div>)}
-      <small>{t('Accepted means the provider accepted the request. Delivery does not confirm that the customer read the notice.',
-        'Accepté signifie que le prestataire a reçu la demande. La distribution ne confirme pas la lecture par le client.')}</small>
-      {['MAINTENANCE','OUTAGE'].includes(draft.kind) && new Date(row.startsAt) <= new Date() &&
-        <button className="btn-neutral" disabled={busy} onClick={() => restore(id)}>{t('Draft restoration for this audience', 'Préparer un avis de rétablissement pour ces comptes')}</button>}
-    </div>}
-    <div className={s.card}>
+    {row.approvedAt && <DeliveryResults labels={labels} row={row} busy={busy} download={() => perform('report', id)} />}
+    {(state !== 'CANCELED' || canRestore) && <div className={s.card}>
       {draftOnly && <>
+        {needsRevision && <div className={s.alert} role="alert">{t('This schedule has passed. Set new dates in a new draft and review its audience.', 'Cette période est dépassée. Modifiez les dates dans un nouveau brouillon et vérifiez les destinataires.')}</div>}
+        {reach.accounts <= reach.uncovered && <div className={s.alert}>{t('No accounts are reachable on these channels.', 'Aucun compte joignable sur ces canaux.')}</div>}
         {!!unavailable.length && <div className={s.alert}>{t('Unavailable', 'Indisponible')} · {unavailable.map(label).join(', ')}</div>}
-        <label className={s.check}><input type="checkbox" checked={checked} disabled={busy} onChange={e => setChecked(e.target.checked)} />
-          {t('I verified the recipients, timing and both messages. This is an essential service notice without promotional content.',
-            'J’ai vérifié les destinataires, les dates et les deux messages. Cet avis de service essentiel ne contient aucune promotion.')}</label>
+        <label className={s.check}><input type="checkbox" checked={checked} disabled={busy || needsRevision} onChange={e => setChecked(e.target.checked)} />
+          <span>{t('I verified the recipients, timing and both messages. This is an essential service notice without promotional content.',
+            'J’ai vérifié les destinataires, les dates et les deux messages. Cet avis de service essentiel ne contient aucune promotion.')}
+          {inactive && t(' I confirmed the closure decision, cutoff, deadline, balance handling and support process.',
+            ' J’ai confirmé la décision de clôture, la date limite d’inactivité, l’échéance, le traitement du solde et l’assistance.')}</span></label>
       </>}
       <div className={s.row}>
         {draftOnly && <button className="btn-primary" disabled={!enableSend} onClick={send}>
           {draft.startsAt ? t('Schedule', 'Programmer') : t('Approve and send', 'Approuver et envoyer')} · {n(reach.accounts)}
         </button>}
-        {draftOnly && <button className="btn-neutral" disabled={busy} onClick={revise}>{t('Edit as new draft', 'Modifier dans un nouveau brouillon')}</button>}
+        {canRestore &&
+          <button className="btn-neutral" disabled={busy} onClick={() => restore(id)}>{t('Draft restoration for this audience', 'Préparer un avis de rétablissement pour ces comptes')}</button>}
+        {(draftOnly || state === 'EXPIRED') && <button className="btn-neutral" disabled={busy} onClick={revise}>{t('Edit as new draft', 'Modifier dans un nouveau brouillon')}</button>}
         {!['EXPIRED','CANCELED'].includes(state) && <button className="btn-danger" disabled={busy} onClick={cancel}>
           {draftOnly ? t('Discard draft','Supprimer le brouillon') : t('Stop notice','Arrêter la diffusion')}
         </button>}
       </div>
-    </div>
+    </div>}
   </section>;
 }
 
@@ -133,14 +152,16 @@ function copyForm({ definition: draft }) {
   };
 }
 
-function Workspace() {
-  const { t, label, n, date, locale } = useLabels();
+export function Workspace() {
+  const labels = useLabels();
+  const { t, label, n, date, locale } = labels;
   const [page, setPage] = useState(0);
   const [id, open] = useState(null);
   const [form, edit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');
   const attempt = useRef(null);
+  const pending = useRef(false);
   const health = useAdminResource('notice-health', notices.health);
   const resource = useAdminResource([id,page], useCallback(signal => id ? notices.get(id, signal) : notices.list(page, signal), [id,page]));
   const refresh = () => { health.reload(); resource.reload(); fail(''); };
@@ -150,7 +171,6 @@ function Workspace() {
     return () => clearInterval(timer);
   }, [reload]);
   const live = health.data || [];
-  const email = live.find(item => item.channel === 'EMAIL');
   function select(next, draft = null) {
     open(next);
     edit(draft);
@@ -158,7 +178,8 @@ function Workspace() {
     window.scrollTo({ top: 0 });
   }
   async function perform(action, target, payload) {
-    if (busy) return;
+    if (pending.current) return;
+    pending.current = true;
     setBusy(true);
     fail('');
     try {
@@ -179,31 +200,33 @@ function Workspace() {
       select(result.id);
       resource.reload();
       reload();
-    } catch (issue) { fail(issue.message || t('Unable to confirm this operation.', 'Impossible de confirmer cette opération.')); }
-    finally { setBusy(false); }
+    } catch (issue) {
+      if (issue.status === 409 && (action === 'send' || action === 'cancel')) {
+        resource.reload();
+        reload();
+      }
+      fail(issue.message || t('Unable to confirm this operation.', 'Impossible de confirmer cette opération.'));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   }
   const problem = health.error || (!form && resource.error);
-  return <main className={s.stack}>
+  return <div className={s.stack}>
     <header className={s.between}>
       <div><h1>{t('Service notices', 'Avis de service')}</h1>
-        <p>{t('Essential updates for customers, independent of marketing preferences.', 'Informations essentielles pour les clients, indépendantes des préférences marketing.')}</p></div>
+        <p>{t('Service updates only. Marketing preferences stay unchanged. Use Growth for offers.', 'Informations de service uniquement. Les préférences marketing restent inchangées. Utilisez Croissance pour les offres.')}</p></div>
       <div className={s.row}>
         <button className="btn-neutral" disabled={busy} onClick={refresh}>{t('Refresh', 'Actualiser')}</button>
         {!form && !id ? <button className="btn-primary" disabled={busy} onClick={() => select(null, initialForm())}>{t('New notice', 'Nouvel avis')}</button>
           : <button className="btn-neutral" disabled={busy} onClick={() => select(null)}>{t('All notices', 'Tous les avis')}</button>}
       </div>
     </header>
-    <div className={s.health} aria-live="polite">
-      <strong>Amazon SES · {health.loading ? '…' : email?.ready ? t('Ready', 'Prêt') : t('Unavailable', 'Indisponible')}</strong>
-      {email?.reason && <span>{email.reason}</span>}
-      <span>{n(email?.remaining)} {t('remaining in rolling 24 h', 'restants sur 24 h glissantes')}</span>
-      <span>{n(email?.perSecond)} / s</span>
-      <small>{date(email?.checkedAt)}</small>
-    </div>
+    <DeliveryHealth labels={labels} health={health} />
     {problem && <div role="alert" className={s.alert}>{problem}</div>}
-    {form ? <Compose t={t} initial={form} busy={busy} review={payload => perform('draft', null, payload)} back={() => select(id)} /> :
+    {form ? <Compose t={t} initial={form} revising={!!id && resource.data?.state === 'DRAFT'} busy={busy} review={payload => perform('draft', null, payload)} back={() => select(id)} /> :
       resource.loading ? <p>{t('Loading notices…','Chargement des avis…')}</p> : id && resource.data ?
-        <Review key={id} row={resource.data} health={live} busy={busy} perform={perform}
+        <Review key={id + ':' + resource.data.version} row={resource.data} health={live} busy={busy} perform={perform}
           restore={previous => select(id, initialForm('RESTORED', previous))} revise={() => select(id, copyForm(resource.data))} /> :
         !id && resource.data && <section className={s.card}>
           <div className={s.between}><h2>{t('Notice history', 'Historique des avis')}</h2><small>{t('Page', 'Page')} {page + 1}</small></div>
@@ -220,7 +243,7 @@ function Workspace() {
         </section>}
     {busy && <p role="status">{t('Working…','En cours…')}</p>}
     {error && <div role="alert" className={s.alert}>{error}</div>}
-  </main>;
+  </div>;
 }
 
 export default function ServiceNoticesPage() {

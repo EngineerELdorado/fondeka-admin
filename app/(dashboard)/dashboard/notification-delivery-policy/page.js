@@ -2,7 +2,7 @@
 
 import { isRegulatorRestrictedRecord } from '@/lib/regulator-presentation';
 
-import { PresentationSelect, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
+import { NonRegulatorContent, PresentationSelect, PresentationLink as Link, RegulatorField } from '@/components/RegulatorPresentation';
 
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
@@ -19,23 +19,24 @@ const SECONDARY_DELIVERY_MODE_OPTIONS = [
 const SECONDARY_DELIVERY_MODES = new Set(SECONDARY_DELIVERY_MODE_OPTIONS.map((option) => option.value));
 const CHANNEL_OPTIONS = ['PUSH', 'EMAIL', 'SMS', 'WHATSAPP'];
 const CATEGORY_OPTIONS = ['TRANSACTIONAL', 'SECURITY', 'INFORMATIONAL'];
-const ROUTINE_EVENTS = [
-  'AIRTIME_COMPLETED',
-  'AIRTIME_PURCHASED',
-  'CARD_FUND_COMPLETED',
-  'ESIM_USAGE',
-  'GROUP_SAVING_CONTRIBUTION_PAID',
-  'GROUP_SAVING_CONTRIBUTION_REMINDER',
-  'GROUP_SAVING_CYCLE_FUNDED',
-  'GROUP_SAVING_INVITATION_ACCEPTED',
-  'GROUP_SAVING_LOAN_ELIGIBILITY_BOOSTED',
-  'GROUP_SAVING_TREASURY_CONTRIBUTION_PAID',
-  'PERSONAL_SAVING_DEPOSIT_COMPLETED',
-  'PERSONAL_SAVING_INTEREST_PAYOUT_COMPLETED',
-  'REFERRAL_INVITEE_LINKED',
-  'REFERRAL_POINTS_EARNED',
-  'WALLET_DEPOSIT'
-];
+const ROUTINE_LABELS = {
+  AIRTIME_COMPLETED: 'Airtime completed',
+  AIRTIME_PURCHASED: 'Airtime purchased',
+  CARD_FUND_COMPLETED: 'Card funded',
+  ESIM_USAGE: 'eSIM usage',
+  GROUP_SAVING_CONTRIBUTION_PAID: 'Group contribution paid',
+  GROUP_SAVING_CONTRIBUTION_REMINDER: 'Group contribution reminder',
+  GROUP_SAVING_CYCLE_FUNDED: 'Group cycle funded',
+  GROUP_SAVING_INVITATION_ACCEPTED: 'Group invitation accepted',
+  GROUP_SAVING_LOAN_ELIGIBILITY_BOOSTED: 'Group loan eligibility increased',
+  GROUP_SAVING_TREASURY_CONTRIBUTION_PAID: 'Group treasury contribution paid',
+  PERSONAL_SAVING_DEPOSIT_COMPLETED: 'Personal savings deposit',
+  PERSONAL_SAVING_INTEREST_PAYOUT_COMPLETED: 'Personal savings interest paid',
+  REFERRAL_INVITEE_LINKED: 'Referral linked',
+  REFERRAL_POINTS_EARNED: 'Referral points earned',
+  WALLET_DEPOSIT: 'Wallet deposit'
+};
+const ROUTINE_EVENTS = Object.keys(ROUTINE_LABELS);
 const EVENT_OPTIONS = [
   'ACCOUNT_PHONE_UPDATED',
   'ADMIN_CRYPTO_WALLET_CREDIT',
@@ -193,8 +194,8 @@ const normalizeChannelRule = (rule, channel) => ({
   enabled: rule?.enabled !== false,
   excludedCategories: uniqueSortedUppercase(rule?.excludedCategories, CATEGORY_OPTIONS),
   excludedEvents: uniqueSortedUppercase(rule?.excludedEvents, EVENT_OPTIONS),
-  ...(channel === 'EMAIL' && Array.isArray(rule?.emailFallbackEvents)
-    ? { emailFallbackEvents: uniqueSortedUppercase(rule.emailFallbackEvents, ROUTINE_EVENTS) }
+  ...(channel === 'EMAIL' && (rule?.emailFallbackEvents === null || Array.isArray(rule?.emailFallbackEvents))
+    ? { emailFallbackEvents: uniqueSortedUppercase(rule.emailFallbackEvents ?? ROUTINE_EVENTS, ROUTINE_EVENTS) }
     : {}),
   excludedTransactionActions: uniqueSortedUppercase(rule?.excludedTransactionActions, ACTION_OPTIONS)
 });
@@ -212,9 +213,9 @@ const normalizePolicy = (policy) => ({
 });
 const stableJson = (value) => JSON.stringify(value);
 
-function MultiSelect({ id, label, value, options, disabled, onChange, minHeight = '130px' }) {
+function MultiSelect({ id, label, value, options, names, disabled, onChange, minHeight = '130px' }) {
   return (
-    <label style={{ display: 'grid', gap: '0.35rem' }}>
+    <label style={{ display: 'grid', gap: '0.35rem', minWidth: 0 }}>
       <span>{label}</span>
       <PresentationSelect
         id={id}
@@ -222,11 +223,11 @@ function MultiSelect({ id, label, value, options, disabled, onChange, minHeight 
         value={value}
         onChange={(e) => onChange(Array.from(e.target.selectedOptions).map((option) => option.value))}
         disabled={disabled}
-        style={{ minHeight }}
+        style={{ minHeight, width: '100%', minWidth: 0 }}
       >
         {options.map((option) => (
-          <option data-regulator-restricted={isRegulatorRestrictedRecord(option)} key={option} value={option}>
-            {option}
+          <option data-regulator-restricted={isRegulatorRestrictedRecord(option)} key={option} value={option} title={option}>
+            {names?.[option] || option}
           </option>
         ))}
       </PresentationSelect>
@@ -244,6 +245,7 @@ export default function NotificationDeliveryPolicyPage() {
   const [info, setInfo] = useState(null);
 
   const hasChanges = stableJson(policy) !== stableJson(savedPolicy);
+  const fallbackDisabled = loading || saving || policy.secondaryDeliveryMode !== 'EMAIL_AND_WHATSAPP';
 
   const applyPolicy = (res) => {
     const nextPolicy = normalizePolicy(res || {});
@@ -277,6 +279,8 @@ export default function NotificationDeliveryPolicyPage() {
       channelRules: normalizeChannelRules(prev.channelRules).map((rule) => (rule.channel === channel ? normalizeChannelRule(updater(rule), channel) : rule))
     }));
   };
+
+  const changeFallback = (emailFallbackEvents) => updateRule('EMAIL', (current) => ({ ...current, emailFallbackEvents }));
 
   const savePolicy = async () => {
     setSaving(true);
@@ -369,6 +373,7 @@ export default function NotificationDeliveryPolicyPage() {
               <RegulatorField field={rule}><label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.55rem', fontWeight: 700 }}>
                 <input
                   type="checkbox"
+                  style={{ width: 'auto', margin: 0 }}
                   checked={rule.enabled}
                   onChange={(e) => updateRule(rule.channel, (current) => ({ ...current, enabled: e.target.checked }))}
                   disabled={loading || saving}
@@ -394,19 +399,6 @@ export default function NotificationDeliveryPolicyPage() {
                 disabled={loading || saving}
                 onChange={(values) => updateRule(rule.channel, (current) => ({ ...current, excludedTransactionActions: values }))}
               />
-              {rule.channel === 'EMAIL' && Array.isArray(rule.emailFallbackEvents) && (
-                <div>
-                  <MultiSelect
-                    id="emailFallbackEvents"
-                    label="Email only if WhatsApp cannot send"
-                    value={rule.emailFallbackEvents}
-                    options={ROUTINE_EVENTS}
-                    disabled={loading || saving || policy.secondaryDeliveryMode !== 'EMAIL_AND_WHATSAPP'}
-                    onChange={(values) => updateRule(rule.channel, (current) => ({ ...current, emailFallbackEvents: values }))}
-                  />
-                  <small>In Email and WhatsApp mode, skip the duplicate email when WhatsApp accepts these notifications. A later delivery failure does not trigger a retry. Exclusions still apply.</small>
-                </div>
-              )}
               <MultiSelect
                 id={`excludedEvents-${rule.channel}`}
                 label="Excluded events"
@@ -416,6 +408,35 @@ export default function NotificationDeliveryPolicyPage() {
                 onChange={(values) => updateRule(rule.channel, (current) => ({ ...current, excludedEvents: values }))}
               />
             </div>
+            {rule.channel === 'EMAIL' && Array.isArray(rule.emailFallbackEvents) && (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 335px), 1fr))', gap: '0.85rem', alignItems: 'center', paddingTop: '0.85rem', borderTop: '1px solid var(--border)' }}>
+                <MultiSelect
+                  id="emailFallbackEvents"
+                  label="Email only if WhatsApp cannot send"
+                  value={rule.emailFallbackEvents}
+                  options={ROUTINE_EVENTS}
+                  names={ROUTINE_LABELS}
+                  disabled={fallbackDisabled}
+                  onChange={changeFallback}
+                />
+                <div style={{ display: 'grid', gap: '0.65rem', lineHeight: 1.5 }}>
+                  <NonRegulatorContent>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <button className="btn-neutral btn-sm" type="button" disabled={fallbackDisabled || !rule.emailFallbackEvents.length}
+                        onClick={() => changeFallback([])}>Clear selection</button>
+                      <button className="btn-neutral btn-sm" type="button" disabled={fallbackDisabled || rule.emailFallbackEvents.length === ROUTINE_EVENTS.length}
+                        onClick={() => changeFallback(ROUTINE_EVENTS)}>Use routine defaults</button>
+                    </div>
+                  </NonRegulatorContent>
+                  <small aria-live="polite">
+                    {policy.secondaryDeliveryMode !== 'EMAIL_AND_WHATSAPP' ? 'Applies only in Email and WhatsApp mode.'
+                      : rule.emailFallbackEvents.length ? 'WhatsApp acceptance skips email for selected events, even if delivery fails later. Email can still go out if WhatsApp is unavailable, the number is missing or submission fails immediately. Clear the selection to restore dual delivery.'
+                      : 'Both channels can send all routine events.'}
+                    {' '}Exclusions and email suppressions still apply.
+                  </small>
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>

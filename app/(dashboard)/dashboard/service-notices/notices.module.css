@@ -5,17 +5,28 @@
 .stack h2 { font-size:1.12rem; }
 .stack p,.stack small { color:var(--muted); line-height:1.55; }
 .stack small { display:block; font-size:.86rem; }
+.stack button:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }
 .row,.between,.health { display:flex; flex-wrap:wrap; gap:.75rem 1rem; align-items:center; }
 .between { justify-content:space-between; }
 .health,.badge { background:var(--accent-soft); border-radius:12px; }
 .health { padding: .8rem 1rem; font-size:.91rem; }
 .health small { margin-left:auto; }
+.health details { flex-basis:100%; }
+.stack summary { cursor:pointer; font-weight:550; }
+.stack details[open] summary { margin-bottom:.65rem; }
+.health details small { margin-top:.5rem; }
+.push { border-radius:14px; padding:.85rem 1rem; background:var(--bg); font-size:.92rem; line-height:1.55; }
+.card .stack { gap:.6rem; padding:0; }
+.bar { display:flex; background:var(--bg); height:10px; border-radius:5px; overflow:hidden; margin:.6rem 0; }
+.stat { display:flex; align-items:center; gap:.4rem; font-size:.9rem; font-variant-numeric:tabular-nums; }
+.stat i { width:.65rem; height:.65rem; border-radius:50%; }
 .card { border:1px solid var(--border); border-radius:var(--card-radius); padding:clamp(14px,2.1vw,25px); background:var(--surface); box-shadow:var(--shadow); margin:0; overflow-wrap:anywhere; }
 .grid,.metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
 .metrics { grid-template-columns:repeat(4,minmax(0,1fr)); }
 .metrics div,.message { background:var(--bg); border:1px solid var(--border); border-radius:11px; padding:1rem; }
 .metrics b { display:block; font-size:1.55rem; font-variant-numeric:tabular-nums; }
-.card label { display:grid; min-width:0; gap:.45rem; line-height:1.4; font-weight:550; }
+.card label,.field { display:grid; min-width:0; gap:.45rem; line-height:1.4; font-weight:550; align-content:start; }
+.grid { align-items:start; }
 .card :is(select,input,textarea) { width:100%; min-width:0; color:var(--text); background:var(--surface); font:inherit; font-weight:400; padding:.65rem; }
 .card textarea { resize:vertical; line-height:1.55; }
 .card label.check { display:flex; flex-direction:row; align-items:center; gap:.6rem; cursor:pointer; }

@@ -6,6 +6,15 @@ const { mountComponent } = require('./helpers/component-harness.cjs');
 const dir = path.join(__dirname, '../app/(dashboard)/dashboard/service-notices');
 const model = import('data:text/javascript;base64,' + readFileSync(path.join(__dirname, '../lib/service-notices.js')).toString('base64'));
 const t = en => en;
+const composeModules = lib => ({
+  '@/lib/service-notices':lib, '@/components/CountrySelect':{}, '@/data/countries':[], './notices.module.css':{}
+});
+const workspaceModules = lib => ({
+  '@/lib/service-notices':lib, '@/lib/use-admin-resource':{}, '@/lib/growth':{}, '@/contexts/AuthContext':{},
+  '@/contexts/LocaleContext':{ useLocale:()=>({ locale:'en' }) }, '@/lib/api':{api:{}},
+  './Compose':{Messages:'messages', PushPreview:'push', Compose:'compose'},
+  './Delivery':{DeliveryResults:'results', DeliveryHealth:'health'}, './notices.module.css':{}
+});
 
 test('all customers must be explicit, both translations must be finished and email is compulsory', async () => {
   const { initialForm, toDraft, kinds } = await model;
@@ -46,9 +55,11 @@ test('only account and card inactivity previews show the direct, localized app l
   for (const kind of Object.keys(lib.kinds)) {
     const view = await mountComponent(path.join(dir,'Compose.js'), {
       exportName:'Messages', props:{ t, value:lib.initialForm(kind) },
-      modules:{ '@/lib/service-notices':lib, './notices.module.css':{} }
+      modules:composeModules(lib)
     });
     const links = view.nodes().filter(node => node.type === 'a');
+    assert.match(view.text(), /service@fondeka.com.*info@fondeka.com/);
+    assert.equal(view.text().includes(lib.homeLink), Boolean(lib.inactivity[kind]));
     assert.equal(links.length,lib.inactivity[kind] ? 2 : 0);
     if (links.length) {
       assert.match(view.text(),/Open Fondeka/);
@@ -71,8 +82,7 @@ test('approval requires reviewed count, available transports, a service attestat
       const view = await mountComponent(path.join(dir,'Workspace.js'), {
         exportName:'Review', props:{ row, busy:false, health:definition.channels.map(channel => ({ channel, ready,remaining:12 })),
           perform:(...args) => calls.push(args) },
-        modules:{ '@/lib/service-notices':lib, '@/lib/use-admin-resource':{}, '@/lib/growth':{}, '@/contexts/AuthContext':{},
-          '@/contexts/LocaleContext':{ useLocale:()=>({ locale:'en' }) }, '@/lib/api':{api:{}}, './Compose':{Messages:'messages'}, './notices.module.css':{} }
+        modules:workspaceModules(lib)
       });
       const label = 'Approve and send · 19';
       assert.match(view.text(),/remaining SES quota/);
@@ -82,7 +92,13 @@ test('approval requires reviewed count, available transports, a service attestat
       await view.click(label);
       assert.equal(calls.length,0);
       if (ready) {
-        global.window.confirm = () => true;
+        global.window.confirm = prompt => {
+          assert.match(prompt, /19 accounts\?/);
+          assert.match(prompt, /Security alert · All customers/);
+          assert.match(prompt, /Email \+ Push \+ Private announcement/);
+          assert.ok(prompt.includes(Intl.DateTimeFormat().resolvedOptions().timeZone));
+          return true;
+        };
         await view.click(label);
         assert.deepEqual(calls, [['send','notice',{ version:7,recipients:19,serviceOnly:true }]]);
       }
@@ -101,7 +117,7 @@ test('routine fallback can be saved or cleared without changing other channel ex
     modules:{
       '@/lib/regulator-presentation':{ isRegulatorRestrictedRecord:()=>false },
       '@/contexts/ToastContext':{ useToast:()=>({ pushToast:()=>{} }) },
-      '@/components/RegulatorPresentation':{ PresentationSelect:'select', PresentationLink:'a', RegulatorField:'div' },
+      '@/components/RegulatorPresentation':{ PresentationSelect:'select', PresentationLink:'a', RegulatorField:'div', NonRegulatorContent:'div' },
       '@/lib/api':{ api:{ notificationDeliveryPolicy:{ get:async()=>policy, update:async body => { writes.push(body); return body; } } } }
     }
   });
@@ -111,14 +127,27 @@ test('routine fallback can be saved or cleared without changing other channel ex
   assert.deepEqual(control().value,['CARD_FUND_COMPLETED','WALLET_DEPOSIT']);
   assert.ok(!control().options.includes('TRANSACTION_REFUND'));
   assert.equal(control().options.length,15);
-  for (const events of [['CARD_FUND_COMPLETED'],[]]) {
-    control().onChange(events);
+  for (const events of [['CARD_FUND_COMPLETED'],[],control().options]) {
+    if (!events.length) await view.click('Clear selection');
+    else if (events.length === 15) await view.click('Use routine defaults');
+    else control().onChange(events);
     await view.flush();
     await view.click('Save policy');
     const rules = writes.at(-1).channelRules;
     assert.deepEqual(rules.find(rule => rule.channel === 'EMAIL').emailFallbackEvents,events);
     assert.deepEqual(rules.find(rule => rule.channel === 'WHATSAPP').excludedEvents,['WALLET_DEPOSIT']);
   }
+  view.nodes().find(node => node.props.id === 'secondaryDeliveryMode').props.onChange({ target:{value:'EMAIL_ONLY'} });
+  await view.flush();
+  assert.equal(control().disabled,true);
+  assert.equal(view.button('Clear selection').disabled,true);
+  assert.equal(view.button('Use routine defaults').disabled,true);
+  policy.channelRules[0].emailFallbackEvents = null;
+  await view.click('Refresh');
+  assert.deepEqual(control().value,control().options);
+  policy.channelRules[0].emailFallbackEvents = [];
+  await view.click('Refresh');
+  assert.deepEqual(control().value,[]);
   view.unmount();
 });
 
@@ -127,12 +156,150 @@ test('the service notice route requires a verified Super Admin profile', async (
   const access = await import('data:text/javascript;base64,' + readFileSync(path.join(__dirname, '../lib/growth.js')).toString('base64'));
   for (const role of ['ADMIN','SUPER_ADMIN']) {
     const view = await mountComponent(path.join(dir,'Workspace.js'), {
-      modules:{ '@/lib/service-notices':lib, '@/lib/use-admin-resource':{}, '@/lib/growth':access,
+      modules:{ ...workspaceModules(lib), '@/lib/growth':access,
         '@/contexts/AuthContext':{ useAuth:()=>({session:{tokens:{accessToken:{payload:{groups:[role]}}}},
           adminProfile:{role,id:12,reportAccess:{restricted:false}}}) },
-        '@/contexts/LocaleContext':{ useLocale:()=>({locale:'fr'}) },'@/lib/api':{api:{}},'./Compose':{},'./notices.module.css':{} }
+        '@/contexts/LocaleContext':{ useLocale:()=>({locale:'fr'}) } }
     });
     assert.equal(view.nodes().some(node => node.type.name === 'Workspace'), role === 'SUPER_ADMIN');
     view.unmount();
+  }
+});
+
+test('lock screen preview matches the worker in both languages and keeps closure subjects private', async () => {
+  const lib = await model;
+  for (const kind of ['OUTAGE','CARD_CLOSURE','ACCOUNT_CLOSURE']) {
+    for (const announcement of [true,false]) {
+      const form = { ...lib.initialForm(kind), announcement };
+      const saved = { ...form, channels: announcement ? ['EMAIL','ANNOUNCEMENT','PUSH'] : ['PUSH','EMAIL'] };
+      delete saved.announcement;
+      for (const value of [form,saved]) {
+        const view = await mountComponent(path.join(dir,'Compose.js'), {
+          exportName:'PushPreview', props:{ t, value }, modules:composeModules(lib)
+        });
+        const generic = announcement || kind !== 'OUTAGE';
+        assert.ok(view.text().includes(generic ? 'Fondeka · Important notice' : form.en.subject));
+        assert.ok(view.text().includes(generic ? 'Fondeka · Avis important' : form.fr.subject));
+        assert.equal(view.text().includes(form.en.subject), !generic);
+        assert.equal(view.text().includes(form.fr.subject), !generic);
+        assert.equal(view.text().includes(form.en.body), false);
+        assert.match(view.text(), announcement ? /Check the service notice/ : /Check your email/);
+        assert.match(view.text(), announcement ? /Consultez l’avis de service/ : /Consultez votre e-mail/);
+        view.unmount();
+      }
+    }
+  }
+});
+
+test('review blocks past schedules, expired drafts and unreachable audiences even when checked', async () => {
+  const lib = await model;
+  const definition = lib.toDraft({ ...lib.initialForm('SECURITY'),everyone:true },t);
+  const old = '2001-01-01T10:00:00Z';
+  for (const patch of [{ startsAt:old }, { expiresAt:old }, { reach:{accounts:2,uncovered:2,email:0,push:0} }]) {
+    const row = { definition, state:'DRAFT', reach:{accounts:2,uncovered:0,email:2,push:2}, ...patch };
+    const view = await mountComponent(path.join(dir,'Workspace.js'), {
+      exportName:'Review', modules:workspaceModules(lib),
+      props:{ row, health:definition.channels.map(channel => ({ channel, ready:true })), perform:assert.fail }
+    });
+    view.check(true);
+    assert.match(view.text(), patch.reach ? /No accounts are reachable/ : /schedule has passed/);
+    assert.equal(view.button('Approve and send · 2').disabled,true);
+    await view.click('Approve and send · 2');
+    view.unmount();
+  }
+});
+
+test('only previously started incidents offer the frozen audience for a restoration', async () => {
+  const lib = await model;
+  for (const [kind,started,expected] of [['OUTAGE',true,true],['MAINTENANCE',true,true],['OUTAGE',false,false],['SECURITY',true,false]]) {
+    const definition = { ...lib.initialForm(kind), channels:['EMAIL'], filter:{everyone:true} };
+    const row = { id:'source', approvedAt:new Date().toISOString(), state:started?'PROCESSED':'SCHEDULED',
+      startsAt:new Date(Date.now()+(started?-1:1)*3600000).toISOString(), definition, reach:{accounts:3,email:3,uncovered:0} };
+    const restored = [];
+    const view = await mountComponent(path.join(dir,'Workspace.js'), {
+      exportName:'Review', modules:workspaceModules(lib),
+      props:{ row, health:[], perform:assert.fail, restore:id=>restored.push(id) }
+    });
+    const button = 'Draft restoration for this audience';
+    assert.equal(view.text().includes(button),expected);
+    if (expected) {
+      await view.click(button);
+      assert.deepEqual(restored,['source']);
+    }
+    view.unmount();
+  }
+});
+
+test('email feedback problems do not mislabel push and announcement readiness', async () => {
+  const view = await mountComponent(path.join(dir,'Delivery.js'), {
+    exportName:'DeliveryHealth', modules:{ './notices.module.css':{} },
+    props:{ labels:{ t, label:t, n:String, date:t }, health:{ data:[
+      {channel:'EMAIL',ready:false,reason:'CHECK_FEEDBACK',remaining:0,perSecond:8},
+      {channel:'PUSH',ready:true},{channel:'ANNOUNCEMENT',ready:true}
+    ] } }
+  });
+  assert.match(view.text(), /Check the SES feedback queue/);
+  assert.match(view.text(), /0 remaining/);
+  assert.match(view.text(), /EMAIL · Unavailable.*PUSH · Ready.*ANNOUNCEMENT · Ready/);
+  view.unmount();
+});
+
+test('delivery separates acceptance, server delivery, publishing and uncertain submissions', async () => {
+  const row = { definition:{ channels:['EMAIL','PUSH','ANNOUNCEMENT'] },
+    delivery:{ EMAIL:{ ACCEPTED:4, DELIVERED:6, UNKNOWN:1 }, ANNOUNCEMENT:{ DELIVERED:11 } } };
+  let downloads = 0;
+  const view = await mountComponent(path.join(dir,'Delivery.js'), {
+    exportName:'DeliveryResults', modules:{ './notices.module.css':{} },
+    props:{ row, labels:{t,label:t,n:String}, download:()=>downloads++ }
+  });
+  assert.match(view.text(),/ACCEPTED 4.*DELIVERED 6.*UNKNOWN 1/);
+  assert.match(view.text(),/No results reported yet/);
+  assert.match(view.text(),/Published 11/);
+  assert.match(view.text(),/uncertain/);
+  await view.click('Download CSV');
+  assert.equal(downloads,1);
+  view.unmount();
+});
+
+test('draft retries reuse the key, prevent concurrent writes and never send on save', async () => {
+  const lib = await model;
+  const calls = [];
+  const previous = global.window;
+  const notices = {
+    async draft(body,key) {
+      calls.push({body,key});
+      if (calls.length < 3) throw Error('Connection interrupted');
+      return {id:'draft'};
+    },
+    send:assert.fail
+  };
+  const reload = () => {};
+  const view = await mountComponent(path.join(dir,'Workspace.js'), {
+    exportName:'Workspace', modules:{
+      ...workspaceModules(lib), '@/lib/api':{api:{serviceNotices:notices}},
+      '@/lib/use-admin-resource':{useAdminResource:()=>({data:[],reload})}
+    }
+  });
+  try {
+    global.window = {scrollTo:()=>{}};
+    await view.click('New notice');
+    const review = () => view.nodes().find(node => node.type === 'compose').props.review;
+    const draft = lib.toDraft({ ...lib.initialForm('SECURITY'),everyone:true },t);
+    await Promise.all([review()(draft), review()(draft)]);
+    await view.flush();
+    assert.equal(calls.length,1);
+    assert.match(view.text(),/Connection interrupted/);
+    await review()(draft);
+    await view.flush();
+    await review()({...draft,channels:['EMAIL']});
+    await view.flush();
+    assert.equal(calls.length,3);
+    assert.ok(calls[0].key);
+    assert.equal(calls[1].key,calls[0].key);
+    assert.notEqual(calls[2].key,calls[0].key);
+    assert.equal(view.nodes().some(node=>node.type === 'compose'),false);
+  } finally {
+    view.unmount();
+    global.window = previous;
   }
 });
