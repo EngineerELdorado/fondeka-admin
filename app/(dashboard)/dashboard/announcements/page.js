@@ -192,6 +192,8 @@ export default function AnnouncementsPage() {
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
+  const [source, setSource] = useState('ALL');
+  const listGeneration = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
@@ -209,11 +211,14 @@ export default function AnnouncementsPage() {
   const editGeneration = useRef(0);
 
   const fetchRows = async () => {
+    const generation = ++listGeneration.current;
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams({ page: String(page), size: String(size) });
+      if (source !== 'ALL') params.set('source', source);
       const res = await api.announcements.list(params);
+      if (generation !== listGeneration.current) return;
       const list = Array.isArray(res) ? res : res?.content || [];
       setRows(list || []);
       setPageMeta({
@@ -221,15 +226,15 @@ export default function AnnouncementsPage() {
         totalPages: typeof res?.totalPages === 'number' ? res.totalPages : null
       });
     } catch (err) {
-      setError(err.message || 'Failed to load announcements');
+      if (generation === listGeneration.current) setError(err.message || 'Failed to load announcements');
     } finally {
-      setLoading(false);
+      if (generation === listGeneration.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     fetchRows();
-  }, [page, size]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [page, size, source]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if ((!info && !error) || showCreate || showEdit || confirmDelete) return;
@@ -521,6 +526,17 @@ export default function AnnouncementsPage() {
         render: (row) => renderContentPreview(row, 'body')
       },
       {
+        key: 'bulkSource',
+        label: 'Audience',
+        minWidth: '10rem',
+        render: (row) => row.bulkSource ? (
+          <TableCellLines
+            primary={row.bulkSource === 'SERVICE_NOTICE' ? 'Service notice' : 'Growth campaign'}
+            secondary={`${formatCount(row.recipientCount)} recipients · ${formatCount(row.activeRecipientCount)} active`}
+          />
+        ) : row.targetAccountId ? `Account #${row.targetAccountId}` : row.audience ? 'Filtered audience' : 'General'
+      },
+      {
         key: 'presentation',
         label: 'Format',
         width: '10rem',
@@ -553,7 +569,9 @@ export default function AnnouncementsPage() {
         label: 'Views',
         width: '5rem',
         minWidth: '4rem',
-        render: (row) => formatCount(row.viewCount)
+        render: (row) => row.bulkSource
+          ? <TableCellLines primary={formatCount(row.viewCount)} secondary={`${formatCount(row.viewedRecipientCount)} accounts`} />
+          : formatCount(row.viewCount)
       },
       {
         key: 'createdAt',
@@ -565,7 +583,13 @@ export default function AnnouncementsPage() {
         key: 'actions',
         label: 'Actions',
         minWidth: '6rem',
-        render: (row) => (
+        render: (row) => row.bulkSource ? (
+          <Link className="btn-neutral" href={row.bulkSource === 'SERVICE_NOTICE'
+            ? `/dashboard/service-notices?notice=${encodeURIComponent(row.bulkId)}`
+            : `/dashboard/growth?campaign=${encodeURIComponent(row.bulkId)}`}>
+            {row.bulkSource === 'SERVICE_NOTICE' ? 'View notice' : 'View campaign'}
+          </Link>
+        ) : (
           <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
             <button type="button" onClick={() => openEdit(row)} className="btn-neutral">
               Edit
@@ -770,7 +794,7 @@ export default function AnnouncementsPage() {
       <div className="card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
           <div style={{ fontWeight: 800, fontSize: '20px' }}>Announcements</div>
-          <div style={{ color: 'var(--muted)' }}>Manage in-app announcements and scheduling windows (UTC).</div>
+          <div style={{ color: 'var(--muted)' }}>Each Growth campaign and service notice appears once. Schedules use UTC.</div>
         </div>
         <Link href="/dashboard" style={{ padding: '0.55rem 0.9rem', borderRadius: '10px', border: '1px solid var(--border)', textDecoration: 'none', color: 'var(--text)' }}>
           {'<- Dashboard'}
@@ -778,6 +802,15 @@ export default function AnnouncementsPage() {
       </div>
 
       <div className="card" style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div>
+          <label htmlFor="source">Source</label>
+          <select id="source" value={source} onChange={(e) => { setSource(e.target.value); setPage(0); }}>
+            <option value="ALL">All announcements</option>
+            <option value="DIRECT">Regular announcements</option>
+            <option value="GROWTH">Growth campaigns</option>
+            <option value="NOTICE">Service notices</option>
+          </select>
+        </div>
         <div>
           <label htmlFor="page">Page</label>
           <input id="page" type="number" min={0} value={page} onChange={(e) => setPage(Number(e.target.value))} />

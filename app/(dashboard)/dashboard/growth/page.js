@@ -35,6 +35,12 @@ function Workspace({ actor }) {
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState(null);
   const [view, setView] = useState('weekly');
+  useEffect(() => {
+    const ref = new URLSearchParams(window?.location?.search || '').get('campaign');
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ref || '')) {
+      setSelected(ref); setView('campaigns');
+    }
+  }, []);
   const [decisionRevision, refreshDecisions] = useState(0);
   const followUps = view === 'followUps' && actor.review;
   const automation = view === 'automation' && actor.review;

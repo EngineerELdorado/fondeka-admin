@@ -157,6 +157,12 @@ export function Workspace() {
   const { t, label, n, date, locale } = labels;
   const [page, setPage] = useState(0);
   const [id, open] = useState(null);
+  useEffect(() => {
+    const ref = new URLSearchParams(window?.location?.search || '').get('notice');
+    if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ref || '')) {
+      open(ref);
+    }
+  }, []);
   const [form, edit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, fail] = useState('');

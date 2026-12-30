@@ -76,3 +76,16 @@ test('announcement APIs use authenticated dedicated routes and denied saves stay
     assert.ok(calls.every((call) => call.headers.Authorization === 'Bearer popup-admin-token' && call.cache === 'no-store'));
   } finally { global.fetch = originalFetch; global.window = originalWindow; }
 });
+
+test('announcements filter at the API and link bulk entries to their source', () => {
+  const view = (name) => readFileSync(path.join(__dirname, '../app/(dashboard)/dashboard', name), 'utf8');
+  const page = view('announcements/page.js');
+  assert.match(page, /params.set\('source', source\)/);
+  for (const value of ['DIRECT', 'NOTICE', 'GROWTH']) assert.ok(page.includes(`value="${value}"`));
+  assert.ok(page.includes('setSource(e.target.value); setPage(0)'));
+  assert.ok(page.includes('row.viewedRecipientCount') && page.includes('row.activeRecipientCount'));
+  const actions = page.slice(page.indexOf("key: 'actions'"), page.indexOf('const renderForm'));
+  assert.match(actions, /row.bulkSource \?[\s\S]*service-notices\?notice=[\s\S]*growth\?campaign=[\s\S]*: \([\s\S]*openEdit/);
+  assert.ok(view('growth/page.js').includes(".get('campaign')"));
+  assert.ok(view('service-notices/Workspace.js').includes(".get('notice')"));
+});
