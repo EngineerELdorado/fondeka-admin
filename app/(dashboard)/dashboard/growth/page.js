@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { growthAccess, withSignal, withoutCriterion, intentStore, reportMonths, hasAppReturn } from '@/lib/growth';
-import { commerceTabKey } from '@/lib/commerce-review';
+import { GrowthNavigation } from './GrowthNavigation';
 import { useGrowth, useRead, growth, ReadState, FilterSummary, downloadCsv } from './shared';
 import { Filters } from './Filters';
-import { Overview, Retention, Products, Opportunities } from './Reports';
+import { Overview, Products, Opportunities } from './Reports';
+import { Retention } from './Retention';
 import { AppReturn } from './AppReturn';
 import { Audience } from './Audience';
 import { WeeklyDecisions } from './WeeklyDecisions';
@@ -23,7 +24,6 @@ import { Automation } from './Automation';
 import { Campaigns } from './Campaigns';
 import s from './growth.module.css';
 import c from './charts.module.css';
-import { ChartIcon } from './GrowthCharts';
 
 function Workspace({ actor }) {
   const { t, n } = useGrowth();
@@ -35,6 +35,13 @@ function Workspace({ actor }) {
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState(null);
   const [view, setView] = useState('weekly');
+  const workspace = useRef(null);
+  const [width, setWidth] = useState(1024);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(workspace.current);
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const ref = new URLSearchParams(window?.location?.search || '').get('campaign');
     if (/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ref || '')) {
@@ -94,38 +101,11 @@ function Workspace({ actor }) {
     else setView('audience');
   }
   const activeTab = users || view === 'draft' ? 'campaigns' : view;
-  const tabsRef = useRef(null);
-  useEffect(() => {
-    const strip = tabsRef.current;
-    const active = strip.querySelector('[aria-selected=true]');
-    function centerTab() {
-      if (active && strip.scrollWidth > strip.clientWidth) {
-        strip.scrollLeft = active.offsetLeft - (strip.clientWidth - active.offsetWidth) / 2;
-      }
-    }
-    centerTab();
-    window.addEventListener('resize', centerTab);
-    return () => window.removeEventListener('resize', centerTab);
-  }, [activeTab]);
   function created(id) {
     setSelected(id);
     setView('campaigns');
   }
   const campaign = view === 'campaigns';
-  const tabs = {
-    weekly: range ? t('Review', 'Bilan') : t('This week', 'Semaine'),
-    journeys: t('Journeys', 'Parcours'),
-    overview: t('Overview', 'Vue d’ensemble'),
-    retention: t('Retention', 'Fidélisation'),
-    products: t('Products & markets', 'Produits et marchés'),
-    experiment: t('Experiments', 'Tests'),
-    ideas: t('Campaign ideas', 'Idées de campagne'),
-    audience: t('Audience', 'Audience'),
-    ...(hasAppReturn(catalog.data) && { appReturn: t('App return', 'Retour dans l’appli') }),
-    campaigns: t('Campaigns', 'Campagnes'),
-    ...(actor.review && { followUps: t('Follow-ups', 'Relances') }),
-    ...(actor.review && { automation: t('Automation', 'Automatisation') })
-  };
   function apply(next) {
     setEditing(false);
     setFilter(next);
@@ -151,7 +131,7 @@ function Workspace({ actor }) {
   }
   const showReports = !returning && !automation && !followUps && !campaign && !audience && !experiment && !journeys;
   return (
-    <div className={s.workspace + ' ' + c.palette}>
+    <div ref={workspace} className={s.workspace + ' ' + c.palette}>
       <header className={s.between}>
         <div className={s.pageTitle}>
           <h1>{t('Growth Analysis', 'Analyse de la croissance')}</h1>
@@ -227,43 +207,15 @@ function Workspace({ actor }) {
           </div>
         )}
       </header>
-      <div className={s.navigation}>
-        <nav ref={tabsRef} className={s.tabs} aria-label={t('Growth views', 'Vues de croissance')} role="tablist">
-          {Object.entries(tabs).map(([key, title]) => {
-            const current = activeTab === key;
-            return (
-              <button
-                type="button"
-                role="tab"
-                id={'growth-' + key}
-                key={key}
-                aria-selected={current}
-                tabIndex={current ? 0 : -1}
-                aria-controls="growth-panel"
-                onClick={() => setView(key)}
-                onKeyDown={(e) => commerceTabKey(e, Object.keys(tabs), key, setView)}
-              >
-                {title}
-                {!period && key === 'ideas' && report?.ideas.length > 0 && <span>{report.ideas.length}</span>}
-              </button>
-            );
-          })}
-        </nav>
-        <div className={s.viewMenu}>
-          <ChartIcon kind="down" />
-          <select
-            aria-label={t('All Growth views', 'Toutes les vues de croissance')}
-            value={activeTab}
-            onChange={(e) => setView(e.target.value)}
-          >
-            {Object.entries(tabs).map(([key, title]) => (
-              <option key={key} value={key}>
-                {title}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <GrowthNavigation
+        width={width}
+        active={activeTab}
+        select={setView}
+        customDates={!!range}
+        ideas={report?.ideas.length}
+        appReturn={hasAppReturn(catalog.data)}
+        review={actor.review}
+      />
       <div className={s.stack} role="tabpanel" aria-labelledby={'growth-' + activeTab} id="growth-panel">
         {weekly && <WeeklyDecisions key={decisionRevision} filter={filter} period={period} />}
         {weekly && diagnostics.error && (
@@ -442,7 +394,7 @@ function Workspace({ actor }) {
             historyLength={!period && <HistoryLength months={months} setMonths={setMonths} />}
           />
         ) : view === 'retention' ? (
-          <Retention cohorts={report.cohorts} />
+          <Retention cohorts={report.cohorts} monthly={report.monthly} compact={width <= 810} />
         ) : view === 'products' ? (
           <Products report={report} showMarkets={showMarkets} setShowMarkets={setShowMarkets} />
         ) : view === 'ideas' ? (

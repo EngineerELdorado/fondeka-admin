@@ -1,5 +1,5 @@
 import { weekRanges } from '@/lib/growth-diagnostics';
-import { cohortWindows, percent, audienceExamples } from '@/lib/growth';
+import { percent, audienceExamples } from '@/lib/growth';
 import { useGrowth, Table } from './shared';
 import { GrowthInfo } from './GrowthInfo';
 import s from './growth.module.css';
@@ -326,67 +326,6 @@ export function Overview({
         <small>{date(asOf)}</small>
       </details>
     </div>
-  );
-}
-
-export function Retention({ cohorts }) {
-  const { t, month, n, rate } = useGrowth();
-  const headers = [
-    t('Signups', 'Inscriptions'),
-    t('First 7 days', '7 premiers jours'),
-    t('Days 30–59', 'Jours 30–59'),
-    t('Days 60–89', 'Jours 60–89')
-  ];
-  return (
-    <section className={s.card}>
-      <div>
-        <h2>{t('Retention by signup month', 'Fidélisation par mois d’inscription')}</h2>
-        <p>
-          {t(
-            'Darker means more activity. Blank cells need more time.',
-            'Plus la couleur est intense, plus la part active est élevée. Les cases vides manquent de recul.'
-          )}
-        </p>
-      </div>
-      {cohorts.length ? (
-        <table className={s.heat}>
-          <thead>
-            <tr>
-              {headers.map((h) => (
-                <th key={h} scope="col">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {cohorts.map((row) => (
-              <tr key={row.cohort}>
-                <th scope="row">
-                  {month(row.cohort)}
-                  <small>{n(row.signups)}</small>
-                </th>
-                {cohortWindows.map(([top, bottom]) => {
-                  const pct = percent(row[top], row[bottom]);
-                  return pct == null ? (
-                    <td key={top} />
-                  ) : (
-                    <td key={top} style={{ '--density': 6 + pct * 0.53 + '%' }}>
-                      <b>{rate(row[top], row[bottom])}</b>
-                      <small>
-                        {n(row[top])} / {n(row[bottom])}
-                      </small>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      ) : (
-        <p>{t('No signup cohorts.', 'Aucune cohorte.')}</p>
-      )}
-    </section>
   );
 }
 

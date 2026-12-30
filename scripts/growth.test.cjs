@@ -130,6 +130,136 @@ test('cohorts divide by mature accounts and distinguish zero from unavailable', 
   assert.equal(percent(-1, 5), -20);
 });
 
+test('Retention combines counts per period, keeps real zeroes and explains the selected month', async () => {
+  const growth = await helpers;
+  const props = {
+    cohorts: [
+      {
+        cohort: '2026-07',
+        signups: 90,
+        activated_7: 9,
+        mature_7: 90,
+        active_days_30_59: 12,
+        mature_60: 60,
+        active_days_60_89: 0,
+        mature_90: 0
+      },
+      {
+        cohort: '2026-08',
+        signups: 20,
+        activated_7: 4,
+        mature_7: 10,
+        active_days_30_59: 0,
+        mature_60: 0,
+        active_days_60_89: 0,
+        mature_90: 0
+      }
+    ],
+    monthly: [{ month: '2026-08', partial: true }]
+  };
+  const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/Retention.js'), {
+    exportName: 'Retention',
+    props,
+    modules: {
+      './shared': {
+        useGrowth: () => ({
+          t: (en) => en,
+          n: String,
+          locale: 'en',
+          month: String,
+          rate: (part, total) => (total ? growth.percent(part, total) + '%' : '—')
+        })
+      },
+      './GrowthInfo': { GrowthInfo: 'growth-info' },
+      './GrowthCharts': { StackedCounts: 'stacked-counts' },
+      '@/lib/growth': growth,
+      './growth.module.css': { __esModule: true, default: {} },
+      './retention.module.css': { __esModule: true, default: {} }
+    }
+  });
+  const cells = () => view.nodes().filter((node) => node.props['aria-pressed'] != null);
+  const detail = () => view.nodes().find((node) => node.props.period)?.props;
+  assert.match(view.text(), /13%13 of 100 accounts/);
+  assert.match(view.text(), /20%12 of 60 accounts/);
+  assert.match(view.text(), /—Still observing/);
+  assert.match(view.text(), /20 · Partial/);
+  assert.equal(cells().length, 3);
+  assert.equal(detail().period.days, 60);
+  assert.equal(detail().row.signups - detail().period.base, 30);
+  assert.ok(view.nodes().some((node) => node.props.term === 'retentionMap'));
+  props.compact = true;
+  await view.flush();
+  assert.equal(detail(), undefined);
+  cells()[2].props.onClick();
+  await view.flush();
+  assert.equal(detail().row.cohort, '2026-08');
+  assert.equal(detail().period.base, 10);
+  cells()[2].props.onClick();
+  await view.flush();
+  assert.equal(detail(), undefined);
+  props.cohorts = [{ ...props.cohorts[1], activated_7: 0 }];
+  await view.flush();
+  assert.match(view.text(), /0%0 of 10 accounts/);
+  assert.equal(cells().length, 1);
+  props.cohorts[0].mature_7 = 0;
+  await view.flush();
+  assert.equal(cells().length, 0);
+  assert.match(view.text(), /No account has reached 7 days/);
+  assert.doesNotMatch(view.text(), /0%|NaN|Infinity/);
+  props.cohorts = [{ ...props.cohorts[0], signups: 4000, mature_7: 4000, activated_7: 1 }];
+  await view.flush();
+  assert.match(view.text(), /<0.1%1 of 4000 accounts/);
+  props.cohorts = [];
+  await view.flush();
+  assert.match(view.text(), /No signups match/);
+});
+
+test('Growth keeps primary tabs and moves other available views into See more', async () => {
+  const props = {
+    active: 'weekly',
+    width: 1100,
+    select: (key) => {
+      props.active = key;
+    }
+  };
+  const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/GrowthNavigation.js'), {
+    exportName: 'GrowthNavigation',
+    props,
+    modules: {
+      './shared': { useGrowth: () => ({ t: (en) => en, n: String }) },
+      '@/lib/commerce-review': {},
+      './GrowthCharts': { ChartIcon: 'chart-icon' },
+      './growth.module.css': { __esModule: true, default: {} }
+    }
+  });
+  const tabs = () =>
+    view
+      .nodes()
+      .filter((node) => node.props.role === 'tab')
+      .map((node) => node.props.id.slice(7));
+  const more = () =>
+    view
+      .nodes()
+      .filter((node) => node.type === 'option' && node.props.value)
+      .map((node) => node.props.value);
+  assert.deepEqual(tabs(), ['weekly', 'overview', 'retention', 'products', 'campaigns']);
+  assert.deepEqual(more(), ['journeys', 'experiment', 'ideas', 'audience']);
+  Object.assign(props, { review: true, appReturn: true });
+  await view.flush();
+  const all = [...tabs(), ...more()].sort();
+  assert.deepEqual(more().slice(-3), ['appReturn', 'followUps', 'automation']);
+  const menu = view.nodes().find((node) => node.type === 'select');
+  assert.equal(menu.props['aria-label'], 'See more');
+  menu.props.onChange({ target: { value: 'followUps' } });
+  for (const width of [1100, 750, 350, 260]) {
+    props.width = width;
+    await view.flush();
+    assert.deepEqual([...tabs(), ...more()].sort(), all);
+    assert.equal(view.button('Follow-ups')['aria-selected'], true);
+    assert.equal(view.button('Follow-ups').tabIndex, 0);
+  }
+});
+
 test('draft sends only selected channels with bounded settings, explicit countries and plain reviewed copy', async () => {
   const { buildPlan } = await helpers;
   const build = (patch = {}, codes = ['SMS'], target = audience) =>

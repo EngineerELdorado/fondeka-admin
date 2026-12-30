@@ -4,6 +4,34 @@ import s from './growth.module.css';
 
 // Signal definitions follow GrowthFacts. Weekly diagnostics use different cohorts.
 const definitions = {
+  retention: [
+    'We count accounts with at least one successful product transaction. Opening the app alone does not count. An account can qualify in any period, even if it missed an earlier one.',
+    'Un compte est actif dès qu’il réussit une transaction. Ouvrir l’appli ne suffit pas. Un compte peut être actif pendant une période même s’il ne l’était pas pendant la précédente.'
+  ],
+  activated_7: [
+    'Of the accounts created at least 7 days ago, how many completed their first transaction within 7 days of signup? Each account counts once.',
+    'Parmi les comptes créés il y a au moins 7 jours, combien ont réussi leur première transaction dans les 7 jours suivant l’inscription ? Chaque compte est compté une seule fois.'
+  ],
+  active_days_30_59: [
+    'Of the accounts created at least 60 days ago, how many completed a transaction from day 30 through day 59 after signup? Day 0 starts at signup.',
+    'Parmi les comptes créés il y a au moins 60 jours, combien ont réussi une transaction entre le 30ᵉ et le 59ᵉ jour inclus ? Le jour 0 commence à l’inscription.'
+  ],
+  active_days_60_89: [
+    'Of the accounts created at least 90 days ago, how many completed a transaction from day 60 through day 89 after signup? Day 0 starts at signup.',
+    'Parmi les comptes créés il y a au moins 90 jours, combien ont réussi une transaction entre le 60ᵉ et le 89ᵉ jour inclus ? Le jour 0 commence à l’inscription.'
+  ],
+  signupMonth: [
+    'Each row groups accounts by the month they signed up. Dates and filters select those accounts. We follow their transactions even after the selected end date. A partial month includes only the selected signup days.',
+    'Chaque ligne regroupe les comptes par mois d’inscription. Les dates et les filtres sélectionnent ces comptes. Le suivi des transactions continue après la date de fin. Un mois partiel couvre uniquement les jours d’inscription sélectionnés.'
+  ],
+  retentionMap: [
+    'Read across to follow the same signup month. Read down to compare different signup months at the same age. Darker cells mean a higher percentage. A blank cell has no result yet. A measured 0% means no qualifying transactions.',
+    'Suivez une ligne pour voir l’activité des inscrits du même mois. Comparez les lignes d’une colonne à âge égal. Plus la case est foncée, plus le taux est élevé. Une case vide indique un résultat indisponible. Un taux de 0 % indique qu’aucune transaction n’a réussi.'
+  ],
+  retentionBase: [
+    'Only accounts old enough to finish the entire period enter the calculation. The totals above combine the counts across all shown months before dividing. Newer accounts may count in the first week but still need more time for later periods.',
+    'Seuls les comptes assez anciens pour avoir terminé la période entrent dans le calcul. Les taux en haut de page utilisent les effectifs cumulés de tous les mois affichés. Les comptes récents peuvent compter pour la première semaine et rester en observation pour les périodes suivantes.'
+  ],
   missingPush: [
     'Accounts in the selected markets and product filter. None of their owner’s accounts has a current or recovered push registration.',
     'Comptes correspondant aux pays et au produit choisis. Aucun compte de leur titulaire ne possède de jeton push actuel ou récupéré.'

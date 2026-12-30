@@ -27,17 +27,16 @@
 .row,.between,.tags,.tabs,.segment,.workspace .period {display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;}
 .between{justify-content:space-between;gap:.8rem;}
 .workspace .inline{width:auto;max-width:100%;font-size:.875rem;padding:.45rem .7rem;}
-.navigation{display:flex;align-items:stretch;border-bottom:1px solid var(--border);min-width:0;}
-.navigation .tabs{position:relative;min-width:0;flex:1;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:.22rem}
-.tabs::-webkit-scrollbar{display:none}
-.tabs button{flex:none;white-space:nowrap}
+.navigation{display:flex;align-items:stretch;border-bottom:1px solid var(--border);min-width:0;gap:.4rem;}
+.navigation .tabs{min-width:0;flex-wrap:nowrap;gap:.22rem}
+.tabs button{white-space:normal;text-wrap:balance;}
 .navigation .tabs button:focus-visible{outline-offset:-3px}
-.viewMenu{position:relative;display:grid;place-items:center;align-self:center;flex:none;width:2.2rem;height:2.2rem;color:var(--text);border-radius:.5rem;background:var(--surface);border:1px solid var(--border);box-shadow:-.55rem 0 .85rem var(--bg)}
+.viewMenu{position:relative;display:flex;align-items:center;align-self:center;flex:none;gap:.32rem;padding:.45rem .7rem;font-size:.86rem;font-weight:650;color:var(--text);border-radius:.55rem;background:var(--surface);border:1px solid var(--border)}
+.viewMenu:hover{background:var(--accent-soft);color:var(--accent)}
 .viewMenu:focus-within{outline:2px solid var(--accent)}
 .viewMenu select {position:absolute;inset:0;opacity:0;width:100%;height:100%;padding:0;cursor:pointer}
 .tabs button,.link,.segment button{background:transparent;border:0;color:var(--quiet);font-size:.92rem;font-weight:650;padding:.75rem .9rem;}
-.tabs button {border-bottom:3px solid transparent;}
-.tabs button span{font-size:.76rem;padding:.15rem .4rem;border-radius:.35rem;background:var(--accent-soft);color:var(--accent);margin-left:.5rem;}
+.tabs button {border-bottom:3px solid transparent;align-self:stretch;}
 .tabs button[aria-selected=false]:hover{color:var(--accent);background:var(--accent-soft);border-radius:.5rem .5rem 0 0}
 .tabs button[aria-selected=true] {color:var(--accent);border-bottom-color:var(--accent);}
 .link{color:var(--accent);padding:.3rem;}
@@ -143,7 +142,7 @@
 .split{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(270px,1fr);gap:1rem;}
 .mtd{display:flex;justify-content:space-between;align-items:center;gap:.5rem;flex-wrap:wrap;font-size:.87rem;background:var(--bg);border-radius:.6rem;padding:.65rem .8rem;}
  .scroll{overflow-x:auto;min-width:0;}
-.table,.heat{width:100%;font-size:.88rem;border-collapse:collapse;text-align:right;}
+.table{width:100%;font-size:.88rem;border-collapse:collapse;text-align:right;}
 .table th,.table td {padding:.8rem .7rem;border-bottom:1px solid var(--border);}
 .table thead th{color:var(--quiet);background:var(--bg);font-size:.8rem;overflow-wrap:normal;}
 .table th:first-child{text-align:left;}
@@ -151,11 +150,6 @@
 .table tr:last-child>*{border-bottom:0;}
 .table td{white-space:nowrap;}
 .table td small{white-space:normal;}
-.heat {table-layout:fixed;text-align:center;border-collapse:separate;border-spacing:.45rem;}
-.heat th,.heat td{padding:.75rem .4rem;border-radius:.6rem;}
-.heat td{background:color-mix(in srgb,var(--accent) var(--density),var(--surface));}
-.heat td small{color:inherit;}
-.heat th:first-child{text-align:left;}
 .dialog{width:min(840px,calc(100vw - 2rem));max-width:100%;max-height:calc(100dvh - 2rem);padding:0;background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:1rem;overscroll-behavior:contain;overflow:auto;}
 .dialog[data-compact]{width:min(500px,calc(100vw - 1rem))}
 .dialog[data-compact] .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:.75rem}
@@ -175,10 +169,6 @@
 .channels label:has(input:checked){border-color:var(--accent);}
 .copy {border-top:1px solid var(--border);padding-top:1rem;}
 .message {background:var(--bg);padding:.85rem 1rem;border-radius:.65rem;white-space:pre-wrap;gap:.4rem;font-size:.9rem;}
-@media(min-width:1251px){
-  .navigation .tabs{gap:.1rem}
-  .workspace .tabs button{flex-grow:1;padding-inline:.22rem;font-size:.86rem}
-}
 @media(max-width:1000px){
   .kpis,.examples{grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
   .tabs button{padding:.75rem .45rem;font-size:.85rem;}
@@ -200,9 +190,8 @@
   .funnel{gap:1.15rem}
   .funnel>div+div:before{left:-.95rem;font-size:.78rem}
   .funnel small{font-size:.74rem}
-  .tabs button span{margin-left:.22rem}
   .tabs button{padding:.75rem .65rem;font-size:.85rem;}
-  .tabs button span{display:none}
+  .viewMenu{padding:.45rem .55rem;font-size:.8rem}
   .nextActions{width:100%;gap:.45rem}
   .table,.table tbody,.table tr,.table th,.table td{display:block;}
   .table thead{display:none;}
@@ -210,9 +199,6 @@
   .table td{display:flex;justify-content:space-between;gap:.6rem;white-space:normal;align-items:center;}
   .table td::before{content:attr(data-label);color:var(--quiet);text-align:left;font-size:.8rem;}
   .table tr+tr{border-top:1px solid var(--border);margin-top:.8rem;padding-top:.8rem;}
-  .heat{font-size:.8rem;border-spacing:.16rem;}
-  .heat th,.heat td{padding:.6rem .12rem;}
-  .heat small{font-size:.7rem;}
   .opportunity{grid-template-columns:minmax(0,1fr);gap:.6rem;justify-items:start;}
   .dialog{width:calc(100vw - 1rem);max-height:calc(100dvh - 1rem);}
   .workspace>header button {font-size:.86rem;padding:.5rem .65rem;}
@@ -244,9 +230,9 @@
  .workspace .period{min-width:0;max-width:100%}
  .workspace .period select{max-width:100%}
  .workspace .inline{max-width:100%;font-size:.8rem}
- .tabs button{font-size:.75rem}
+ .tabs button{font-size:.82rem;padding-inline:.35rem}
+ .navigation,.navigation .tabs{gap:.14rem}
  .workspace .tabs button:first-child{padding-left:.2rem}
- .tabs button span{font-size:.68rem}
  .workspace .choice{padding:.65rem .7rem}
  .workspace .nextActions{grid-auto-flow:row;grid-template-columns:minmax(0,1fr)}
  .workspace .nextActions .choice{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:.45rem .65rem;font-size:.82rem}
@@ -257,7 +243,6 @@
 }
 @media(max-width:355px){
  .kpis,.examples{gap:.5rem}
- .tabs button span{display:none}
  .workspace .kpis>div{padding:.6rem}
  .workspace .channels{grid-template-columns:1fr}
 }
