@@ -119,6 +119,12 @@ If the backend reports invalid stored scoped rules, **Prepare replacement rules*
 
 On account details, **Identity verification → Request document** accepts multiple document selections, with independent English/French titles, instructions, upload settings and optional grouping. Saving replaces the account's previous enhanced-KYC requests with exactly the selected set. It uses one atomic `PUT /kyc/enhanced-verification/document-requirements/accounts/{accountId}` with a UUID `requestId` and `requirements` array. The backend enables verification and queues one push in the same transaction. The form retains the exact request ID and payload after an uncertain response so retrying confirms the same operation without duplicating requests or notifications. A new set does not inherit old pending evidence. Deleting a pending submission retires its own request, without removing a newer set. Single-document CRUD on Enhanced KYC requirements remains the policy editor; do not loop over it to send a new account request. Deploy the backend migration and endpoint before this dashboard update.
 
+## Payment API verification
+
+Open **Default policy → Edit default** or **Business status → Edit owner policy**. For an active policy, tick the documents under **Additional documents** to use the enhanced KYC presets and their English and French titles. **Owner identity** already includes the ID front and selfie. Business permits and tax certificates default to the business. Other presets default to the owner.
+
+Expand a selected document to edit its titles or change who provides it where allowed. **Add custom document** lets you define a separate requirement. Approved evidence can be reused for the same code and scope, so use a new code when you need fresh evidence. Choose **Preview impact** to check the requirements before saving.
+
 ## Mobile maintenance
 
 Open **Mobile maintenance** (`/dashboard/mobile-maintenance`) to manage a global switch, the customer message and **Accounts that stay open**. Advanced audience, platform, version and schedule rules are collapsed by default. ADMIN and SUPER_ADMIN can save; ASSISTANT can inspect. The header shows verified saved state, while the save bar distinguishes unsaved changes and unavailable state.

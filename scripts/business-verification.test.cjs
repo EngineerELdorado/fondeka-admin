@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const path = require('node:path');
-const { mountComponent } = require('./helpers/component-harness.cjs');
+const { compileComponent, mountComponent } = require('./helpers/component-harness.cjs');
 
 const load = (file) =>
   import('data:text/javascript;base64,' + readFileSync(path.join(__dirname, '..', file)).toString('base64'));
@@ -82,6 +82,93 @@ test('grace and evidence validation matches business verification limits', async
   const documents = Array.from({ length: 16 }, (_, index) => ({ ...doc, code: 'DOC_' + index }));
   assert.deepEqual(change({ documents }).rules.documents, documents);
   assert.throws(() => change({ documents: [...documents, doc] }));
+});
+
+async function checklist(t, documents = [], locale = 'en') {
+  const file = path.join(directory, 'DocumentChecklist.js');
+  const kyc = await load('lib/enhanced-kyc-documents.js');
+  const modules = {
+    '@/lib/business-verification': await helpers,
+    '@/lib/enhanced-kyc-documents': kyc,
+    './verification.module.css': { __esModule: true, default: {} },
+    './shared': {
+      useCopy: () => ({
+        t: (en, fr) => (locale === 'fr' ? fr : en),
+        title: (doc) => (locale === 'fr' ? doc.titleFr : doc.titleEn),
+        label: (code) => code
+      })
+    }
+  };
+  const { initialChoices, selectedDocuments } = (await compileComponent(file))(require('react'), modules);
+  const props = {
+    rules: { ...rules, documents },
+    choices: initialChoices(documents),
+    change: (patch) => Object.assign(props.rules, patch),
+    onChange: (next) => { props.choices = next; }
+  };
+  const view = await mountComponent(file, { exportName: 'DocumentChecklist', props, modules });
+  t.after(() => view.unmount());
+  const box = (code) => view.nodes().find((node) => node.props.type === 'checkbox' && node.props.value === code).props;
+  const toggle = async (code) => {
+    const input = box(code);
+    assert.ok(!input.disabled);
+    input.onChange({ target: { checked: !input.checked } });
+    await view.flush();
+  };
+  return { view, kyc, box, toggle, selected: () => selectedDocuments(props.choices, props.rules) };
+}
+
+test('verification offers every enhanced KYC preset in French and sends only the bilingual policy fields', async (t) => {
+  const { view, kyc, box, toggle, selected } = await checklist(t, [], 'fr');
+  for (const code of ['ID_DOCUMENT_FRONT', 'SELFIE']) {
+    assert.equal(box(code).disabled, true);
+    assert.equal(box(code).checked, true);
+  }
+  assert.deepEqual(selected(), []);
+  view.check(false);
+  const expected = [];
+  for (const code of kyc.enhancedKycRequirementCodeOptions) {
+    const { titleEn, titleFr } = kyc.enhancedKycDocumentText(code);
+    assert.ok(view.text().includes(titleFr));
+    await toggle(code);
+    const scope = ['BUSINESS_PERMIT', 'TAX_CERTIFICATE'].includes(code) ? 'BUSINESS' : 'OWNER';
+    expected.push({ code, scope, titleEn, titleFr });
+  }
+  assert.deepEqual(selected(), expected);
+  const { policyChange } = await helpers;
+  const edited = { ...rules, requireIdentity: false, documents: selected() };
+  assert.deepEqual(policyChange(policy, { ...draft, rules: edited }).rules, edited);
+  view.check(true);
+  assert.deepEqual(selected(), expected.filter((item) => !['ID_DOCUMENT_FRONT', 'SELFIE'].includes(item.code)));
+});
+
+test('existing overrides and custom checks retain their order, scope and titles across checkbox edits', async (t) => {
+  const identity = { ...doc, code: 'SELFIE', scope: 'OWNER', titleEn: 'Photo' };
+  const proof = { ...doc, code: 'PROOF_OF_ADDRESS', titleEn: 'Office address', titleFr: 'Adresse du siège' };
+  const { view, box, toggle, selected } = await checklist(t, [doc, identity, proof]);
+  assert.deepEqual(selected(), [doc, identity, proof]);
+  assert.equal(box(proof.code).checked, true);
+  const english = view.nodes().find((node) => node.type === 'input' && node.props.value === proof.titleEn);
+  english.props.onChange({ target: { value: 'Head office address' } });
+  await view.flush();
+  await toggle(proof.code);
+  assert.deepEqual(selected(), [doc, identity]);
+  await toggle(proof.code);
+  assert.deepEqual(selected(), [doc, identity, { ...proof, titleEn: 'Head office address' }]);
+  assert.equal(proof.titleEn, 'Office address');
+});
+
+test('custom and preset documents share the same 16-document limit', async (t) => {
+  const saved = Array.from({ length: 15 }, (_, i) => ({ ...doc, code: 'CUSTOM_' + i }));
+  const { view, box, toggle, selected } = await checklist(t, saved);
+  await toggle('BANK_STATEMENT');
+  assert.equal(view.button('+ Add custom document').disabled, true);
+  assert.equal(box('SOURCE_OF_FUNDS').disabled, true);
+  await toggle('BANK_STATEMENT');
+  assert.equal(view.button('+ Add custom document').disabled, false);
+  await view.click('+ Add custom document');
+  assert.deepEqual(selected().at(-1), { code: '', scope: 'OWNER', titleEn: '', titleFr: '' });
+  assert.equal(box('BANK_STATEMENT').disabled, true);
 });
 
 test('superseded cases and incomplete, unconfirmed or ambiguous review decisions cannot proceed', async () => {

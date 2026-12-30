@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { globalModes, ownerModes, policyChange, validId } from '@/lib/business-verification';
 import { Dialog, History, Status, useCopy, verification } from './shared';
+import { DocumentChecklist, initialChoices, selectedDocuments } from './DocumentChecklist';
 import styles from './verification.module.css';
 
 function Rules({ rules }) {
@@ -123,163 +124,60 @@ export function Policy({ policy, businessId, previewBusinessId, canEdit, onChang
   );
 }
 
-function Checklist({ rules, change }) {
+function GracePeriod({ rules, change }) {
   const { t, label } = useCopy();
-  const { documents } = rules;
-  const update = (index, patch) => change({ documents: documents.map((doc, i) => (index === i ? { ...doc, ...patch } : doc)) });
   return (
-    <>
-      <div className={styles.stack}>
-        <h3>{t('Required checks', 'Contrôles requis')}</h3>
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={rules.requireIdentity}
-            onChange={(event) => change({ requireIdentity: event.target.checked })}
-          />
-          {t('Owner identity · ID front and selfie', 'Identité du titulaire · pièce recto et selfie')}
-        </label>
-        <label className={styles.check}>
-          <input
-            type="checkbox"
-            checked={rules.requireKyb}
-            onChange={(event) => change({ requireKyb: event.target.checked })}
-          />
-          {t('Company registration', 'Immatriculation de l’entreprise')}
-        </label>
-        <small>
-          {t(
-            'Approved KYC or KYB counts toward the matching check. This review leaves both records unchanged.',
-            'Les validations KYC et KYB satisfont les contrôles correspondants. Cet examen ne les modifie pas.'
-          )}
-        </small>
-        {documents.map((doc, index) => (
-          <div key={index} className={styles.extra}>
-            <div className={styles.between}>
-              <strong>
-                {t('Extra document', 'Document supplémentaire')} {index + 1}
-              </strong>
-              <button
-                type="button"
-                className={styles.link}
-                onClick={() => change({ documents: documents.filter((_, i) => i !== index) })}
-              >
-                {t('Remove', 'Retirer')}
-              </button>
-            </div>
-            <div className={styles.pair}>
-              <label>
-                Code
-                <input
-                  required
-                  maxLength={64}
-                  placeholder="SOURCE_OF_FUNDS"
-                  value={doc.code}
-                  onChange={(event) => update(index, { code: event.target.value.toUpperCase() })}
-                />
-              </label>
-              <label>
-                {t('Scope', 'Portée')}
-                <select value={doc.scope} onChange={(event) => update(index, { scope: event.target.value })}>
-                  <option value="OWNER">{label('OWNER')}</option>
-                  <option value="BUSINESS">{label('BUSINESS')}</option>
-                </select>
-              </label>
-              <label>
-                {t('English title', 'Titre anglais')}
-                <input
-                  required
-                  maxLength={120}
-                  value={doc.titleEn}
-                  onChange={(event) => update(index, { titleEn: event.target.value })}
-                />
-              </label>
-              <label>
-                {t('French title', 'Titre français')}
-                <input
-                  required
-                  maxLength={120}
-                  value={doc.titleFr}
-                  onChange={(event) => update(index, { titleFr: event.target.value })}
-                />
-              </label>
-            </div>
+    <div className={styles.stack}>
+      <h3>{t('Grace period', 'Délai de grâce')}</h3>
+      <label>
+        {t('Transactions allowed before verification', 'Transactions autorisées avant vérification')}
+        <input
+          type="number"
+          min="0"
+          max="1000000"
+          step="1"
+          required
+          value={rules.graceTransactions}
+          onChange={(event) => change({ graceTransactions: event.target.value })}
+        />
+      </label>
+      {Number(rules.graceTransactions) > 0 ? (
+        <>
+          <div className={styles.pair}>
+            <label>
+              {t('Count', 'Transactions comptées')}
+              <select value={rules.count} onChange={(event) => change({ count: event.target.value })}>
+                {['PAYOUTS', 'ALL_PAYMENTS'].map((opt) => (
+                  <option key={opt} value={opt}>
+                    {label(opt)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {t('Period', 'Période')}
+              <select value={rules.period} onChange={(event) => change({ period: event.target.value })}>
+                {['SINCE_ACTIVATION', 'LIFETIME'].map((opt) => (
+                  <option key={opt} value={opt}>
+                    {label(opt)}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
-        ))}
-        <div>
-          <button
-            type="button"
-            className="btn-neutral btn-sm"
-            disabled={documents.length >= 16}
-            onClick={() => change({ documents: [...documents, { code: '', scope: 'OWNER', titleEn: '', titleFr: '' }] })}
-          >
-            + {t('Add document', 'Ajouter un document')} · {documents.length}/16
-          </button>
-          {documents.length > 0 && (
-            <small>
-              {t(
-                'Matching codes and scopes reuse approved evidence. Use a new code to request fresh evidence.',
-                'Les justificatifs validés sont réutilisés pour le même code et la même portée. Utilisez un nouveau code pour en exiger de nouveaux.'
-              )}
-            </small>
-          )}
-        </div>
-      </div>
-      <div className={styles.stack}>
-        <h3>{t('Grace period', 'Délai de grâce')}</h3>
-        <label>
-          {t('Transactions allowed before verification', 'Transactions autorisées avant vérification')}
-          <input
-            type="number"
-            min="0"
-            max="1000000"
-            step="1"
-            required
-            value={rules.graceTransactions}
-            onChange={(event) => change({ graceTransactions: event.target.value })}
-          />
-        </label>
-        {Number(rules.graceTransactions) > 0 ? (
-          <>
-            <div className={styles.pair}>
-              <label>
-                {t('Count', 'Transactions comptées')}
-                <select value={rules.count} onChange={(event) => change({ count: event.target.value })}>
-                  {['PAYOUTS', 'ALL_PAYMENTS'].map((opt) => (
-                    <option key={opt} value={opt}>
-                      {label(opt)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                {t('Period', 'Période')}
-                <select value={rules.period} onChange={(event) => change({ period: event.target.value })}>
-                  {['SINCE_ACTIVATION', 'LIFETIME'].map((opt) => (
-                    <option key={opt} value={opt}>
-                      {label(opt)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            <small>
-              {t(
-                'All keys and businesses of the owner share this allowance. Changing checks keeps the activation date.',
-                'Toutes les clés et entreprises du titulaire partagent cette franchise. Les changements de contrôles conservent la date d’activation.'
-              )}
-            </small>
-          </>
-        ) : (
           <small>
             {t(
-              'Zero requires verification before the next payout.',
-              'Zéro impose la vérification avant le prochain décaissement.'
+              'All keys and businesses of the owner share this allowance. Changing checks keeps the activation date.',
+              'Toutes les clés et entreprises du titulaire partagent cette franchise. Les changements de contrôles conservent la date d’activation.'
             )}
           </small>
-        )}
-      </div>
-    </>
+        </>
+      ) : (
+        <small>
+          {t('Zero requires verification before the next payout.', 'Zéro impose la vérification avant le prochain décaissement.')}
+        </small>
+      )}
+    </div>
   );
 }
 
@@ -293,6 +191,7 @@ function Editor({ heading, policy, initialTarget, audience, onClose, onChanged }
   const { t, label } = useCopy();
   const [target, setTarget] = useState(initialTarget || '');
   const [draft, setDraft] = useState({ mode: policy.mode, rules: policy.rules, reason: '' });
+  const [choices, setChoices] = useState(() => initialChoices(policy.rules.documents));
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -304,6 +203,8 @@ function Editor({ heading, policy, initialTarget, audience, onClose, onChanged }
     setError('');
   };
 
+  const changeRules = (patch) => change({ rules: { ...draft.rules, ...patch } });
+
   async function submit(event) {
     event.preventDefault();
     if (lock.current) return;
@@ -312,7 +213,8 @@ function Editor({ heading, policy, initialTarget, audience, onClose, onChanged }
     setError('');
     try {
       if (!preview) {
-        const payload = policyChange(policy, enabled ? draft : { ...draft, rules: policy.rules }, t);
+        const rules = enabled ? { ...draft.rules, documents: selectedDocuments(choices, draft.rules) } : policy.rules;
+        const payload = policyChange(policy, { ...draft, rules }, t);
         if (!validId(target)) throw Error(t('Enter a valid business ID.', 'Indiquez un identifiant d’entreprise valide.'));
         const impact = await verification.preview(target, payload, override);
         if (
@@ -414,10 +316,7 @@ function Editor({ heading, policy, initialTarget, audience, onClose, onChanged }
                 <small>
                   {override
                     ? draft.mode === 'INHERIT'
-                      ? t(
-                          'Remove the override and follow the default.',
-                          'Supprimer la dérogation et suivre la règle par défaut.'
-                        )
+                      ? t('Remove the override and follow the default.', 'Supprimer la dérogation et suivre la règle par défaut.')
                       : t(
                           'Replaces all default checks for every business on this account.',
                           'Remplace tous les contrôles par défaut pour toutes les entreprises du compte.'
@@ -430,7 +329,20 @@ function Editor({ heading, policy, initialTarget, audience, onClose, onChanged }
                       : t('Owner overrides stay in effect.', 'Les dérogations restent en vigueur.')}
                 </small>
               </div>
-              {enabled && <Checklist rules={draft.rules} change={(patch) => change({ rules: { ...draft.rules, ...patch } })} />}
+              {enabled && (
+                <>
+                  <DocumentChecklist
+                    rules={draft.rules}
+                    change={changeRules}
+                    choices={choices}
+                    onChange={(next) => {
+                      setChoices(next);
+                      setError('');
+                    }}
+                  />
+                  <GracePeriod rules={draft.rules} change={changeRules} />
+                </>
+              )}
               {!override && (
                 <label>
                   {t('Business ID for preview', 'Identifiant d’entreprise pour l’aperçu')}

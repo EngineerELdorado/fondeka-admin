@@ -68,7 +68,24 @@
 .extra .facts div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem; }
 .extra .facts dd { margin-top: 0; }
 .workspace .check { display: flex; align-items: flex-start; gap: .6rem; cursor: pointer; }
-.check input { width: 18px; height: 18px; flex: 0 0 18px; margin: .05rem 0 0; accent-color: var(--accent); }
+.check input, .option input { width: 18px; height: 18px; flex: 0 0 18px; margin: .05rem 0 0; accent-color: var(--accent); }
+.checklist, .documentDetails { display: grid; min-width: 0; gap: .6rem; }
+.checklist legend { font-weight: 700; padding: 0; margin-bottom: .6rem; }
+.options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: .5rem; }
+.workspace .option {
+  display: flex; align-items: center; gap: .55rem;
+  padding: .65rem; border: 1px solid var(--border); border-radius: .5rem;
+  background: var(--surface); cursor: pointer;
+}
+.option:has(:checked) { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.option:has(:disabled) { background: var(--bg); border-color: var(--border); cursor: default; }
+.option:has(:enabled):hover { border-color: var(--accent); }
+.option small { font-weight: 400; }
+.option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.document { border: 1px solid var(--border); border-radius: .65rem; padding: .75rem; min-width: 0; }
+.document summary span { color: var(--quiet); font-size: .8125rem; font-weight: 400; margin-inline-start: .6rem; }
+.document .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: .75rem 0; }
+.document :is(input:read-only, select:disabled) { background: var(--bg); color: var(--quiet); }
 .file { padding-bottom: 1rem; }
 .file > div:first-child { flex: 1 1 12rem; }
 .choices { display: flex; padding: .15rem; border: 1px solid var(--border); border-radius: .65rem; }
@@ -91,7 +108,7 @@
   .dialog { width: calc(100vw - 1rem); max-height: calc(100dvh - 1rem); }
   .body, .dialog > header, .extra { padding: .9rem; }
   .facts { grid-template-columns: 1fr; gap: .65rem; }
-  .pair { grid-template-columns: 1fr; }
+  .pair, .document .pair { grid-template-columns: 1fr; }
   .workspace .filter { min-width: 0; }
   .file > .row { justify-content: space-between; width: 100%; }
   .file button { min-height: 38px; }
