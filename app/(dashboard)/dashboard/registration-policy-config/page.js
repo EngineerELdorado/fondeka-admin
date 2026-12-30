@@ -13,19 +13,29 @@ export default function RegistrationPolicyConfigPage() {
   const t = (en, fr) => (locale === 'fr' ? fr : en);
   const [saved, setSaved] = useState(null);
   const [verifyPhone, setVerifyPhone] = useState(false);
+  const [showConsents, setShowConsents] = useState(false);
   const [status, setStatus] = useState('loading');
   const busy = status === 'loading' || status === 'saving';
+
+  const changes = {};
+  if (saved && saved.forcePhoneVerificationBeforeNextStep !== verifyPhone) {
+    changes.forcePhoneVerificationBeforeNextStep = verifyPhone;
+  }
+  if (typeof saved?.showSignupConsents === 'boolean' && saved.showSignupConsents !== showConsents) {
+    changes.showSignupConsents = showConsents;
+  }
 
   async function request(save = false) {
     setStatus(save ? 'saving' : 'loading');
     try {
       const config = await (save
-        ? api.registrationPolicyConfig.update({ forcePhoneVerificationBeforeNextStep: verifyPhone })
+        ? api.registrationPolicyConfig.update(changes)
         : api.registrationPolicyConfig.get());
-      const value = config?.forcePhoneVerificationBeforeNextStep;
-      if (typeof value !== 'boolean') throw Error();
-      setSaved(value);
-      setVerifyPhone(value);
+      if (typeof config?.forcePhoneVerificationBeforeNextStep !== 'boolean') throw Error();
+      if (save && Object.keys(changes).some(key => config[key] !== changes[key])) throw Error();
+      setSaved(config);
+      setVerifyPhone(config.forcePhoneVerificationBeforeNextStep);
+      setShowConsents(config.showSignupConsents === true);
       setStatus(save ? 'saved' : '');
     } catch {
       setStatus(save ? 'saveError' : 'loadError');
@@ -58,7 +68,7 @@ export default function RegistrationPolicyConfigPage() {
               </svg>
             </div>
             <div>
-              <h2>{t('Phone verification', 'Vérification du téléphone')}</h2>
+              <h2>{t('Signup settings', 'Paramètres d’inscription')}</h2>
               <p>{t('Applies to all new signups.', 'S’applique à toutes les nouvelles inscriptions.')}</p>
             </div>
           </div>
@@ -70,7 +80,7 @@ export default function RegistrationPolicyConfigPage() {
               type="button"
               className="btn-primary"
               onClick={() => request(true)}
-              disabled={busy || saved === null || saved === verifyPhone}
+              disabled={busy || !Object.keys(changes).length}
             >
               {status === 'saving' ? t('Saving…', 'Enregistrement…') : t('Save', 'Enregistrer')}
             </button>
@@ -91,15 +101,37 @@ export default function RegistrationPolicyConfigPage() {
             'Exiger la vérification du téléphone avant de poursuivre l’inscription'
           )}
         </label>
+        <label className={s.phone}>
+          <input
+            type="checkbox"
+            name="showSignupConsents"
+            checked={showConsents}
+            disabled={busy || typeof saved?.showSignupConsents !== 'boolean'}
+            onChange={(event) => {
+              setShowConsents(event.target.checked);
+              setStatus('');
+            }}
+          />
+          <span>
+            {t('Show consent checkboxes at signup', 'Afficher les cases de consentement à l’inscription')}
+            <br />
+            <small>
+              {t(
+                'When shown, users must accept the Terms of Use. Marketing emails are optional.',
+                'Si les cases sont affichées, l’acceptation des conditions d’utilisation est obligatoire. Les e-mails marketing restent facultatifs.'
+              )}
+            </small>
+          </span>
+        </label>
         {status === 'saved' && (
           <div role="status" className={s.success}>
-            {t('Phone verification saved.', 'Vérification du téléphone enregistrée.')}
+            {t('Signup settings saved.', 'Paramètres d’inscription enregistrés.')}
           </div>
         )}
         {status === 'loadError' && (
           <div role="alert" className={s.error}>
             {t(
-              'Could not load phone verification. Refresh to retry.',
+              'Could not load signup settings. Refresh to retry.',
               'Chargement impossible. Actualisez pour réessayer.'
             )}
           </div>
@@ -107,8 +139,8 @@ export default function RegistrationPolicyConfigPage() {
         {status === 'saveError' && (
           <div role="alert" className={s.error}>
             {t(
-              'Could not save phone verification. Refresh to check the current setting.',
-              'Enregistrement impossible. Actualisez pour vérifier le réglage actuel.'
+              'Could not save signup settings. Refresh to check the current settings.',
+              'Enregistrement impossible. Actualisez pour vérifier les paramètres actuels.'
             )}
           </div>
         )}

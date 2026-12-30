@@ -156,6 +156,10 @@ test('catalog ranking drives the comparison, and only selected rows contribute t
   });
   assert.equal(appReturnTotals(tiers, levels, appReturnChannels).eligible, 20);
   assert.deepEqual(appReturnTotals(tiers, [levels[1]], ['SMS']).routes, { SMS: 0 });
+  const withFailures = tiers.map((row) => ({ ...row, failedRetiredPush: 2 }));
+  assert.equal(appReturnTotals(preview(withFailures).tiers, [levels[0]], ['SMS']).failedRetiredPush, 10);
+  assert.equal(appReturnTotals([tiers[0], ...withFailures.slice(1)], levels, ['SMS']).failedRetiredPush, undefined);
+  assert.throws(() => preview([{ ...tiers[0], failedRetiredPush: 121 }, ...tiers.slice(1)]));
   for (const rows of [
     [],
     tiers.slice(1),
@@ -299,7 +303,7 @@ test('changing markets, product, language and channels cancels old counts and pr
           resolveFirst = resolve;
         });
       if (fail) throw new Error('offline');
-      return { asOf, tiers: levels.map((p) => tier(p, 25, { [body.channels[0]]: 1 })) };
+      return { asOf, tiers: levels.map((p) => ({ ...tier(p, 25, { [body.channels[0]]: 1 }), failedRetiredPush: 3 })) };
     },
     create: async (plan) => {
       saved = plan;
@@ -335,6 +339,7 @@ test('changing markets, product, language and channels cancels old counts and pr
   resolveFirst({ asOf, tiers: levels.map((p) => tier(p, 999)) });
   await ui.flush();
   assert.match(ui.text(), /Missing push125Selected accounts50Eligible people2/);
+  assert.match(ui.text(), /failed push to a retired token\s*·\s*15/);
   const filter = (value) =>
     ui
       .nodes()

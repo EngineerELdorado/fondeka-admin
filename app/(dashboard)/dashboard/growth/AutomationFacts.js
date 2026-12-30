@@ -49,6 +49,10 @@ const names = {
   MONTHLY_LIMIT: ['30-day limit', 'Limite sur 30 jours'],
   HIGHER_PRIORITY: ['Higher priority strategy', 'Stratégie prioritaire'],
   INELIGIBLE_OR_RESERVED: ['Ineligible or already reserved', 'Non éligibles ou déjà réservés'],
+  OUTSIDE_DELIVERY_WINDOW: [
+    'Eligibility ends before the next sending time',
+    'Éligibilité expirée avant le prochain créneau d’envoi'
+  ],
   DUPLICATE_DESTINATION: ['Duplicate destination', 'Destination en double'],
   DAILY_LIMIT: ['Daily limit reached', 'Limite quotidienne atteinte'],
   AWAITING_BOTH_GROUPS: ['Waiting for both groups', 'En attente des deux groupes'],

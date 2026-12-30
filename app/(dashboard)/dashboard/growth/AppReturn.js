@@ -316,6 +316,15 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
                   <strong>{n(totals.eligible)}</strong>
                 </div>
               </div>
+              {totals.failedRetiredPush !== undefined && (
+                <small>
+                  {t(
+                    'Accounts without push after a failed push to a retired token',
+                    'Comptes sans push après un échec sur un jeton désactivé'
+                  )}{' '}
+                  · {n(totals.failedRetiredPush)}
+                </small>
+              )}
               <table className={styles.priorities} aria-label={t('Return priorities', 'Priorités de retour')}>
                 <thead>
                   <tr>
@@ -385,6 +394,12 @@ export function AppReturn({ catalog, readiness, intent, onCreated }) {
                   {t(
                     'None of the person’s accounts has a current or recovered push token. Eligibility requires Tips permission for the channel and language. Verified contacts can overlap and do not imply consent.',
                     'Aucun compte de la personne ne possède de jeton push actuel ou récupéré. Il faut un consentement aux conseils pour ce canal et cette langue. Les coordonnées vérifiées peuvent se chevaucher et ne valent pas consentement.'
+                  )}
+                </p>
+                <p>
+                  {t(
+                    'An account joins this group when its last push token is retired. A failed push can still leave a private announcement. Contact limits and observation windows still apply, including 30 days for long absences.',
+                    'Le total inclut les comptes dont le dernier jeton a été désactivé. Une annonce privée peut rester visible après un échec du push. Les limites de contact et les périodes d’observation restent en vigueur, dont 30 jours pour les absences prolongées.'
                   )}
                 </p>
                 <p>
