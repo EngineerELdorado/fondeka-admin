@@ -159,8 +159,12 @@ const definitions = {
     'Le compte a plusieurs réussites, mais les dates manquantes empêchent de savoir si les paiements ont eu lieu sur plusieurs jours.'
   ],
   signupActivation: [
-    'Each account counts once per step, even with multiple transactions. Only signups with seven full days of follow-up count. Each percentage compares that step with the previous one.',
-    'Chaque compte est compté une seule fois par étape, même avec plusieurs transactions. Seuls les comptes suivis pendant sept jours complets sont inclus. Chaque pourcentage compare une étape à la précédente.'
+    'The rate counts accounts with a first successful transaction within seven days of signup. A signup week enters the calculation once everyone in it has had seven full days. Each account counts once per step.',
+    'Le taux mesure la part des comptes ayant réussi une première transaction dans les sept jours après inscription. Une semaine est incluse dès que tous ses inscrits ont eu sept jours complets. Chaque compte est compté une fois par étape.'
+  ],
+  observingSignups: [
+    'Refresh to see new accounts. These signup groups are still outside the rate, even if some accounts have already succeeded. Each group joins seven days after its signup week closes at midnight UTC. A custom end date can shorten the last week.',
+    'Actualisez la page pour voir les nouveaux comptes. Ces inscriptions restent hors du taux, même si certains comptes ont déjà réussi. Chaque groupe est inclus sept jours après la fin de sa semaine à minuit UTC. Une date de fin personnalisée peut raccourcir la dernière semaine.'
   ],
   failureReasons: [
     'These categories come from provider responses and transaction errors. A balance signal cannot tell us whose balance was low. Unclassified responses have no reliable match.',

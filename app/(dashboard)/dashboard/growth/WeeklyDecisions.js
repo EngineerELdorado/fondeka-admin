@@ -1,13 +1,20 @@
 import { useMemo, useState } from 'react';
-import { congoFunding, decisionCohort, fundingTargets, signupSummary, versionGroups, mobileSteps } from '@/lib/growth-journeys';
+import {
+  cohortDates,
+  congoFunding,
+  decisionCohort,
+  fundingTargets,
+  observingSignupWeeks,
+  signupSummary
+} from '@/lib/growth-journeys';
 import { Dialog, useGrowth } from './shared';
 import { useEvidence } from './Evidence';
 import { GrowthInfo } from './GrowthInfo';
 import { JourneyFacts, useJourney } from './Journeys';
 import { Funding, Signups } from './JourneyCharts';
-import { VersionCoverage, VersionName } from './VersionCoverage';
+import { VersionCoverage } from './VersionCoverage';
 import s from './growth.module.css';
-import { BreakdownRing, ChartIcon, ChartTitle, Measure, SignupFlow, StackedCounts } from './GrowthCharts';
+import { BreakdownRing, ChartIcon, ChartTitle, SignupFlow, StackedCounts } from './GrowthCharts';
 import c from './charts.module.css';
 
 function JourneyStatus({ query, cohort }) {
@@ -31,7 +38,8 @@ function JourneyStatus({ query, cohort }) {
   );
 }
 
-function DecisionEvidence({ kind, params, countries, signup, funding, versions, close }) {
+function DecisionEvidence({ kind, params, countries, signup, funding, close }) {
+  const versions = useJourney('versions', kind === 'versions' ? params : null);
   const { t } = useGrowth();
   const query = { signups: signup, funding, versions }[kind];
   const { data } = query;
@@ -53,58 +61,9 @@ function DecisionEvidence({ kind, params, countries, signup, funding, versions, 
           <JourneyStatus {...{ query, cohort }} />
         </>
       ) : (
-        <Chart rows={rows} facts={facts} period={params.period} decision={!!cohort.mature.length} />
+        <Chart rows={rows} facts={facts} period={data.period || params.period} decision={!!cohort.mature.length} />
       )}
     </Dialog>
-  );
-}
-
-function MobileMoney({ steps, versions, cohort }) {
-  const { t, n } = useGrowth();
-  const { fraction, ratio } = useEvidence();
-  const labels = [t('Selected', 'Choisi'), t('Viewed summary', 'Récapitulatif vu'), t('Submitted', 'Envoi confirmé')];
-  const releases = versionGroups(cohort.mature).sort((a, b) => b.signups - a.signups);
-  return (
-    <div className={c.investigation}>
-      <b>{t('Mobile Money · observed app steps', 'Mobile Money · étapes observées')}</b>
-      {steps ? (
-        <div className={c.steps}>
-          {mobileSteps.map((key, index) => (
-            <div key={key}>
-              <small>{labels[index]}</small>
-              <b>{n(steps[key])}</b>
-              <Measure value={steps[key]} total={steps.mobile_money_selected} />
-            </div>
-          ))}
-        </div>
-      ) : (
-        <small>{t('Not measured', 'Non mesuré')}</small>
-      )}
-      <small>
-        {t(
-          'First Mobile Money transactions with all steps recorded',
-          'Premières transactions Mobile Money avec parcours complet'
-        )}
-        {releases.length > 3 && t(' · 3 largest groups by signups', ' · 3 groupes avec le plus d’inscriptions')}
-      </small>
-      {releases.length ? (
-        releases.slice(0, 3).map((row) => (
-          <div className={c.release} key={row.version}>
-            <VersionName row={row} />
-            <span>{fraction(row.mobile_money_first_with_submission, row.mobile_money_first_records)}</span>
-            <b>{ratio(row.mobile_money_first_with_submission, row.mobile_money_first_records)}</b>
-          </div>
-        ))
-      ) : (
-        <JourneyStatus query={versions} cohort={cohort} />
-      )}
-      <small>
-        {t(
-          'Check app coverage before investigating missing steps.',
-          'Vérifiez la couverture de l’application avant d’interpréter les étapes manquantes.'
-        )}
-      </small>
-    </div>
   );
 }
 
@@ -214,22 +173,71 @@ function FundingRecovery({ failed }) {
   );
 }
 
+export function RecentSignups({ rows, report, period }) {
+  const { t, n, date, locale } = useGrowth();
+  const weeks = observingSignupWeeks(rows, report, period);
+  if (!weeks.length && report.period) return null;
+  const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return (
+    <div className={c.recentSignups}>
+      {weeks.length > 0 && (
+        <dl>
+          {weeks.map(({ start, end, signups, includedFrom }) => {
+            const range = day.formatRange(new Date(start), new Date(end));
+            const label = period || !report.period
+              ? t('Signups', 'Inscriptions')
+              : end === report.period.through
+                ? t('Signups this week', 'Inscriptions cette semaine')
+                : t('Signups last week', 'Inscriptions la semaine dernière');
+            return (
+              <div key={start}>
+                <dt>{label}</dt>
+                <dd>
+                  <b>{n(signups)}</b> {range}
+                  <small>
+                    {t('Included in rate on', 'Inclus dans le taux le')}{' '}
+                    <time dateTime={includedFrom}>{day.format(new Date(includedFrom))}</time>
+                  </small>
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+      )}
+      {!report.period && (
+        <small>{t('This server only reports full weeks.', 'Ce serveur affiche uniquement les semaines complètes.')}</small>
+      )}
+      <div className={s.between}>
+        {weeks.length > 0 && (
+          <span>
+            {t('Still observing', 'Observation en cours')}
+            <GrowthInfo term="observingSignups" label={t('Still observing', 'Observation en cours')} />
+          </span>
+        )}
+        <small>
+          {t('As of', 'Données au')} {date(report.asOf)}
+        </small>
+      </div>
+    </div>
+  );
+}
+
 export function WeeklyDecisions({ filter, period }) {
-  const { t, n } = useGrowth();
+  const { t, n, locale } = useGrowth();
   const { ratio, fraction } = useEvidence();
   const [detail, open] = useState(null);
   const countries = filter.countries || [];
   const country = countries.length === 1 ? countries[0] : undefined;
-  // Four full weeks include the latest week, which is still in follow-up.
+  // Keep the four full weeks for comparison and show this week's new signups separately.
   const params = useMemo(() => ({ country, weeks: 4, period }), [country, period]);
-  const signup = useJourney('signups', params);
+  const signup = useJourney('signups', params, { includeCurrentWeek: true });
   const funding = useJourney('funding', params);
-  const versions = useJourney('versions', params);
-  const releases = decisionCohort(versions.data?.rows || [], countries);
   const includesCongo = !countries.length || countries.includes('CD');
   const registrations = decisionCohort(signup.data?.rows || [], countries);
   const attempts = decisionCohort(funding.data?.rows || [], countries);
   const customers = registrations.mature.length ? signupSummary(registrations.mature) : null;
+  const { start, end } = cohortDates(registrations.mature, signup.data?.period);
+  const dates = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   const targets = attempts.mature.length ? fundingTargets(attempts.mature) : null;
   const link = (kind, text) => (
     <button type="button" className={c.action} onClick={() => open(kind)}>
@@ -265,8 +273,8 @@ export function WeeklyDecisions({ filter, period }) {
         <small>
           {countries.join(' · ') || t('All markets', 'Tous les marchés')} ·{' '}
           {period
-            ? t('Complete windows only', 'Observations terminées')
-            : t('Last 4 weeks · Complete windows only', '4 dernières semaines · Observations terminées')}
+            ? t('Rates use complete windows', 'Taux sur les observations terminées')
+            : t('Seven-day rates update on Mondays', 'Taux à sept jours actualisés le lundi')}
           {Object.keys(filter).some((key) => key !== 'countries') &&
             t(' · Other filters apply below', ' · Autres filtres appliqués plus bas')}
         </small>
@@ -277,6 +285,7 @@ export function WeeklyDecisions({ filter, period }) {
             <ChartTitle kind="signup">{t('Signup activation', 'Activation après inscription')}</ChartTitle>
             <span className={c.owner}>{t('Product', 'Produit')}</span>
           </div>
+          {signup.data && <RecentSignups rows={registrations.selected} report={signup.data} period={period} />}
           {customers ? (
             <>
               <div className={c.headline}>
@@ -294,11 +303,12 @@ export function WeeklyDecisions({ filter, period }) {
                     )}
                   />
                   <small>
-                    {fraction(customers.activated, customers.signups)} {t('signups', 'inscriptions')}
+                    {fraction(customers.activated, customers.signups)} {t('signups', 'inscriptions')} ·{' '}
+                    {dates.formatRange(new Date(start), new Date(end))} UTC
                   </small>
                 </div>
               </div>
-              <SignupFlow summary={customers} />
+              <SignupFlow summary={customers} signupLabel={t('Signups in this rate', 'Inscrits inclus dans ce taux')} />
               <div className={c.support}>
                 <span>
                   {t('No transaction attempted', 'Aucune tentative de transaction')} <b>{n(customers.no_attempt_7d)}</b>
@@ -308,7 +318,6 @@ export function WeeklyDecisions({ filter, period }) {
                   <GrowthInfo term="coverage" label={t('App coverage', 'Couverture de l’application')} />
                 </span>
               </div>
-              <MobileMoney steps={customers.steps} versions={versions} cohort={releases} />
             </>
           ) : (
             <div>
@@ -378,24 +387,6 @@ export function WeeklyDecisions({ filter, period }) {
                   {t('App coverage', 'Couverture de l’application')} · {fraction(customers.instrumented, customers.signups)}
                 </small>
               )}
-              <small>
-                {t(
-                  'Check coverage by app version, then trace Mobile Money from home to confirmation.',
-                  'Vérifiez la couverture par version puis suivez Mobile Money de l’accueil à la confirmation.'
-                )}
-              </small>
-            </div>
-          )}
-          {versions.data && (
-            <div>
-              <b>{t('Mobile Money coverage by app version', 'Couverture Mobile Money par version')}</b>
-              <JourneyFacts
-                report={versions.data}
-                params={params}
-                kind="versions"
-                rows={releases.mature.length ? releases.mature : releases.selected}
-                week={releases.mature.length ? 'complete' : ''}
-              />
             </div>
           )}
           {funding.data && (
@@ -424,7 +415,7 @@ export function WeeklyDecisions({ filter, period }) {
         </details>
       )}
       {detail && (
-        <DecisionEvidence kind={detail} {...{ params, countries, signup, funding, versions }} close={() => open(null)} />
+        <DecisionEvidence kind={detail} {...{ params, countries, signup, funding }} close={() => open(null)} />
       )}
     </section>
   );

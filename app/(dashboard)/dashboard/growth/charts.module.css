@@ -31,6 +31,15 @@
 .flow svg {width:100%;height:90px;display:block;background:linear-gradient(to bottom,var(--grid) 1px,transparent 1px) 0 0/100% 33.333%;border-radius:.5rem .5rem .26rem .26rem;}
 .support {display:flex;gap:.6rem 1.6rem;flex-wrap:wrap;align-items:center;color:var(--quiet);font-size:.83rem;}
 .support b {color:var(--text);margin-left:.22rem}
+.recentSignups {display:grid;gap:.55rem;padding:.75rem .9rem;border-radius:.65rem;background:var(--bg);font-size:.82rem;}
+.recentSignups dl {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0;}
+.recentSignups dl>div {display:grid;grid-row:span 2;grid-template-rows:subgrid;padding-right:.5rem;}
+.recentSignups dl>div+div {border-left:1px solid var(--border);padding:0 0 0 .9rem;}
+.recentSignups dt {font-weight:620;line-height:1.35;text-wrap:balance;}
+.recentSignups dd {margin:.2rem 0 0;color:var(--quiet);font-size:.78rem;}
+.recentSignups b {display:inline-block;color:var(--text);font-size:1.3rem;letter-spacing:-.03em;margin-right:.35rem;}
+.recentSignups>div {border-top:1px solid var(--border);padding-top:.45rem;gap:.25rem;color:var(--quiet);}
+.recentSignups small {font-size:.75rem;}
 .decision footer {border-top:1px solid var(--border);padding-top:.85rem;margin-top:auto;display:flex;flex-wrap:wrap;gap:.65rem 1.35rem;justify-content:space-between}
 .action {display:inline-flex;align-items:center;gap:.4rem;font-size:.84rem;font-weight:660;color:var(--accent);background:none;border:0;padding:0;text-align:left;}
 .action svg{width:1rem;}
@@ -176,10 +185,6 @@
 }
 
 .investigation{display:grid;gap:.55rem;border-top:1px solid var(--border);padding-top:.95rem;font-size:.86rem}
-.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
-.steps>div{display:grid;grid-template-rows:1fr auto auto;gap:.28rem}
-.steps b{font-size:1.04rem}
-.investigation .measure{height:.38rem;margin-block:.28rem}
 .investigation .stackChart{gap:.35rem;margin-block:.28rem;font-variant-numeric:tabular-nums}
 .investigation .segments{height:.5rem;border-radius:.2rem;gap:1px}
 .investigation .segmentKey{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.22rem .7rem;font-size:.81rem}
@@ -193,7 +198,5 @@
  .routes .segmentKey>div{grid-template-columns:auto 1fr;row-gap:.1rem}
  .routes .segmentKey b{grid-column:2}
 }
-.release{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(4.5rem,auto);gap:.65rem;align-items:center;font-size:.8rem}
-.release>b{text-align:right}
 .advisory{padding:.68rem .9rem;background:var(--surface);border-left:3px solid var(--gold);line-height:1.5}
 .advisory b{color:var(--text);margin-right:.45rem}

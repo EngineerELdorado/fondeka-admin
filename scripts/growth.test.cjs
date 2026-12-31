@@ -1319,7 +1319,7 @@ async function weeklyView(exportName, props, query) {
     modules: {
       '@/lib/growth-journeys': await journeys,
       './shared': { useGrowth: () => ({ t: (en) => en, date: String, n: String }) },
-      './Journeys': { useJourney: () => query, JourneyFacts: 'journey-facts' },
+      './Journeys': { useJourney: typeof query === 'function' ? query : () => query, JourneyFacts: 'journey-facts' },
       './Evidence': {
         useEvidence: () => ({ fraction: (a, b) => a + ' / ' + b, ratio: (a, b) => (100 * a) / b + '%' })
       },
@@ -1346,6 +1346,34 @@ test('weekly decisions keep biller pilots out of the main view and the unavailab
   view.unmount();
 });
 
+test('the weekly page loads signup and funding counts without loading the Mobile Money version report', async () => {
+  const requests = [];
+  const view = await weeklyView('WeeklyDecisions', { filter: {} }, (kind, params, options) => {
+    if (params) requests.push([kind, !!options?.includeCurrentWeek]);
+    return { data: { rows: [] } };
+  });
+  assert.deepEqual(requests, [['signups', true], ['funding', false]]);
+  assert.doesNotMatch(view.text(), /Mobile Money|No account observation/);
+  assert.match(view.text(), /Compare app versions/);
+  view.unmount();
+});
+
+test('a week with no signups shows zero only when the server included the current week', async () => {
+  const report = { period: { from: '2026-11-30', through: '2026-12-31' }, observationDays: 7, asOf: '2026-12-31T12:00:00Z' };
+  const rows = [{ week_start: '2026-12-21', observation_window_complete: false, signups: 54 }];
+  const view = await weeklyView('RecentSignups', { rows, report });
+  assert.match(view.text(), /Signups this week0.*Signups last week54/);
+  rows.push({ week_start: '2026-12-28', observation_window_complete: false, signups: 1 });
+  await view.flush();
+  assert.match(view.text(), /Signups this week1.*Signups last week54/);
+  rows.pop();
+  delete report.period;
+  await view.flush();
+  assert.doesNotMatch(view.text(), /Signups this week/);
+  assert.match(view.text(), /only reports full weeks/);
+  view.unmount();
+});
+
 test('the reminder hold only applies to the selected SOCODEE pilot in DR Congo', async () => {
   const props = { country: 'CD', biller: 'VIRUNGA' };
   const view = await mountComponent(path.join(__dirname, '../app/(dashboard)/dashboard/growth/SocodeeHold.js'), {
@@ -1364,6 +1392,46 @@ test('the reminder hold only applies to the selected SOCODEE pilot in DR Congo',
   await view.flush();
   assert.equal(view.text(), '');
   view.unmount();
+});
+
+test('new accounts change the current signup week without changing the completed activation funnel', async () => {
+  const { cohortDates, decisionCohort, observingSignupWeeks, signupSummary } = await journeys;
+  const report = { observationDays: 7, period: { from: '2026-11-30', through: '2026-12-31' } };
+  const recent = { country: 'CD', observation_window_complete: false, week_start: '2026-12-28', signups: 87 };
+  const rows = [
+    { ...recent, country: 'KE', signups: 30 },
+    { ...recent, country: 'RW', signups: 100 },
+    { ...recent, week_start: '2026-12-21', signups: 354 },
+    { ...recent, week_start: '2026-12-14', observation_window_complete: true, signups: 860, attempted: 255, activated: 110 },
+    { ...recent, week_start: '2026-11-30', observation_window_complete: true, signups: 500, attempted: 153, activated: 57 }
+  ];
+  for (const extra of [0, 1]) {
+    const { selected, mature } = decisionCohort([...rows, { ...recent, signups: recent.signups + extra }], ['CD', 'KE']);
+    assert.deepEqual(cohortDates(mature, report.period), { start: '2026-11-30', end: '2026-12-20' });
+    const counts = signupSummary(mature);
+    assert.equal(counts.signups, 1360);
+    assert.equal(counts.attempted, 408);
+    assert.equal(counts.activationRate, 167 / 1360);
+    assert.deepEqual(observingSignupWeeks(selected, report), [
+      { start: '2026-12-28', end: '2026-12-31', signups: 117 + extra, includedFrom: '2027-01-11' },
+      { start: '2026-12-21', end: '2026-12-27', signups: 354, includedFrom: '2027-01-04' }
+    ]);
+  }
+});
+
+test('a custom signup range clips partial weeks and follows the last signup date for seven full days', async () => {
+  const { cohortDates, observingSignupWeeks, signupSummary } = await journeys;
+  const period = { from: '2026-12-30', through: '2026-12-31' };
+  const report = { period, observationDays: 7 };
+  const rows = [{ week_start: '2026-12-28', signups: 15, activated: 2, observation_window_complete: false }];
+  assert.equal(signupSummary(rows).activationRate, null);
+  assert.deepEqual(observingSignupWeeks(rows, report, period), [
+    { start: '2026-12-30', end: '2026-12-31', signups: 15, includedFrom: '2027-01-08' }
+  ]);
+  const mature = [{ ...rows[0], observation_window_complete: true }];
+  assert.deepEqual(cohortDates(mature, period), { start: period.from, end: period.through });
+  assert.deepEqual(observingSignupWeeks(mature, report, period), []);
+  assert.equal(signupSummary(mature).activationRate, 2 / 15);
 });
 
 test('weekly decisions pool only complete signup counts for the selected markets', async () => {

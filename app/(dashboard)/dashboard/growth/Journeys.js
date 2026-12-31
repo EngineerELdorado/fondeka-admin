@@ -1,6 +1,6 @@
 import { checkPeriod } from '@/lib/growth-diagnostics';
 import { useState, useCallback, useMemo } from 'react';
-import { cohortBounds, isJourneyReport, journeyParams, windowState, shiftDay } from '@/lib/growth-journeys';
+import { cohortBounds, cohortDates, isJourneyReport, journeyParams, windowState, shiftDay } from '@/lib/growth-journeys';
 import { useGrowth, useRead, growth } from './shared';
 import { ReportPickers } from './ReportPickers';
 import { ChartIcon } from './GrowthCharts';
@@ -17,14 +17,24 @@ const requests = {
   backtest: growth.billReminderBacktest
 };
 
-export function useJourney(kind, params) {
+export function useJourney(kind, params, { includeCurrentWeek = false } = {}) {
   const load = useCallback(
     async (signal) => {
-      const report = await requests[kind](params, signal);
+      let period = params.period;
+      if (includeCurrentWeek && !period) {
+        const today = new Date().toISOString().slice(0, 10);
+        period = { from: cohortBounds(today, params.weeks).start, through: today };
+      }
+      let report = await requests[kind]({ ...params, period }, signal);
+      // Older servers ignore dates. Restore the original full-week query only for the default view.
+      if (includeCurrentWeek && !params.period && !report?.period && !signal.aborted) {
+        period = null;
+        report = await requests[kind](params, signal);
+      }
       if (!isJourneyReport(kind, report)) throw Error('Invalid journey data');
-      return checkPeriod(report, params.period);
+      return checkPeriod(report, period);
     },
-    [kind, params]
+    [kind, params, includeCurrentWeek]
   );
   return useRead(params ? load : null);
 }
@@ -62,16 +72,7 @@ export function JourneyFacts({ report, params, kind, rows = report?.rows, week }
       ? { start: report.rows[0]?.anchor_from, end: report.rows[0]?.anchor_before, exclusive: true }
       : cohortBounds(report.asOf, params.weeks);
   if (report?.period && !backtest) dates = { start: report.period.from, end: report.period.through };
-  if (week && week !== 'complete') {
-    dates = { start: week, end: shiftDay(week, 6) };
-  } else if (week === 'complete') {
-    const weeks = rows.map((row) => row.week_start).sort();
-    dates = weeks.length ? { start: weeks[0], end: shiftDay(weeks.at(-1), 6) } : {};
-  }
-  if (report?.period && dates.start && !backtest) {
-    if (dates.start < report.period.from) dates.start = report.period.from;
-    if (dates.end > report.period.through) dates.end = report.period.through;
-  }
+  if (week) dates = cohortDates(week === 'complete' ? rows : [{ week_start: week }], report?.period);
   return (
     <ReportFacts
       asOf={report?.asOf}

@@ -44,12 +44,12 @@ export function ChartTitle({ kind, children }) {
 }
 
 // Heights share the signup denominator. Conversion labels use the preceding step.
-export function SignupFlow({ summary, complete = true }) {
+export function SignupFlow({ summary, complete = true, signupLabel }) {
   const { t, n } = useGrowth();
   const { ratio } = useEvidence();
   const { signups, attempted, activated } = summary;
   const stages = [
-    [t('Signups', 'Inscriptions'), signups],
+    [signupLabel || t('Signups', 'Inscriptions'), signups],
     [t('Attempted transactions', 'Tentatives de transaction'), attempted],
     [t('Successful transactions', 'Transactions réussies'), activated]
   ];
