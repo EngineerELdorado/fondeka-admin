@@ -187,12 +187,12 @@ export function Compose({ t, initial, review, busy, back, revising, original, pr
       {form.push && <PushPreview t={t} value={form} />}
       <div className={s.grid}>
         <label>{t('Start after approval or schedule', 'Dès approbation ou à la date choisie')}<input type="datetime-local" {...field('startsAt')} /></label>
-        <label>{form.kind==='PRICE_CHANGE' ? t('Delivery cutoff before the price change', 'Fin des envois avant le changement de tarif') : t('Stop sending and hide announcements', 'Fin des envois et retrait des annonces')}<input type="datetime-local" required {...field('expiresAt')} /></label>
+        <label>{form.kind==='PRICE_CHANGE' ? t('Stop sending notifications on', 'Arrêter l’envoi des notifications le') : t('Stop sending and hide announcements', 'Fin des envois et retrait des annonces')}<input type="datetime-local" required {...field('expiresAt')} /></label>
       </div>
       <small>{t('Local time', 'Heure locale')} · {Intl.DateTimeFormat().resolvedOptions().timeZone}</small>
       {form.kind==='PRICE_CHANGE' && <p className={s.alert}>{t(
-        'Allow enough time for delivery. The cutoff stops queued sends and hides private notices. This schedule only controls delivery. It never changes prices.',
-        'Prévoyez un délai suffisant pour la diffusion. À l’échéance, les envois en attente cessent et les annonces privées sont masquées. La programmation ne modifie aucun tarif.'
+        'Choose a time before the new prices take effect and allow enough time for delivery. At that time, queued sends stop and private notices disappear. This schedule never changes prices.',
+        'Choisissez une date et une heure avant l’entrée en vigueur des nouveaux tarifs et prévoyez un délai suffisant pour la diffusion. À cette échéance, les envois en attente cessent et les annonces privées sont masquées. La programmation ne modifie aucun tarif.'
       )}</p>}
     </fieldset>
     {error && <div role="alert" className={s.alert}>{error}</div>}
