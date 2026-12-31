@@ -238,7 +238,7 @@ test('every notice preview shows the direct, localized app link', async () => {
     assert.equal(links.length, 2);
     assert.match(view.text(),/Open Fondeka/);
     assert.match(view.text(),/Ouvrir Fondeka/);
-    for (const link of links) assert.equal(link.props.href, 'https://www.fondeka.com/HomeScreen');
+    for (const link of links) assert.equal(link.props.href, 'https://www.fondeka.com/HomeScreen?source=email');
     view.unmount();
   }
 });
