@@ -243,6 +243,64 @@ test('every notice preview shows the direct, localized app link', async () => {
   }
 });
 
+test('sender and reply settings are independent and rendered in both languages', async () => {
+  const lib = await model;
+  const form = {...lib.initialForm('SECURITY'),everyone:true};
+  assert.equal(form.senderDomain, 'fondekamail.com');
+  assert.equal(form.noReply, true);
+  assert.throws(() => lib.toDraft({...form,senderDomain:'example.org'},t), /sender domain/);
+  for (const translate of [t,(_en,fr)=>fr]) {
+    const changes = [];
+    const select = await mountComponent(path.join(dir,'Compose.js'), {
+      exportName:'Messages', props:{ t:translate, value:form, primaryReady:true, edit:x=>changes.push(x) }, modules:composeModules(lib)
+    });
+    const [domain,replies] = select.nodes().filter(n=>n.type==='select');
+    domain.props.onChange({target:{value:'fondeka.com'}});
+    replies.props.onChange({target:{value:'support'}});
+    assert.deepEqual(changes,[{senderDomain:'fondeka.com'},{noReply:false}]);
+    select.unmount();
+    for(const senderDomain of ['fondeka.com','fondekamail.com']) for(const noReply of [true,false]) {
+      const value=lib.toDraft({...form,senderDomain,noReply},t);
+      assert.equal(value.senderDomain,senderDomain);
+      assert.equal(value.noReply,noReply);
+      const view=await mountComponent(path.join(dir,'Compose.js'), {
+        exportName:'Messages', props:{ t:translate,value }, modules:composeModules(lib)
+      });
+      assert.ok(view.text().includes(senderDomain==='fondeka.com'?'Fondeka <service@fondeka.com>':'Fondeka <noreply@fondekamail.com>'));
+      assert.ok(view.text().includes('· '+(noReply?'noreply@fondekamail.com':'info@fondeka.com')));
+      assert.equal(view.text().includes('do not reply'),noReply);
+      assert.equal(view.text().includes('répondez à cet e-mail'),!noReply);
+      view.unmount();
+    }
+  }
+});
+
+test('primary domain requires a ready worker and approval confirms both settings', async ctx => {
+  const lib = await model;
+  const definition=lib.toDraft({...lib.initialForm('SECURITY'),everyone:true,senderDomain:'fondeka.com',noReply:false},t);
+  const original=global.window;
+  ctx.after(()=>{global.window=original;});
+  let confirmed='';
+  global.window={confirm:x=>{confirmed=x;return true;}};
+  for(const primarySenderReady of [undefined,false,true]) {
+    const row={version:1,state:'DRAFT',id:'notice',author:42,definition,reach:{accounts:19,email:18,push:1,uncovered:0}};
+    const results=[];
+    const view=await mountComponent(path.join(dir,'Workspace.js'), {
+      exportName:'Review', modules:workspaceModules(lib), props:{row,busy:false,
+        health:definition.channels.map(channel=>({channel,ready:true,primarySenderReady})),perform:(...args)=>results.push(args)}
+    });
+    view.check(true);
+    assert.equal(view.button('Approve and send · 19').disabled,!primarySenderReady);
+    await view.click('Approve and send · 19');
+    if(primarySenderReady) {
+      assert.ok(confirmed.includes('service@fondeka.com'));
+      assert.ok(confirmed.includes('info@fondeka.com'));
+      assert.deepEqual(results,[['send','notice',{version:1,recipients:19,serviceOnly:true,senderDomain:'fondeka.com',noReply:false}]]);
+    } else assert.equal(results.length,0);
+    view.unmount();
+  }
+});
+
 test('historical notices do not claim today’s sender or footer', async () => {
   const lib = await model;
   const view = await mountComponent(path.join(dir,'Compose.js'), {
@@ -284,7 +342,7 @@ test('approval requires reviewed count, available transports, a service attestat
           return true;
         };
         await view.click(label);
-        assert.deepEqual(calls, [['send','notice',{ version:7,recipients:19,serviceOnly:true }]]);
+        assert.deepEqual(calls, [['send','notice',{ version:7,recipients:19,serviceOnly:true,senderDomain:'fondekamail.com',noReply:true }]]);
       }
       view.unmount();
     }

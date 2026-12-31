@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { CountrySelect } from '@/components/CountrySelect';
 import COUNTRIES from '@/data/countries';
 import Targeting from './Targeting';
-import { activities, privatePush, kinds, inactivity, initialForm, toDraft, homeLink } from '@/lib/service-notices';
+import { activities, privatePush, kinds, inactivity, initialForm, toDraft, homeLink, defaultSender, primarySender, senderDetails } from '@/lib/service-notices';
 import s from './notices.module.css';
 
 function Countries({ t, value, onChange, required, disabled }) {
@@ -48,13 +48,35 @@ export function PushPreview({ t, value }) {
   </div>;
 }
 
-export function Messages({ t, value, edit, preview = true }) {
+export function Messages({ t, value, edit, preview = true, primaryReady = false }) {
+  const sender = senderDetails(value);
   return <>
-    {preview && <div className={s.sender}>
-      <span>{t('From', 'De')} · <b>Fondeka &lt;noreply@fondekamail.com&gt;</b></span>
-      <span>{t('Reply-To', 'Répondre à')} · noreply@fondekamail.com</span>
-      <small>{t('Nobody monitors this inbox. The email directs customers to in-app support.',
-        'Les réponses ne sont pas lues. L’e-mail oriente les clients vers l’assistance dans l’application.')}</small>
+    {edit && <div className={s.grid}>
+      <label>{t('Sender domain', 'Domaine d’envoi')}
+        <select value={sender.domain} onChange={event => edit({ senderDomain: event.target.value })}>
+          <option value={defaultSender}>{defaultSender} · {t('Default', 'Par défaut')}</option>
+          <option value={primarySender} disabled={!primaryReady}>{primarySender} · {primaryReady
+            ? t('Primary', 'Principal') : t('Unavailable', 'Indisponible')}</option>
+        </select>
+      </label>
+      <label>{t('Customer replies', 'Réponses des clients')}
+        <select value={sender.noReply ? 'off' : 'support'} onChange={event => edit({ noReply: event.target.value === 'off' })}>
+          <option value="off">{t('No reply · in-app support', 'Sans réponse · assistance dans l’application')}</option>
+          <option value="support">{t('Allow replies', 'Autoriser les réponses')} · info@fondeka.com</option>
+        </select>
+      </label>
+    </div>}
+    {preview && <div className={s.sender} aria-live="polite">
+      <span>{t('From', 'De')} · <b>Fondeka &lt;{sender.from}&gt;</b></span>
+      <span>{t('Reply-To', 'Répondre à')} · {sender.replyTo}</span>
+      <small>{sender.noReply ? t('Nobody monitors this inbox. The email directs customers to in-app support.',
+        'Les réponses ne sont pas lues. L’e-mail oriente les clients vers l’assistance dans l’application.')
+        : t('Replies go to the support inbox, regardless of the sender domain.',
+          'Les réponses arrivent dans la boîte de l’assistance, quel que soit le domaine d’envoi.')}</small>
+      {sender.domain === primarySender && <small>{t(
+        'Use the primary domain for important service notices. Both domains share the same SES quota.',
+        'Réservez le domaine principal aux avis importants. Les deux domaines partagent le même quota SES.'
+      )}</small>}
     </div>}
     <div className={s.grid}>
       {['en', 'fr'].map(language => {
@@ -70,9 +92,11 @@ export function Messages({ t, value, edit, preview = true }) {
           {preview && <a className={s.link} href={homeLink} rel="noreferrer" target="_blank">
             {language === 'fr' ? 'Ouvrir Fondeka' : 'Open Fondeka'} ↗
           </a>}
-          {preview && <small>{language === 'fr'
-            ? 'Merci de ne pas répondre à cet e-mail. Pour obtenir de l’aide, contactez l’assistance dans l’application Fondeka.'
-            : 'Please do not reply to this email. For help, contact support in the Fondeka app.'}</small>}
+          {preview && <small>{sender.noReply
+            ? (language === 'fr' ? 'Merci de ne pas répondre à cet e-mail. Pour obtenir de l’aide, contactez l’assistance dans l’application Fondeka.'
+              : 'Please do not reply to this email. For help, contact support in the Fondeka app.')
+            : (language === 'fr' ? 'Pour toute question, répondez à cet e-mail ou contactez-nous dans l’application Fondeka.'
+              : 'For help, reply to this email or contact support in the Fondeka app.')}</small>}
         </div>;
       })}
     </div>
@@ -83,7 +107,7 @@ export function Messages({ t, value, edit, preview = true }) {
   </>;
 }
 
-export function Compose({ t, initial, review, busy, back, revising, original }) {
+export function Compose({ t, initial, review, busy, back, revising, original, primaryReady }) {
   const [form, set] = useState(initial);
   const [error, fail] = useState('');
   const update = patch => { fail(''); set({ ...form, ...patch }); };
@@ -151,7 +175,7 @@ export function Compose({ t, initial, review, busy, back, revising, original }) 
         'Enter the effective date and time zone in both messages. Use the same currency for both prices. Include the fee frequency, separate charges, an example total and the impact on existing subscriptions and pending payments.',
         'Indiquez la date d’effet et le fuseau horaire dans les deux messages. Utilisez la même devise pour les deux tarifs. Précisez la fréquence, les frais distincts, un exemple de coût total et les conséquences pour les abonnements et paiements en cours.'
       )}</p>}
-      <Messages t={t} value={form} edit={update} />
+      <Messages t={t} value={form} edit={update} primaryReady={primaryReady} />
     </fieldset>
     <fieldset disabled={busy} className={s.card}>
       <h2>{t('Delivery', 'Diffusion')}</h2>

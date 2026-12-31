@@ -6,7 +6,7 @@ import { useLocale } from '@/contexts/LocaleContext';
 import { api } from '@/lib/api';
 import { useAdminResource } from '@/lib/use-admin-resource';
 import { dashboardAccess } from '@/lib/dashboard-access.mjs';
-import { initialForm, kinds, products, activities, savedRules, targetingSummary } from '@/lib/service-notices';
+import { initialForm, kinds, products, activities, savedRules, targetingSummary, primarySender, senderDetails } from '@/lib/service-notices';
 import { Compose, Messages, PushPreview } from './Compose';
 import { useReviewCatalogs } from './Targeting';
 import EmailBlocks from './EmailBlocks';
@@ -52,6 +52,8 @@ export function Review({ row, health, busy, perform, restore, revise }) {
   const { definition: draft, reach, state, id, version } = row;
   const email = health.find(item => item.channel === 'EMAIL');
   const draftOnly = state === 'DRAFT';
+  const sender = senderDetails(draft);
+  const primaryUnavailable = sender.domain === primarySender && reach.email > 0 && !email?.primarySenderReady;
   const inactive = ['ACCOUNT_CLOSURE','CARD_CLOSURE'].includes(draft.kind);
   const started = row.approvedAt && Date.parse(row.startsAt) <= Date.now();
   const canRestore = started && ['MAINTENANCE','OUTAGE'].includes(draft.kind);
@@ -69,16 +71,18 @@ export function Review({ row, health, busy, perform, restore, revise }) {
     if (channel === 'EMAIL' && !reach.email || channel === 'PUSH' && !reach.push) return false;
     return !health.some(item => item.channel === channel && item.ready);
   });
-  const enableSend = draftOnly && checked && !busy && !needsRevision && unavailable.length === 0 && reach.accounts > reach.uncovered;
+  const enableSend = draftOnly && checked && !busy && !needsRevision && !primaryUnavailable && unavailable.length === 0 && reach.accounts > reach.uncovered;
   const send = () => {
     if (!enableSend) return;
     const prompt = [
       t('Approve delivery to ', 'Confirmer l’envoi à ') + n(reach.accounts) + t(' accounts?', ' comptes ?'),
-      label(draft.kind) + ' · ' + audience.join(' · '), draft.channels.map(label).join(' + '), schedule
+      label(draft.kind) + ' · ' + audience.join(' · '), draft.channels.map(label).join(' + '), schedule,
+      t('From', 'De') + ' · ' + sender.from, t('Reply-To', 'Répondre à') + ' · ' + sender.replyTo
     ].join('\n');
     if (!window.confirm(prompt)) return;
     if (outdated()) return setMissed(true);
-    perform('send', id, { version, recipients: reach.accounts, serviceOnly: true });
+    perform('send', id, { version, recipients: reach.accounts, serviceOnly: true,
+      senderDomain: sender.domain, noReply: sender.noReply });
   };
   const cancel = () => {
     const question = draftOnly ? t('Discard this unsent draft?', 'Supprimer ce brouillon non envoyé ?')
@@ -119,6 +123,10 @@ export function Review({ row, health, busy, perform, restore, revise }) {
       </p>}
       {inactive && <p className={s.alert}>{t('This notice cannot close or reopen an account or card. Opening the link takes the customer to the app or website and does not cancel a closure.',
         'Cet avis ne ferme ni ne réactive aucun compte ou carte. Le lien ouvre l’application ou le site sans annuler une clôture.')}</p>}
+      {!draftOnly && draft.senderDomain && <div className={s.sender}>
+        <span>{t('From', 'De')} · {sender.from}</span>
+        <span>{t('Reply-To', 'Répondre à')} · {sender.replyTo}</span>
+      </div>}
       <Messages value={draft} t={t} preview={draftOnly} />
       {draft.channels.includes('PUSH') && <PushPreview t={t} value={draft} />}
     </div>
@@ -127,10 +135,14 @@ export function Review({ row, health, busy, perform, restore, revise }) {
       {draftOnly && <>
         {needsRevision && <div className={s.alert} role="alert">{t('This schedule has passed. Set new dates in a new draft and review its audience.', 'Cette période est dépassée. Modifiez les dates dans un nouveau brouillon et vérifiez les destinataires.')}</div>}
         {reach.accounts <= reach.uncovered && <div className={s.alert}>{t('No accounts are reachable on these channels.', 'Aucun compte joignable sur ces canaux.')}</div>}
+        {primaryUnavailable && <div role="alert" className={s.alert}>{t(
+          'The fondeka.com sender is unavailable. Wait for it to recover or revise the draft to use fondekamail.com.',
+          'Le domaine fondeka.com est indisponible. Attendez son rétablissement ou modifiez le brouillon pour utiliser fondekamail.com.'
+        )}</div>}
         {!!unavailable.length && <div className={s.alert}>{t('Unavailable', 'Indisponible')} · {unavailable.map(label).join(', ')}</div>}
         <label className={s.check}><input type="checkbox" checked={checked} disabled={busy || needsRevision} onChange={e => setChecked(e.target.checked)} />
-          <span>{t('I verified the recipients, timing and both messages. This is an essential service notice without promotional content.',
-            'J’ai vérifié les destinataires, les dates et les deux messages. Cet avis de service essentiel ne contient aucune promotion.')}
+          <span>{t('I verified the sender, reply settings, recipients, timing and both messages. This is an essential service notice without promotional content.',
+            'J’ai vérifié l’expéditeur, les réponses, les destinataires, les dates et les deux messages. Cet avis de service essentiel ne contient aucune promotion.')}
           {draft.kind==='PRICE_CHANGE' && t(' I checked the old and new fees, the effective date and the delivery window before the change.',
             ' J’ai vérifié les anciens et nouveaux frais, la date d’effet et la période de diffusion avant le changement.')}
           {inactive && t(' I confirmed the closure decision, cutoff, deadline, balance handling and support process.',
@@ -162,7 +174,8 @@ function copyForm({ definition: draft }) {
     return new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0,16);
   }
   return {
-    ...initialForm(draft.kind), en: draft.en, fr: draft.fr, products: savedRules(filter), criteria: filter.criteria || {}, countries: filter.countries?.join(', ') || '',
+    ...initialForm(draft.kind), senderDomain: senderDetails(draft).domain, noReply: draft.noReply !== false,
+    en: draft.en, fr: draft.fr, products: savedRules(filter), criteria: filter.criteria || {}, countries: filter.countries?.join(', ') || '',
     from: filter.from || '', through: filter.through || '', activity: filter.activity || 'ANY', everyone: !!filter.everyone,
     inactiveSince: filter.inactiveSince || '', previous: filter.previous, push: draft.channels.includes('PUSH'),
     announcement: draft.channels.includes('ANNOUNCEMENT'), startsAt: local(draft.startsAt), expiresAt: local(draft.expiresAt)
@@ -248,7 +261,7 @@ export function Workspace() {
     <DeliveryHealth labels={labels} health={health} />
     {!form && !id && <EmailBlocks t={t} date={date} />}
     {problem && <div role="alert" className={s.alert}>{problem}</div>}
-    {form ? <Compose t={t} initial={form} revising={!!id && resource.data?.state === 'DRAFT'} busy={busy}
+    {form ? <Compose t={t} initial={form} primaryReady={live.some(h => h.channel === 'EMAIL' && h.primarySenderReady)} revising={!!id && resource.data?.state === 'DRAFT'} busy={busy}
       original={form.previous && form.previous === resource.data?.id ? resource.data : null}
       review={payload => perform('draft', null, payload)} back={() => select(id)} /> :
       resource.loading ? <p>{t('Loading notices…','Chargement des avis…')}</p> : id && resource.data ?
@@ -258,7 +271,7 @@ export function Workspace() {
           <div className={s.between}><h2>{t('Notice history', 'Historique des avis')}</h2><small>{t('Page', 'Page')} {page + 1}</small></div>
           {!resource.data.length && <p>{t('No notices on this page. Start a draft to preview who will receive it.', 'Aucun avis sur cette page. Créez un brouillon pour vérifier les destinataires.')}</p>}
           {resource.data.map(row => <button key={row.id} type="button" className={s.entry} onClick={() => select(row.id)}>
-            <span><strong>{row.definition[locale === 'fr' ? 'fr' : 'en'].subject}</strong><small>{label(row.definition.kind)} · {date(row.createdAt)}</small></span>
+            <span><strong>{row.definition[locale === 'fr' ? 'fr' : 'en'].subject}</strong><small>{label(row.definition.kind)} · {date(row.createdAt)}{row.definition.senderDomain && ' · ' + row.definition.senderDomain}</small></span>
             <span>{n(row.reach.accounts)} {t('accounts','comptes')}</span>
             <span className={s.badge}>{label(row.state)}</span>
           </button>)}
