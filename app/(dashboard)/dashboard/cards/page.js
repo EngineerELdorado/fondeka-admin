@@ -3,6 +3,7 @@
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useLocale } from '@/contexts/LocaleContext';
+import { canEditCardMessages } from '@/lib/card-status-messages';
 import { anchorFeeAccess } from '@/lib/anchor-fee-collection';
 
 const sections = [
@@ -27,7 +28,13 @@ export default function CardsHubPage() {
         <div style={{ color: 'var(--muted)' }}>Choose a cards area to manage with focused UIs.</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: '1rem' }}>
-        {[...sections.slice(0, 2), ...(anchorFeeAccess(adminProfile) ? [{ href: '/dashboard/cards/anchor-fees', title: t('anchorFees.title'), blurb: t('anchorFees.subtitle') }, { href: '/dashboard/cards/fee-protection', title: t('anchorFees.riskTitle'), blurb: t('anchorFees.riskHelp') }] : []), ...sections.slice(2)].map((item) => (
+        {[...sections.slice(0, 2),
+          ...(canEditCardMessages(adminProfile) ? [{
+            href: '/dashboard/cards/status-explanations',
+            title: t('layout.nav.cardStatusMessages'),
+            blurb: t('cardStatusMessages.description')
+          }] : []),
+          ...(anchorFeeAccess(adminProfile) ? [{ href: '/dashboard/cards/anchor-fees', title: t('anchorFees.title'), blurb: t('anchorFees.subtitle') }, { href: '/dashboard/cards/fee-protection', title: t('anchorFees.riskTitle'), blurb: t('anchorFees.riskHelp') }] : []), ...sections.slice(2)].map((item) => (
           <Link
             key={item.href}
             href={item.href}

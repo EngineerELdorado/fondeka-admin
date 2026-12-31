@@ -75,6 +75,7 @@ const navSections = [
   { id: 'products', items: [
     { href: '/dashboard/cards', labelKey: 'layout.nav.cardsProducts' },
     { href: '/dashboard/cards/card-policy-config', labelKey: 'layout.nav.cardPolicyConfig' },
+    { href: '/dashboard/cards/status-explanations', labelKey: 'layout.nav.cardStatusMessages', readRoles: ['ADMIN', 'SUPER_ADMIN'] },
     { href: '/dashboard/savings', labelKey: 'layout.nav.savingsProducts' },
     { href: '/dashboard/loans', labelKey: 'layout.nav.loansProducts' },
     { href: '/dashboard/loans/direct-credit', labelKey: 'layout.nav.directLoanCredit' },
