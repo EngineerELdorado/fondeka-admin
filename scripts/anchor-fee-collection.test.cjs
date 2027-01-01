@@ -475,3 +475,23 @@ test('a backend without purchase timing keeps the selector hidden and does not i
   assert.match(f.view.text(), /saved timing has not been reported/); await f.change('revenueAccountId', 'assigned-account'); await f.submit();
   assert.ok(!('purchaseFeeTiming' in f.state.puts[0]));
 });
+
+test('a charge leaving the selected status reloads its exact reference, including its original timeline', async t => {
+  const reads = [], pending = { ...charge, originTransactionId: 123 };
+  let rows = [pending];
+  const f = await panel(t, 'components/anchor-fees/Charges.js', { props: { rules: [rule], settings }, api: { anchorCharges: {
+    list: async () => rows, get: async reference => { reads.push(reference);return { ...pending, status: 'COMPLETED' }; }
+  } } });
+  await f.change('status', 'PENDING');
+  await f.view.click(pending.reference);
+  const details = () => f.view.nodes().find(node => node.type.name === 'ChargeDetails').props;
+  rows = [];
+  await details().onRefresh();
+  await f.view.flush();
+  assert.deepEqual(reads, [pending.reference]);
+  assert.equal(details().charge.status, 'COMPLETED');
+  for (const [entry, id] of [[pending, 123], [charge, 41]]) {
+    const modal = await panel(t, 'components/anchor-fees/Charges.js', { exportName: 'ChargeDetails', props: { ...details(), charge: entry } });
+    assert.equal(modal.view.nodes().find(node => node.type.name === 'TransactionLink' && node.props.timeline).props.id, id);
+  }
+});

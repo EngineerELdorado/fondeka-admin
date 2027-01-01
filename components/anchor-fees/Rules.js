@@ -62,7 +62,7 @@ export function FeeRuleEditor({ rule, mappings, rules = [], onSaved, onRecover, 
         </div>
         </fieldset>
         {!productPricing ? <p className={styles.hint}>{text('formulaHelp')} {text('zeroPrice')}</p> : null}
-        {draft.trigger === 'MONTHLY' && !monthlyPricing ? <p className={styles.hint}>{text('monthlySchedule')}</p> : null}
+        {draft.trigger === 'MONTHLY' && (monthlyPricing || draft.code === 'MONTHLY_MAINTENANCE') ? <p className={styles.hint}>{text('monthlySchedule')}</p> : null}
         <Field label={text('description')}><textarea name="description" value={draft.description} maxLength={200} required rows={2} onChange={change('description')} /></Field>
         <details className={styles.advanced}><summary>{text('advanced')}{draft.trigger !== 'MONTHLY' && !draft.alreadyCollectedField ? ' *' : ''}</summary><div className={styles.fieldset}>
           <Field label={text('field')} hint={text('fieldHelp')}><input name="alreadyCollectedField" value={draft.alreadyCollectedField} onChange={change('alreadyCollectedField')} maxLength={64} /></Field>

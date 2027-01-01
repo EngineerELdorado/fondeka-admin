@@ -23,6 +23,11 @@ export function CollectionWorkspace() {
   const { text } = useFeeText(), [settings, setSettings] = useState(null), [rules, setRules] = useState(null), [refreshVersion, setRefreshVersion] = useState(0);
   const [active, setActive] = useState('monthly'), [manualAttention, setManualAttention] = useState(false), [batchAttention, setBatchAttention] = useState(false);
   const [settingsStatus, setSettingsStatus] = useState('loading');
+  const [coverageVersion, setCoverageVersion] = useState(0);
+  const reloadAfterCoverage = useCallback(() => {
+    setSettings(null);
+    setCoverageVersion(version => version + 1);
+  }, []);
   const tabRefs = useRef({});
   const onChargesChanged = useCallback(() => setRefreshVersion(value => value + 1), []);
   const navigate = useCallback(task => {
@@ -47,16 +52,17 @@ export function CollectionWorkspace() {
     <div className={styles.savedStatus} aria-label={text('savedStatus')}>
       <div><span>{text('collectionState')}</span><strong>{text(!settings ? unread : settings.enabled ? 'on' : 'off')}</strong></div>
       <div><span>{text('monthlyCollection')}</span><strong>{text(!settings ? unread : settings.maintenanceMode === 'MANUAL' ? 'monthlyReviewMode' : settings.maintenanceMode === 'AUTOMATIC' ? 'monthlyAutomaticMode' : 'notSet')}</strong></div>
+      <div><span>{text('savedPurchaseTiming')}</span><strong>{text(!settings ? unread : settings.purchaseFeeTiming ? `timing${settings.purchaseFeeTiming}` : 'settingsUnavailable')}</strong></div>
       <div><span>{text('revenueDestination')}</span><strong>{text(!settings ? unread : settings.revenueAccountId ? 'accountAdded' : 'accountNeeded')}</strong></div>
     </div>
     {settings && (!settings.revenueAccountId || rules && !rules.some(rule => rule.enabled)) && ['monthly', 'single'].includes(active) ? <div className={styles.nextStep}><div><strong>{text(!settings.revenueAccountId ? 'setupFirst' : 'chooseFeeTypes')}</strong><p>{text(!settings.revenueAccountId ? 'setupFirstHelp' : 'chooseFeeTypesHelp')}</p></div><button type="button" className="btn-neutral btn-sm" onClick={() => navigate('setup')}>{text('openSetup')}</button></div> : null}
     {manualAttention && active !== 'single' ? <div className={styles.nextStep}><span>{text('resumeCardFee')}</span><button type="button" className="btn-neutral btn-sm" onClick={() => navigate('single')}>{text('taskSingle')}</button></div> : null}
     {batchAttention && active !== 'monthly' ? <div className={styles.nextStep}><span>{text('resumeMonthlyFee')}</span><button type="button" className="btn-neutral btn-sm" onClick={() => navigate('monthly')}>{text('taskMonthly')}</button></div> : null}
     <div className={styles.taskTabs} role="tablist" aria-label={text('feeTasks')}>{feeTasks.map((task, index) => <button key={task} ref={element => { tabRefs.current[task] = element; }} id={`fee-task-${task}`} type="button" role="tab" aria-selected={active === task} aria-controls={`fee-panel-${task}`} tabIndex={active === task ? 0 : -1} onClick={() => navigate(task)} onKeyDown={event => changeTab(event, index)}>{text(`task${task[0].toUpperCase()}${task.slice(1)}`)}</button>)}</div>
-    <div id="fee-panel-monthly" className={styles.taskPanel} role="tabpanel" aria-labelledby="fee-task-monthly" hidden={active !== 'monthly'}><MaintenanceBatches visible={active === 'monthly'} settings={settings} rules={rules || []} onChargesChanged={onChargesChanged} onAttention={setBatchAttention} /></div>
+    <div id="fee-panel-monthly" className={styles.taskPanel} role="tabpanel" aria-labelledby="fee-task-monthly" hidden={active !== 'monthly'}><MaintenanceBatches onCoverageSaved={reloadAfterCoverage} visible={active === 'monthly'} settings={settings} rules={rules || []} onChargesChanged={onChargesChanged} onAttention={setBatchAttention} /></div>
     <div id="fee-panel-single" className={styles.taskPanel} role="tabpanel" aria-labelledby="fee-task-single" hidden={active !== 'single'}><ManualCharge settings={settings} onChargesChanged={onChargesChanged} onAttention={setManualAttention} /></div>
     <div id="fee-panel-payments" className={styles.taskPanel} role="tabpanel" aria-labelledby="fee-task-payments" hidden={active !== 'payments'}><PaymentTools visible={active === 'payments'} onChargesChanged={onChargesChanged} onViewCharges={() => navigate('history')} /></div>
     <div id="fee-panel-history" className={styles.taskPanel} role="tabpanel" aria-labelledby="fee-task-history" hidden={active !== 'history'}><Charges rules={rules || []} settings={settings} refreshVersion={refreshVersion} /></div>
-    <div id="fee-panel-setup" className={styles.taskPanel} role="tabpanel" aria-labelledby="fee-task-setup" hidden={active !== 'setup'}><Settings rules={rules} onSettings={setSettings} onStatus={setSettingsStatus} onMonthlyFees={() => navigate('monthly')} /><Rules settings={settings} onRules={setRules} onChargesChanged={onChargesChanged} /></div>
+    <div id="fee-panel-setup" className={styles.taskPanel} role="tabpanel" aria-labelledby="fee-task-setup" hidden={active !== 'setup'}><Settings coverageVersion={coverageVersion} rules={rules} onSettings={setSettings} onStatus={setSettingsStatus} onMonthlyFees={() => navigate('monthly')} /><Rules settings={settings} onRules={setRules} onChargesChanged={onChargesChanged} /></div>
   </div>;
 }

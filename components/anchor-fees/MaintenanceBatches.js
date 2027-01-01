@@ -8,6 +8,7 @@ import { batchMaySubmit, batchNeedsPolling, currentMaintenanceMonth, maintenance
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { ChargeDetails } from './Charges';
 import { BatchApproval, BatchCardDetails, BatchMoney, BatchProgress, maintenanceReason } from './MaintenanceBatchReview';
+import MaintenanceCoverage from './MaintenanceCoverage';
 import useMaintenanceBatch from './useMaintenanceBatch';
 import { Field, Notice, feeDate, feeFailure, useFeeText } from './Common';
 import styles from './anchor-fees.module.css';
@@ -17,7 +18,7 @@ export default function MaintenanceBatches(props) {
   if (!anchorFeeAccess(adminProfile) || !Number.isSafeInteger(adminProfile.id) || adminProfile.id <= 0) return null;
   return <MaintenanceWorkspace key={adminProfile.id} {...props} actor={String(adminProfile.id)} />;
 }
-export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged, visible = true, onAttention }) {
+export function MaintenanceWorkspace({ onCoverageSaved, actor, settings, rules, onChargesChanged, visible = true, onAttention }) {
   const { text, locale } = useFeeText(), work = useMaintenanceBatch({ actor, settings, onChargesChanged, visible });
   const [approval, setApproval] = useState(false), [confirmed, setConfirmed] = useState(''), [openId, setOpenId] = useState(''), [selected, setSelected] = useState(null);
   const [charge, setCharge] = useState(null), [chargeBusy, setChargeBusy] = useState(false), [chargeError, setChargeError] = useState(null);
@@ -25,7 +26,8 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged,
   const feeCodesId = useId();
   useEffect(() => { alive.current = true;return () => { alive.current = false; }; }, []);
   useEffect(() => { setSelected(null);setCharge(null);setChargeError(null);setApproval(false);setConfirmed('');chargeSequence.current++; }, [work.view?.batch.id]);
-  const busy = work.loading || Boolean(work.operation), pendingPreview = Boolean(work.locator?.request && !work.locator.batchId), pendingSubmission = work.locator?.submissionVersion != null;
+  const [writing, setWriting] = useState(false);
+  const busy = writing || work.loading || Boolean(work.operation), pendingPreview = Boolean(work.locator?.request && !work.locator.batchId), pendingSubmission = work.locator?.submissionVersion != null;
   const savedBatch = Boolean(work.locator?.batchId);
   useEffect(() => { onAttention?.(pendingSubmission || pendingPreview || ['batchRecoveryError', 'batchStorageError'].includes(work.error?.code)); }, [pendingSubmission, pendingPreview, work.error?.code, onAttention]);
   const key = maintenanceReviewKey(work.view);
@@ -44,6 +46,11 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged,
   const refreshCharge = async () => { if (charge) await openCharge(charge.reference);await work.refresh();onChargesChanged?.(); };
   const reset = () => { work.reset();setApproval(false);setConfirmed('');setSelected(null);setCharge(null); };
   const totals = work.view?.totals, batch = work.view?.batch;
+  const coverageMonth = savedBatch ? batch?.month : work.locator?.request?.month || work.draft.month;
+  const coverage = work.ready && !work.denied && coverageMonth && <MaintenanceCoverage
+    key={coverageMonth} month={coverageMonth} visible={visible || writing} settings={settings}
+    readOnly={pendingPreview || pendingSubmission || savedBatch || !!work.operation}
+    onSaved={onCoverageSaved} onWriting={setWriting} />;
   return <section id="maintenance-batches" className={`card ${styles.section}`} aria-busy={busy}>
     <div className={styles.sectionHead}><div><h3>{text('batchTitle')}</h3><p>{text('batchHelp')}</p></div><div className={styles.actions}>
       {savedBatch ? <><button type="button" className="btn-neutral" disabled={busy || work.denied} onClick={work.refresh}>{text('batchCheckProgress')}</button><button type="button" className="btn-neutral" disabled={busy || pendingSubmission} onClick={reset}>{text('batchNewPreview')}</button></> : null}
@@ -52,12 +59,12 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged,
     {!work.ready && !work.error ? <p role="status">{text('loading')}</p> : null}
     {pendingSubmission ? <div className={styles.inquiry}><strong>{text('batchSubmissionRecovery')}</strong><p className={styles.hint}>{text('batchSubmissionRetryHelp')}</p><span className={styles.code}>{work.locator.batchId} · {text('batchSavedVersion', { version: work.locator.submissionVersion })}</span><div className={styles.actions}><button type="button" className="btn-neutral" disabled={busy || work.denied} onClick={work.refresh}>{text('batchCheckProgress')}</button><button type="button" className="btn-neutral" disabled={busy || work.denied || !work.ready} onClick={() => work.submit()}>{text('batchRetrySubmission')}</button></div></div> : null}
     {!batch && savedBatch ? <p className={styles.hint} role="status">{work.locator.batchId} · {text(work.loading ? 'loading' : 'batchRefreshHelp')}</p> : null}
-    {!batch && !savedBatch ? <form className={styles.editor} onSubmit={event => { event.preventDefault();work.preview(); }}>
-      {!pendingPreview ? <ol className={styles.workflowGuide}>{['monthlyStepChoose', 'monthlyStepPreview', 'monthlyStepCollect'].map((step, index) => <li key={step}><span className={styles.stepNumber}>{index + 1}</span><span>{text(step)}</span></li>)}</ol> : null}
-      <fieldset className={styles.fieldset} disabled={!work.ready || busy || work.denied || pendingPreview}>
-        <div className={styles.monthPicker}><Field label={text('batchMonth')}><input name="maintenanceMonth" type="month" max={currentMaintenanceMonth()} required value={work.draft.month} onChange={event => work.setDraft(value => ({ ...value, month: event.target.value }))} /></Field></div>
-        {work.draft.month < currentMaintenanceMonth() ? <p className={styles.hint}>{text('batchMonthHelp')}</p> : null}
-      </fieldset>
+    {!batch && !savedBatch ? <fieldset className={styles.fieldset} disabled={!work.ready || busy || work.denied || pendingPreview}>
+      <div className={styles.monthPicker}><Field label={text('batchMonth')}><input name="maintenanceMonth" type="month" max={currentMaintenanceMonth()} required value={work.draft.month} onChange={event => work.setDraft(value => ({ ...value, month: event.target.value }))} /></Field></div>
+      {work.draft.month < currentMaintenanceMonth() ? <p className={styles.hint}>{text('batchMonthHelp')}</p> : null}
+    </fieldset> : null}
+    {!savedBatch && coverage}
+    {!batch && !savedBatch ? <form className={styles.editor} onSubmit={event => { event.preventDefault();if (!busy) work.preview(); }}>
       {settings?.maintenanceMode !== 'MANUAL' && !pendingPreview ? <p className={styles.hint}>{text(settings?.maintenanceMode == null ? 'maintenanceModeUnavailable' : 'batchManualRequired')}</p> : null}
       {pendingPreview ? <><p className={styles.hint}>{text('batchPreviewRecovery')}</p><span className={styles.code}>{work.locator.request.requestId}</span></> : null}
       <div className={styles.actions}><button className="btn-primary" type="submit" disabled={!work.ready || busy || work.denied || !pendingPreview && settings?.maintenanceMode !== 'MANUAL'}>{text(work.operation === 'preview' ? 'batchPreparing' : pendingPreview ? 'batchRetryPreview' : 'batchCreatePreview')}</button>{pendingPreview && [400, 422].includes(work.error?.status) ? <button type="button" className="btn-neutral" onClick={work.discardRejectedPreview}>{text('batchEditRejected')}</button> : null}</div>
@@ -80,7 +87,7 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged,
       <div className={styles.sectionHead}><h3>{text('batchCardReview')}</h3><Field label={text('pageSize')}><select name="maintenanceLimit" value={work.limit} disabled={busy} onChange={event => { work.setLimit(Number(event.target.value));work.setOffset(0); }}>{[25, 50, 100, 200].map(size => <option key={size} value={size}>{size}</option>)}</select></Field></div>
       <Notice error>{work.cardsError ? feeFailure(work.cardsError, text) : null}</Notice><Notice error>{chargeError ? feeFailure(chargeError, text) : null}</Notice>
       {work.rows ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['card', 'batchAccount', 'batchRowState', 'batchPlannedTotal', 'batchPlannedCost', 'batchPlannedFee', 'reference'].map(label => <th key={label}>{text(label)}</th>)}<th>{text('details')}</th></tr></thead><tbody>
-        {work.rows.map(row => <tr key={row.cardId}><td><Link className={styles.link} href={`/dashboard/cards/cards?cardId=${encodeURIComponent(row.cardId)}`}>#{row.cardId} ↗</Link><small className={styles.sub}>{row.sourceId || row.cardReference || '—'}</small></td><td>{row.accountId ? `#${row.accountId}` : '—'}</td><td><span className={styles.badge} data-tone={row.state === 'REVIEW' ? 'warning' : 'neutral'}>{text(`batchItem${row.state}`)}</span>{row.exclusionCode ? <small title={row.exclusionCode} className={styles.sub}>{maintenanceReason(row.exclusionCode, text)}</small> : null}</td>
+        {work.rows.map(row => <tr key={row.cardId}><td><Link className={styles.link} href={`/dashboard/cards/cards?cardId=${encodeURIComponent(row.cardId)}`}>#{row.cardId} ↗</Link><small className={styles.sub}>{row.sourceId || row.cardReference || '—'}</small></td><td>{row.accountId ? `#${row.accountId}` : '—'}</td><td><span className={styles.badge} data-tone={row.state === 'REVIEW' ? 'warning' : 'neutral'}>{text(`batchItem${row.state}`)}</span>{row.eligible && row.coverageGroup && row.coverageGroup !== 'ACTIVE' ? <small className={styles.sub}>{text('batchRecoveryOnly')}</small> : null}{row.exclusionCode ? <small title={row.exclusionCode} className={styles.sub}>{maintenanceReason(row.exclusionCode, text)}</small> : null}</td>
           {[row.amountMinor, row.providerCostMinor, row.revenueMinor].map((amount, index) => <td key={index} className={styles.money}>{row.eligible ? formatFeeAmount(amount, locale, true) : '—'}</td>)}
           <td>{row.chargeReference || row.existingChargeReference ? <button type="button" className={styles.referenceButton} disabled={chargeBusy} onClick={() => openCharge(row.chargeReference || row.existingChargeReference)}>{row.chargeReference || row.existingChargeReference} ↗</button> : '—'}</td><td><button type="button" className="btn-neutral btn-sm" onClick={() => setSelected(row)}>{text('details')}</button></td></tr>)}
         {!work.rows.length ? <tr><td colSpan={8}>{text('batchNoCards')}</td></tr> : null}
@@ -89,6 +96,7 @@ export function MaintenanceWorkspace({ actor, settings, rules, onChargesChanged,
       {batch.status === 'READY' ? <div className={styles.actions}><button type="button" className="btn-primary" disabled={!allowed} onClick={() => { setApproval(true);setConfirmed(''); }}>{text('batchReviewTitle')}</button><span className={styles.hint}>{text('batchFinalSettings')}</span></div> : null}
     </> : null}
     {batch ? <details className={styles.advanced}><summary>{text('batchDetails')}</summary><dl className={styles.detailGrid}>{[['batchId', batch.id], ['code', batch.feeCode], ['destination', batch.revenueAccountId || text('notSet')], ['created', feeDate(batch.createdAt, locale)], ['batchExpires', feeDate(batch.expiresAt, locale)]].map(([label, value]) => <div key={label}><dt>{text(label)}</dt><dd>{value}</dd></div>)}</dl></details> : null}
+    {savedBatch && coverage}
     <details className={styles.advanced}><summary>{text('batchOpenSaved')}</summary><form className={styles.actions} onSubmit={event => { event.preventDefault();work.open(openId.trim()); }}><Field label={text('batchId')}><input name="maintenanceBatchId" value={openId} onChange={event => setOpenId(event.target.value)} autoComplete="off" /></Field><button type="submit" className="btn-neutral" disabled={!work.ready || busy || pendingPreview || pendingSubmission || work.denied}>{text('batchOpen')}</button></form></details>
     {approval && work.view ? <BatchApproval view={work.view} confirmed={confirmed === key && allowed} onConfirm={value => setConfirmed(value ? key : '')} allowed={allowed} busy={Boolean(work.operation)} onSubmit={() => { if (allowed && confirmed === key) { setApproval(false);setConfirmed('');work.submit(work.view.batch.version); } }} onClose={() => { if (!work.operation) setApproval(false); }} /> : null}
     {selected ? <BatchCardDetails row={work.rows?.find(row => row.cardId === selected.cardId) || selected} onClose={() => setSelected(null)} onCharge={openCharge} /> : null}

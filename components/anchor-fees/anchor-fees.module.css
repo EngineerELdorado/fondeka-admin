@@ -18,12 +18,12 @@
 .nextStep { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .8rem 1rem; border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: .6rem; background: var(--surface); font-size: .83rem; }.nextStep p { color: var(--muted); margin: .25rem 0 0; line-height: 1.6; }.nextStep button { flex-shrink: 0; }
 .setupStep { display: grid; grid-template-columns: 1.8rem minmax(0, 1fr); gap: .75rem; padding: .6rem 0; max-width: 800px; }
 .stepNumber { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; font-size: .8rem; font-weight: 700; color: var(--accent); background: var(--accent-soft); flex: 0 0 auto; }
-.monthPicker { width: min(100%, 340px); }.workflowGuide { display: flex; flex-wrap: wrap; gap: 1rem 2rem; padding: 0 0 1rem; margin: 0; list-style: none; border-bottom: 1px solid var(--border); }.workflowGuide li { display: flex; align-items: center; gap: .6rem; font-size: .83rem; }
+.monthPicker { width: min(100%, 340px); }
 .emptyState { padding: 2rem 1rem; text-align: center; }.emptyState strong { font-size: .95rem; }.emptyState p { margin: .5rem auto 0; max-width: 55ch; color: var(--muted); font-size: .82rem; line-height: 1.6; }
 .paymentSync { display: grid; gap: .9rem; padding: 1rem; border: 1px solid var(--border); border-radius: .7rem; background: color-mix(in srgb, var(--text) 2%, var(--surface)); }
 .paymentReview { color: #ad641f; font-size: .76rem; font-weight: 650; }
 .snapshot { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 360px; overflow-y: auto; font-size: .72rem; color: var(--muted); }
-@media (max-width: 680px) { .nextStep { align-items: flex-start; flex-direction: column; }.savedStatus { gap: .8rem 1rem; }.taskTabs button { padding: .7rem .75rem; }.workflowGuide { flex-direction: column; } }
+@media (max-width: 680px) { .nextStep { align-items: flex-start; flex-direction: column; }.savedStatus { gap: .8rem 1rem; }.taskTabs button { padding: .7rem .75rem; } }
 .header, .sectionHead { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
 .header h1 { margin: .25rem 0; font-size: clamp(1.5rem, 2.2vw, 2rem); letter-spacing: -.035em; }
 .header p, .sectionHead p { color: var(--muted); margin: .35rem 0 0; font-size: .88rem; line-height: 1.55; }
@@ -98,3 +98,20 @@
 .feeSummaryGrid { display: grid; grid-template-columns: repeat(auto-fit,minmax(145px,1fr)); gap: .75rem; margin: 0; }
 .feeSummaryGrid > div { min-width: 0; padding: .8rem; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
 .feeSummaryGrid dt { color: var(--muted); font-size: .73rem; line-height: 1.5; }.feeSummaryGrid dd { margin: .45rem 0 0; font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.coverage { gap: .75rem; border-block: 1px solid var(--border); padding-block: 1.15rem; }
+.coverage .fieldset { gap: .75rem; }
+.coverage .advanced, .coverage .inquiry, .coverage .pricePreview { min-width: 0; overflow-wrap: anywhere; }
+.coverage .actions select { min-width: 0; max-width: 100%; }
+.coverage textarea { font: .78rem/1.6 ui-monospace, monospace; }
+.coverageTotals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); gap: .8rem; }
+.coverageTotals dl { margin: 0; padding: 1rem; border: 1px solid var(--border); border-radius: .75rem; background: var(--surface); min-width: 0; }
+.coverageTotals dl:last-child { background: color-mix(in srgb, var(--accent) 5%, var(--surface)); }
+.coverageTotals div { display: flex; align-items: baseline; justify-content: space-between; gap: .3rem .6rem; font-size: .77rem; margin-top: .6rem; }
+.coverageTotals dt { color: var(--muted); line-height: 1.45; }
+.coverageTotals dd { margin: 0; text-align: end; font-variant-numeric: tabular-nums; font-weight: 650; overflow-wrap: anywhere; }
+.coverageTotals div:first-child { display: grid; margin: 0; }
+.coverageTotals div:first-child dt { font-weight: 600; }
+.coverageTotals div:first-child dd { font-size: 1.2rem; text-align: start; letter-spacing: -.025em; }
+.coverageProgress span { font-size: .77rem; letter-spacing: normal; color: var(--muted); font-weight: 400; }
+.coverageProgress progress { display: block; width: 100%; height: .5rem; margin-top: .35rem; accent-color: var(--accent); }

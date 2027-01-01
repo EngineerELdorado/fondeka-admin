@@ -23,7 +23,7 @@ export function ChargeDetails({ charge, rules, settings, onRefresh, onClose }) {
   const rule = rules.find(row => row.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules), split = feeChargeSplit(charge), recovered = feePaidThroughRecovery(charge), recoveryPayment = feeRecoveryPaymentId(charge);
   const rows = [
     [text('code'), charge.manualRequest ? text('manual') : rule?.code || charge.ruleId], [text('trigger'), rule ? text(rule.trigger) : '—'], [text('description'), charge.description],
-    [text('providerCost'), formatFeeAmount(split.provider, locale, true)], [text('fondekaRevenue'), formatFeeAmount(split.revenue, locale, true)],
+    [text('reportCostAllocation'), formatFeeAmount(split.provider, locale, true)], [text('reportOwnAllocation'), formatFeeAmount(split.revenue, locale, true)],
     ...(charge.manualRequest ? [[text('requestId'), charge.manualRequest.requestId], [text('manual'), `#${charge.manualRequest.adminId}`]] : []),
     [text('created'), feeDate(charge.createdAt, locale)], [text('card'), charge.cardId ? <Link className={styles.link} href={`/dashboard/cards/cards?cardId=${encodeURIComponent(charge.cardId)}`}>#{charge.cardId} ↗</Link> : null],
     [text('sourceCard'), charge.sourceId], [text('origin'), charge.originReference], [text('chargeId'), charge.chargeId],
@@ -38,7 +38,7 @@ export function ChargeDetails({ charge, rules, settings, onRefresh, onClose }) {
       <div className={styles.sectionHead}><strong className={styles.chargeAmount}>{formatFeeAmount(charge.amountMinor, locale, true)}</strong><FeeStatus status={charge.status} /></div>
       <p className={styles.hint}>{text('separateStatus')}</p>
       {recovered ? <Notice><strong>{text('paidThroughRecovery')}</strong><p>{text('paidThroughRecoveryHelp')}</p><Link className={styles.link} href="/dashboard/cards/fee-recoveries">{text('recoverUnpaidFees')} ↗</Link></Notice> : null}
-      {primary ? <TransactionLink id={primary.id} label={text(primary.kind)} /> : null}
+      {primary ? <TransactionLink id={primary.id} timeline label={text(primary.kind === 'originalTransaction' ? 'reportOriginalTimeline' : 'reportTimeline')} /> : null}
       <dl className={styles.detailGrid}>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || '—'}</dd></div>)}</dl>
       {settings && charge.revenueAccountId !== settings.revenueAccountId ? <Notice>{text('destinationChanged')}</Notice> : null}
       {charge.errorCode ? <Notice error={!recovered}><strong>{text('diagnostic')}: {charge.errorCode}</strong>{!recovered ? <div>{text(feeErrorKey(charge.errorCode))}</div> : null}</Notice> : null}
@@ -56,18 +56,27 @@ export function ChargeDetails({ charge, rules, settings, onRefresh, onClose }) {
 export default function Charges({ rules, settings, refreshVersion = 0, children }) {
   const { text, locale } = useFeeText(), [rows, setRows] = useState(null), [status, setStatus] = useState(''), [limit, setLimit] = useState(50), [offset, setOffset] = useState(0), [loading, setLoading] = useState(true), [error, setError] = useState(null), [selected, setSelected] = useState(null), [copied, setCopied] = useState(null);
   const alive = useRef(true), sequence = useRef(0);
-  const load = useCallback(async () => {
+  const load = useCallback(async (reference = null) => {
     const id = ++sequence.current; setLoading(true); setError(null);
     try {
       const result = checkedFeeCharges(await api.anchorCharges.list({ ...(status ? { status } : {}), limit, offset }));
-      if (alive.current && id === sequence.current) { setRows(result); setSelected(previous => previous ? result.find(row => row.reference === previous.reference) || previous : null); }
-    } catch (failure) { if (alive.current && id === sequence.current) { setError(failure); setRows(null); } }
+      // Reconciliation can move a charge out of the selected status or page.
+      let updated = reference && result.find(row => row.reference === reference);
+      if (reference && !updated) {
+        [updated] = checkedFeeCharges([await api.anchorCharges.get(reference)]);
+        if (updated.reference !== reference) throw Object.assign(new Error(), { code: 'invalidResponse' });
+      }
+      if (alive.current && id === sequence.current) {
+        setRows(result);
+        setSelected(previous => previous && (previous.reference === reference ? updated : result.find(row => row.reference === previous.reference) || null));
+      }
+    } catch (failure) { if (alive.current && id === sequence.current) { setError(failure); setRows(null); setSelected(null); } }
     finally { if (alive.current && id === sequence.current) setLoading(false); }
   }, [status, limit, offset, refreshVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { alive.current = true; load(); return () => { alive.current = false; }; }, [load]);
   const copy = async reference => { try { await navigator.clipboard.writeText(reference); if (alive.current) setCopied('copied'); } catch { if (alive.current) setCopied('copyFailed'); } };
   return <section id="fee-charges" className={`card ${styles.section}`} aria-busy={loading}>
-    <div className={styles.sectionHead}><div><h2>{text('taskHistory')}</h2><p>{text('historyHelp')}</p></div><button className="btn-neutral" disabled={loading} onClick={load}>{text('refresh')}</button></div>
+    <div className={styles.sectionHead}><div><h2>{text('taskHistory')}</h2><p>{text('historyHelp')}</p></div><button className="btn-neutral" disabled={loading} onClick={() => load()}>{text('refresh')}</button></div>
     <details className={styles.advanced}><summary>{text('filters')}{status ? ` · ${text(status)}` : ''}</summary><div className={styles.formGrid}>
       <Field label={text('status')}><select name="status" value={status} disabled={loading} onChange={event => { setStatus(event.target.value); setOffset(0); setRows(null); }}><option value="">{text('allStatuses')}</option>{feeStatuses.map(value => <option key={value} value={value}>{text(value)}</option>)}</select></Field>
       <Field label={text('pageSize')}><select name="limit" value={limit} disabled={loading} onChange={event => { setLimit(Number(event.target.value)); setOffset(0); setRows(null); }}>{[25, 50, 100, 200].map(value => <option key={value} value={value}>{value}</option>)}</select></Field>
@@ -76,15 +85,20 @@ export default function Charges({ rules, settings, refreshVersion = 0, children 
     {loading && !rows ? <p role="status">{text('loading')}</p> : rows?.length ? <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['reference', 'rules', 'amount', 'status', 'created', 'transaction'].map(key => <th key={key}>{text(key)}</th>)}<th><span className={styles.srOnly}>{text('details')}</span></th></tr></thead><tbody>
       {rows.map(charge => { const rule = rules.find(item => item.id === charge.ruleId), primary = feePrimaryTransaction(charge, rules); return <tr key={charge.reference}>
         <td><button className={styles.referenceButton} onClick={() => setSelected(charge)}>{charge.reference}</button><button className={styles.copy} aria-label={`${text('copy')} ${charge.reference}`} title={text('copy')} onClick={() => copy(charge.reference)}>⧉</button><small className={styles.sub}>{charge.description}</small></td>
-        <td><strong>{charge.manualRequest ? text('manual') : rule ? text(rule.trigger) : charge.ruleId}</strong>{rule ? <small className={`${styles.sub} ${styles.code}`}>{rule.code}</small> : null}</td>
+        <td><strong>{charge.manualRequest ? text('manual') : rule ? text(rule.trigger) : charge.ruleId}</strong>{rule ? <small className={`${styles.sub} ${styles.code}`}>{rule.code}</small> : null}
+          {charge.cardId && <Link className={`${styles.link} ${styles.sub}`} href={`/dashboard/cards/cards?cardId=${encodeURIComponent(charge.cardId)}`}>{text('card')} #{charge.cardId} ↗</Link>}
+        </td>
         <td className={styles.money}>{formatFeeAmount(charge.amountMinor, locale, true)}</td><td><FeeStatus status={charge.status} />{feePaidThroughRecovery(charge) ? <span className={styles.sub}>{text('paidThroughRecovery')}</span> : null}</td><td>{feeDate(charge.createdAt, locale)}</td>
-        <td>{primary ? <TransactionLink id={primary.id} label={text(primary.kind)} /> : <small className={styles.hint}>{text('missingOrigin')}</small>}</td>
+        <td>{primary ? <TransactionLink id={primary.id} label={text(primary.kind)} /> : <small className={styles.hint}>{text('missingOrigin')}</small>}
+          {charge.originReference && <small className={`${styles.sub} ${styles.code}`}>{charge.originReference}</small>}
+          {charge.chargeId && <small className={`${styles.sub} ${styles.code}`}>{text('chargeId')} · {charge.chargeId}</small>}
+        </td>
         <td><button className="btn-neutral btn-sm" onClick={() => setSelected(charge)}>{text('details')}</button></td>
       </tr>; })}
-    </tbody></table></div> : rows ? <div className={styles.emptyState}><strong>{text('noCharges')}</strong><p>{text('chargeEmptyHelp')}</p></div> : <button className="btn-neutral" onClick={load}>{text('retry')}</button>}
+    </tbody></table></div> : rows ? <div className={styles.emptyState}><strong>{text('noCharges')}</strong><p>{text('chargeEmptyHelp')}</p></div> : <button className="btn-neutral" onClick={() => load()}>{text('retry')}</button>}
     <div className={styles.actions}><button className="btn-neutral btn-sm" disabled={loading || offset === 0} onClick={() => { setOffset(Math.max(0, offset - limit)); setRows(null); }}>{text('previous')}</button><span>{text('page', { page: offset / limit + 1 })}</span><button className="btn-neutral btn-sm" disabled={loading || !rows || rows.length < limit} onClick={() => { setOffset(offset + limit); setRows(null); }}>{text('next')}</button></div>
     <details className={styles.advanced}><summary>{text('aboutCharges')}</summary><p className={styles.hint}>{text('separateStatus')}</p><p className={styles.hint}>{text('pageNote')}</p></details>
     {children}
-    {selected ? <ChargeDetails key={selected.reference} charge={selected} rules={rules} settings={settings} onRefresh={load} onClose={() => setSelected(null)} /> : null}
+    {selected ? <ChargeDetails key={selected.reference} charge={selected} rules={rules} settings={settings} onRefresh={() => load(selected.reference)} onClose={() => setSelected(null)} /> : null}
   </section>;
 }

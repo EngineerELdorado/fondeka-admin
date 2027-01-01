@@ -35,6 +35,7 @@ async function mount(t, file, options = {}) {
       '@/contexts/LocaleContext': { useLocale: () => ({ locale: options.locale || 'en', t: (key, vars) => { const value = dictionary.anchorFeeCopy[options.locale || 'en'][key.replace('anchorFees.', '')] || key;return value.replace(/\{\{(\w+)\}\}/g, (_, key) => String(vars?.[key])); } }) },
       '@/components/RegulatorPresentation': { PresentationLink: 'a' }, '@/components/ContentModal': { ContentModal: 'modal' }, './anchor-fees.module.css': css,
       './Charges': { ChargeDetails: 'charge-details' },
+      './MaintenanceCoverage': { __esModule: true, default: 'coverage' },
       './MaintenanceBatchReview': { BatchApproval: 'batch-approval', BatchCardDetails: 'batch-card-details', BatchMoney: 'batch-money', BatchProgress: 'batch-progress', maintenanceReason: code => code }
     };
     return { ...modules, './Common': common(hooks, modules), './useMaintenanceBatch': workflow(hooks, modules) };
@@ -177,7 +178,7 @@ test('automatic polling is bounded, uses GET only and resumes through an explici
 
 test('batch plans and outcomes use full backend totals with cents formatted as dollars in English and French', async t => {
   const planned = await mount(t, 'components/anchor-fees/MaintenanceBatchReview.js', { exportName: 'BatchMoney', props: { totals: fixture().totals } });
-  assert.match(planned.view.text(), /Planned card debits200.00 USD/);assert.match(planned.view.text(), /Planned Fondeka fee100.00 USD/);assert.doesNotMatch(planned.view.text(), /Realised/);
+  assert.match(planned.view.text(), /Planned customer fees200.00 USD/);assert.match(planned.view.text(), /Planned Fondeka fee100.00 USD/);assert.doesNotMatch(planned.view.text(), /Realised/);
   const outcomes = await mount(t, 'components/anchor-fees/MaintenanceBatchReview.js', { exportName: 'BatchMoney', locale: 'fr', props: { outcomes: true, totals: { ...fixture().totals, collectedTotalMinor: '200', collectedProviderCostMinor: '100', realizedRevenueMinor: '100' } } });
   assert.match(outcomes.view.text(), /Encaissements confirmés2,00 USD/);assert.match(outcomes.view.text(), /Revenus Fondeka réalisés1,00 USD/);
 });
@@ -254,4 +255,33 @@ test('switching away from monthly fees pauses polling without losing the saved b
 
 test('billing months are readable calendar months in English and French without local-date shifts', async () => {
   const h = await helpers;assert.equal(h.maintenanceMonthLabel('2026-12', 'en'), 'December 2026');assert.equal(h.maintenanceMonthLabel('2026-12', 'fr'), 'décembre 2026');
+});
+
+test('monthly fee review identifies restricted cards payable separately and shows the saved split', async t => {
+  for (const [group, label] of [['USER_FROZEN', 'Frozen by customer'], ['FEE_ARREARS', 'Unpaid fees'], ['OVERDUE_LOAN', 'Overdue loan'], ['ACTIVE', 'Card debit']]) {
+    const { view } = await mount(t, 'components/anchor-fees/MaintenanceBatchReview.js', {
+      exportName: 'BatchCardDetails', props: { row: { ...row(), coverageGroup: group } }
+    });
+    assert.ok(view.text().includes(label));
+    assert.equal(view.text().includes('The card stays blocked'), group !== 'ACTIVE');
+    assert.match(view.text(), /Planned customer fees2.00 USD/);
+  }
+});
+
+test('coverage refresh keeps an unchanged settings draft but sends the new backend version', async t => {
+  const writes = [];
+  let version = 12;
+  const f = await mount(t, 'components/anchor-fees/Settings.js', { props: { rules: [], coverageVersion: 0, onSettings: noop }, api: { anchorCharges: {
+    settings: async () => ({ ...settings, version, purchaseFeeTiming: 'SETTLEMENT' }),
+    saveSettings: async body => { writes.push(body);return { ...body, version: version + 1 }; }
+  } } });
+  await f.change('maintenanceMode', 'AUTOMATIC');
+  version++;
+  f.props.coverageVersion++;
+  await f.view.flush();
+  assert.equal(writes.length, 0);
+  assert.equal(f.field('maintenanceMode').value, 'AUTOMATIC');
+  await f.submitForm();
+  assert.equal(writes[0].version, 13);
+  assert.equal(writes[0].purchaseFeeTiming, 'SETTLEMENT');
 });
