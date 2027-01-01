@@ -140,7 +140,7 @@ test('In-app explanations link directly to the correct permanent closure notific
 test('Temporary holds have separate editor labels from permanent closures', async () => {
   const { messageLabel } = await helpers;
   for (const locale of ['en', 'fr']) {
-    for (const status of ["provider_inactivity_6_months","provider_inactivity","provider_insufficient_funds","provider_security","provider_blocked","admin_blocked","migration_restricted","payment_provider_blocked","payment_user_blocked","activation_review"]) {
+    for (const status of ["provider_inactivity_6_months","provider_inactivity","provider_insufficient_funds","provider_security","provider_blocked","admin_blocked","migration_restricted","payment_provider_blocked","payment_user_blocked","loan_provider_check","activation_review"]) {
       const key = 'card.recovery.state.' + status;
       assert.notEqual(messageLabel(key, locale), key);
       assert.notEqual(messageLabel(key, locale), messageLabel('card.recovery.closed.inactivity', locale));
