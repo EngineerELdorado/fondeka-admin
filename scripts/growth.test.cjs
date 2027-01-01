@@ -2079,6 +2079,69 @@ test('card acquisition leads with concrete uses and keeps each push concise', as
   assert.match(safety.messages.en.body, /one-time code/);
 });
 
+test('follow-ups show specific uses without making examples sound exclusive', async () => {
+  const {templateSteps}=await load('lib/growth-follow-ups.js');
+  const plans = ['API_ACCESS','BUSINESS_API','RESELLER','BILL_PAYMENT','BUY_CARD'];
+  for(const lang of ['en','fr']){
+    const copy = goal => templateSteps(catalog,goal).map(step=>step.messages[lang]);
+    for(const goal of plans) {
+      const steps=copy(goal);
+      assert.equal(new Set(steps.map(m=>m.subject)).size,9);
+      for(const {subject,body} of steps) {
+        assert.ok(subject.length<=55 && body.length<=165,goal+' '+subject);
+        assert.doesNotMatch(subject+' '+body,/\b(prix|frais|tarifs?|coûts?|plafonds?|fees?|prices?|costs?)\b/i);
+      }
+    }
+    const card=copy('BUY_CARD')[0].body;
+    assert.match(card,lang==='fr' ? /et bien d’autres/ : /and many more/);
+    assert.match(card,/millions (de commerçants|of merchants).*Mastercard/i);
+    assert.doesNotMatch(card,/millions (de plateformes|of platforms)/i);
+    const access=copy('API_ACCESS');
+    assert.match(access[0].subject,/Mobile Money/);
+    assert.match(access[0].body,/commande|order/);
+    assert.match(access[3].body,/billet|ticket/);
+    assert.match(copy('BUSINESS_API')[0].body,/SANDBOX/);
+    assert.match(copy('RESELLER')[0].body,/éligibles|eligible/);
+    assert.match(copy('RESELLER')[0].body,/commission/i);
+    assert.match(copy('BILL_PAYMENT')[0].body,/électricité|power/);
+  }
+});
+
+test('bill follow-ups use the right service in both languages and retain the supplier throughout', async () => {
+  const {templateSteps}=await load('lib/growth-follow-ups.js');
+  for(const [code,fr,en] of [
+    ['CANAL_PLUS_DRC',/abonnement/,/subscriber/],['CANAL_PLUS_RWANDA',/abonnement/,/subscriber/],
+    ['SOCODEE',/électricité/,/electricity/],['SNEL_GOMA',/électricité/,/electricity/],
+    ['EKO_ELECTRICITY_PREPAID',/électricité/,/electricity/],['REGIDESO',/eau/,/water/],
+    ['FACTURE_SEN_EAU_SENEGAL',/eau/,/water/],['CANAL_BOX',/connexion/,/internet/],
+    ['FUTURE_PROVIDER',/référence client/,/customer reference/]
+  ]){
+    const custom={...catalog,billProducts:[{code,name:'Test Service'}]};
+    const steps=templateSteps(custom,'BILL_PRODUCT',code);
+    assert.equal(steps.length,9);
+    assert.match(steps[0].messages.fr.subject+' '+steps[0].messages.fr.body,fr,code);
+    assert.match(steps[0].messages.en.subject+' '+steps[0].messages.en.body,en,code);
+    for(const step of steps) for(const m of Object.values(step.messages)){
+      assert.equal(m.route,'BILLS');
+      assert.ok(m.body.includes(code==='CANAL_PLUS_RWANDA'?'Canal+ Rwanda':'Test Service'),code);
+      assert.doesNotMatch(m.body,/undefined|\bnull\b|\{\{|https?:/);
+    }
+  }
+});
+
+test('sensitive actions keep their warnings and private delivery',async()=>{
+  const {templateSteps}=await load('lib/growth-follow-ups.js');
+  for(const [goal,fr,en] of [
+    ['BUY_CRYPTO',/perdre/,/lose/],['SEND_CRYPTO',/irréversible/,/irreversible/],
+    ['PAY_REQUEST',/reconnaissez/,/recognise/],['COMMERCE_CHECKOUT_PAYMENT',/initiés/,/initiated/]
+  ]){
+    const [step]=templateSteps(catalog,goal);
+    assert.equal(step.channel,'ANNOUNCEMENT');
+    assert.match(step.messages.fr.body,fr);
+    assert.match(step.messages.en.body,en);
+  }
+});
+
 test('all transaction goals have specific, bilingual product templates with approved routes', async () => {
   const {templateSteps}=await load('lib/growth-follow-ups.js');
   const byRoute = {
@@ -2244,7 +2307,7 @@ test('follow-up library distinguishes buying API access, going live and paying a
     }
   }
   const access=templateSteps(catalog,'API_ACCESS',null,actionName);
-  assert.match(access[0].messages.en.body,/price of access/);
+  assert.match(access[0].messages.en.body,/customers pay from their phones/);
   assert.match(access[2].messages.fr.body,/SANDBOX.*LIVE/);
   assert.match(access[1].messages.en.body,/wallet/);
   assert.match(access[1].messages.fr.body,/portefeuille/);
