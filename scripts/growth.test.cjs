@@ -2045,6 +2045,19 @@ test('follow-up editor starts today, measures age per signup and still offers fi
   assert.equal(view.button('Add step').disabled, actualWindow.days <= 181);
 });
 
+test('virtual card follow-ups use the product name in both languages', async () => {
+  const {templateSteps} = await load('lib/growth-follow-ups.js');
+  for (const goal of ['BUY_CARD','FUND_CARD','WITHDRAW_FROM_CARD','CARD_ONLINE_PAYMENT']) {
+    for (const step of templateSteps(catalog,goal)) {
+      for (const {subject,body} of Object.values(step.messages))
+        assert.doesNotMatch(subject+' '+body,/pre[ -]?paid|pr[ée][ -]?pay/i);
+    }
+  }
+  const welcome = templateSteps(catalog,'BUY_CARD')[0].messages;
+  assert.equal(welcome.fr.body, 'Votre argent est sur Mobile Money ? Ouvrez Cartes pour voir le prix d’une carte virtuelle et préparer votre achat.');
+  assert.match(welcome.en.body,/a virtual card/);
+});
+
 test('all transaction goals have specific, bilingual product templates with approved routes', async () => {
   const {templateSteps}=await load('lib/growth-follow-ups.js');
   const byRoute = {
