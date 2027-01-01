@@ -1521,17 +1521,23 @@ export default function DashboardPage() {
               {
                 key: 'revenue', label: 'Revenue', render: (row) => {
                   const total = formatCurrency(getRevenueValue(row));
-                  if (row.action !== 'CARD_ONLINE_PAYMENT' || !(Number(row.directPurchaseRevenue) > 0 || Number(row.recoveredPurchaseRevenue) > 0)) return total;
+                  if (row.action !== 'CARD_ONLINE_PAYMENT') return total;
+                  const sources = [
+                    ['dashboard.directPurchaseFees', row.directPurchaseRevenue],
+                    ['dashboard.recoveredPurchaseFees', row.recoveredPurchaseRevenue]
+                  ].filter(([, amount]) => Number(amount) > 0);
+                  if (!sources.length) return total;
                   return (
-                    <div style={{ display: 'grid', gap: 2 }}>
-                      <strong>{total}</strong>
-                      {Number(row.directPurchaseRevenue) > 0 && (
-                        <small style={{ color: 'var(--muted)' }}>{t('dashboard.directPurchaseFees')} {formatCurrency(row.directPurchaseRevenue)}</small>
-                      )}
-                      {Number(row.recoveredPurchaseRevenue) > 0 && (
-                        <small style={{ color: 'var(--muted)' }}>{t('dashboard.recoveredPurchaseFees')} {formatCurrency(row.recoveredPurchaseRevenue)}</small>
-                      )}
-                    </div>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontVariantNumeric: 'tabular-nums' }}>
+                      <strong>{total}</strong>{' '}
+                      <small style={{ display: 'grid', color: 'var(--muted)', borderInlineStart: '1px solid var(--border)', paddingInlineStart: '0.5rem' }}>
+                        {sources.map(([label, amount]) => (
+                          <span key={label} style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem' }}>
+                            {t(label)} <span>{formatCurrency(amount)}</span>{' '}
+                          </span>
+                        ))}
+                      </small>
+                    </span>
                   );
                 }
               },

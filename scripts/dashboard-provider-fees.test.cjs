@@ -106,16 +106,20 @@ test('net revenue excludes reseller commissions once in cards, tables and the da
   assert.ok(f.view.nodes().some((node) => node.type === 'Line' && node.props.dataKey === 'resellerCost'));
 });
 
-test('purchase revenue attribution shows the included amounts without adding them again', async (t) => {
+test('purchase revenue shows each source on its own line beside the unchanged total', async (t) => {
   const f = await fixture(t);
   const table = f.view.nodes().find((node) => node.props.columns?.some((column) => column.key === 'action')
     && node.props.columns.some((column) => column.key === 'netRevenue'));
   const revenue = table.props.columns.find((column) => column.key === 'revenue').render;
-  const row = { action: 'CARD_ONLINE_PAYMENT', revenue: 19, directPurchaseRevenue: 18, recoveredPurchaseRevenue: 1 };
-  const display = text(revenue(row));
-  assert.match(display, /^\$19\.00/);
-  assert.match(display, /directPurchaseFees \$18\.00/);
-  assert.match(display, /recoveredPurchaseFees \$1\.00/);
+  const row = { action: 'CARD_ONLINE_PAYMENT', revenue: 9.21, directPurchaseRevenue: 6.21, recoveredPurchaseRevenue: 3 };
+  const cell = revenue(row);
+  assert.equal(text(walk(cell).find((node) => node.type === 'strong')), '$9.21');
+  const breakdown = walk(cell).find((node) => node.type === 'small');
+  assert.equal(breakdown.props.style.display, 'grid');
+  assert.deepEqual(breakdown.props.children.map((line) => text(line).trim()), [
+    'dashboard.directPurchaseFees $6.21', 'dashboard.recoveredPurchaseFees $3.00'
+  ]);
+  assert.doesNotMatch(text(revenue({ ...row, recoveredPurchaseRevenue: 0 })), /recoveredPurchaseFees/);
   assert.equal(revenue({ action: 'CARD_ONLINE_PAYMENT', revenue: 5 }), '$5.00');
   assert.equal(revenue({ ...row, action: 'CARD_FEE_RECOVERY', revenue: 0.04 }), '$0.04');
   assert.equal(revenue({ ...row, action: 'CARD_SERVICE_FEE', revenue: 0.5 }), '$0.50');
