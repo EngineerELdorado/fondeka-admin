@@ -2054,8 +2054,29 @@ test('virtual card follow-ups use the product name in both languages', async () 
     }
   }
   const welcome = templateSteps(catalog,'BUY_CARD')[0].messages;
-  assert.equal(welcome.fr.body, 'Votre argent est sur Mobile Money ? Ouvrez Cartes pour voir le prix d’une carte virtuelle et préparer votre achat.');
-  assert.match(welcome.en.body,/a virtual card/);
+  assert.match(welcome.fr.body, /carte virtuelle/);
+  assert.match(welcome.en.body, /virtual card/);
+});
+
+test('card acquisition leads with concrete uses and keeps each push concise', async () => {
+  const {templateSteps} = await load('lib/growth-follow-ups.js');
+  const cards = templateSteps(catalog,'BUY_CARD');
+  for (const lang of ['fr','en']) {
+    const messages = cards.map(step => step.messages[lang]);
+    for (const {subject,body} of messages) {
+      assert.ok(subject.length <= 45 && body.length <= 150, subject);
+      assert.doesNotMatch(subject+' '+body,/\b(prix|frais|tarifs?|coûts?|plafonds?|fees?|prices?|costs?|limits?)\b/i);
+    }
+    const welcome = messages[0].body;
+    assert.match(welcome,/ChatGPT/);
+    assert.match(welcome,/Spotify/);
+    assert.match(welcome,/AliExpress/);
+    assert.match(welcome,lang === 'fr' ? /dans Cartes/ : /Open Cards/);
+    assert.equal(new Set(messages.map(m => m.subject)).size, cards.length);
+  }
+  const safety = templateSteps(catalog,'CARD_ONLINE_PAYMENT')[1];
+  assert.match(safety.messages.fr.body, /code à usage unique/);
+  assert.match(safety.messages.en.body, /one-time code/);
 });
 
 test('all transaction goals have specific, bilingual product templates with approved routes', async () => {
