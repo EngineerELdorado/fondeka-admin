@@ -82,3 +82,9 @@ Use the actual `version` and `reach.accounts` from the saved preview. Give each 
 - Verify all four sender and reply combinations in both languages. Check the preview, saved draft, revision and confirmation prompt without sending to customers.
 - Confirm that a missing or false primary readiness flag disables primary approval for an email audience and leaves the default sender available when email is healthy.
 - Check [form defaults and request mapping](../lib/service-notices.js), [composer and previews](../app/(dashboard)/dashboard/service-notices/Compose.js), [approval and history](../app/(dashboard)/dashboard/service-notices/Workspace.js) and [dashboard tests](../scripts/service-notices.test.cjs).
+
+## Edit a scheduled notice
+
+Open **Service notices**, select the scheduled notice and choose **Edit scheduled text**. Review the English and French subjects and bodies, confirm both translations and choose **Save and keep schedule**. Only a Super Admin can approve a revision. The notice keeps its original audience, channels, start, expiry, sender and reply settings. Each save records a new approval and version without adding deliveries.
+
+The last approved text is used automatically. An open editor does not pause delivery. Saving stops at the scheduled start, even if delivery is delayed. If someone else saves first, copy any unsaved changes before refreshing and review the new version. After delivery starts, use the correction workflow.

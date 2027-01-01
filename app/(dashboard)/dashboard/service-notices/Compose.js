@@ -48,10 +48,10 @@ export function PushPreview({ t, value }) {
   </div>;
 }
 
-export function Messages({ t, value, edit, preview = true, primaryReady = false }) {
+export function Messages({ t, value, edit, preview = true, primaryReady = false, textOnly = false }) {
   const sender = senderDetails(value);
   return <>
-    {edit && <div className={s.grid}>
+    {edit && !textOnly && <div className={s.grid}>
       <label>{t('Sender domain', 'Domaine d’envoi')}
         <select value={sender.domain} onChange={event => edit({ senderDomain: event.target.value })}>
           <option value={defaultSender}>{defaultSender} · {t('Default', 'Par défaut')}</option>

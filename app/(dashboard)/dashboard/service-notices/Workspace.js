@@ -61,6 +61,36 @@ export function Review({ row, health, busy, perform, restore, revise }) {
   const audience = audienceLines(draft.filter, label, t, catalog);
   const expiry = row.expiresAt || draft.expiresAt;
   const start = row.startsAt || draft.startsAt;
+  const [revision, setRevision] = useState(null);
+  const [cutoff, setCutoff] = useState(false);
+  const scheduled = state === 'SCHEDULED' && Date.parse(start) > Date.now() && !cutoff;
+  useEffect(() => {
+    if (state !== 'SCHEDULED' || !start) return;
+    let timer;
+    function checkTime() {
+      const remaining = Date.parse(start) - Date.now();
+      if (remaining > 0) timer = setTimeout(checkTime, Math.min(remaining, 2147483647));
+      else setCutoff(true);
+    }
+    checkTime();
+    return () => clearTimeout(timer);
+  }, [state, start]);
+  const updateText = patch => {
+    setChecked(false);
+    setRevision(current => ({ ...current, ...patch }));
+  };
+  const changed = revision && ['en','fr'].some(lang =>
+    ['subject','body'].some(field => revision[lang][field] !== draft[lang][field]));
+  const complete = revision && ['en','fr'].every(lang =>
+    ['subject','body'].every(field => revision[lang][field].trim() && !/\[[^\]]+\]/.test(revision[lang][field])));
+  const saveText = () => {
+    if (!scheduled || !checked || !complete || !changed || busy) return;
+    if (Date.parse(start) <= Date.now()) return setCutoff(true);
+    perform('scheduledCopy', id, {
+      approval: { version, recipients: reach.accounts, serviceOnly: true, senderDomain: sender.domain, noReply: sender.noReply },
+      en: revision.en, fr: revision.fr
+    });
+  };
   const schedule = (start ? date(start) : t('On approval', 'Dès approbation')) + ' → ' + date(expiry)
     + ' · ' + Intl.DateTimeFormat().resolvedOptions().timeZone;
   // Match the server's one-minute grace period when approval crosses the scheduled start.
@@ -127,11 +157,43 @@ export function Review({ row, health, busy, perform, restore, revise }) {
         <span>{t('From', 'De')} · {sender.from}</span>
         <span>{t('Reply-To', 'Répondre à')} · {sender.replyTo}</span>
       </div>}
-      <Messages value={draft} t={t} preview={draftOnly} />
-      {draft.channels.includes('PUSH') && <PushPreview t={t} value={draft} />}
+      {scheduled && !revision && <div className={s.row}>
+        <button type="button" className="btn-neutral" disabled={busy} onClick={() => updateText({ en: draft.en, fr: draft.fr })}>
+          {t('Edit scheduled text', 'Modifier le texte programmé')}
+        </button>
+        <small>{t('Available until delivery starts', 'Disponible jusqu’au début de la diffusion')} · {date(start)}</small>
+      </div>}
+      {revision ? <>
+        <p>{t('Only the subjects and messages change. The saved audience, channels, sender and schedule stay the same. The last saved text will be sent automatically.',
+          'Seuls les objets et les messages changent. Les destinataires, les canaux, l’expéditeur et la date restent identiques. Le dernier texte enregistré sera envoyé automatiquement.')}</p>
+        <fieldset className={s.stack} disabled={busy || !scheduled}>
+          <Messages value={{...draft,...revision}} t={t} edit={updateText} textOnly preview={false} />
+          {draft.channels.includes('PUSH') && <PushPreview t={t} value={{...draft,...revision}} />}
+          {!complete && <p role="alert" className={s.alert}>{t('Complete both translations.', 'Complétez les deux traductions.')}</p>}
+          <label className={s.check}><input type="checkbox" checked={checked} disabled={!changed || !complete}
+            onChange={event => setChecked(event.target.checked)} />
+            {t('I approve both messages for the scheduled audience. This notice contains no promotion.',
+              'J’approuve les deux messages pour les destinataires prévus. Cet avis ne contient aucune promotion.')}</label>
+        </fieldset>
+        <div className={s.row}>
+          <button type="button" className="btn-primary" disabled={busy || !scheduled || !changed || !complete || !checked} onClick={saveText}>
+            {t('Save and keep schedule', 'Enregistrer et garder la programmation')}
+          </button>
+          <button type="button" className="btn-neutral" disabled={busy} onClick={() => { setRevision(null); setChecked(false); }}>
+            {t('Discard edits', 'Abandonner les modifications')}
+          </button>
+        </div>
+      </> : <>
+        <Messages value={draft} t={t} preview={draftOnly || scheduled} />
+        {draft.channels.includes('PUSH') && <PushPreview t={t} value={draft} />}
+      </>}
+      {state === 'SCHEDULED' && !scheduled && <p role="alert" className={s.alert}>{t(
+        'The send time has arrived. Edits are locked. Refresh to see delivery progress.',
+        'L’heure d’envoi est arrivée. Le texte est verrouillé. Actualisez pour suivre la diffusion.'
+      )}</p>}
     </div>
     {row.approvedAt && <DeliveryResults labels={labels} row={row} busy={busy} download={() => perform('report', id)} />}
-    {(state !== 'CANCELED' || started) && <div className={s.card}>
+    {!revision && (state !== 'CANCELED' || started) && <div className={s.card}>
       {draftOnly && <>
         {needsRevision && <div className={s.alert} role="alert">{t('This schedule has passed. Set new dates in a new draft and review its audience.', 'Cette période est dépassée. Modifiez les dates dans un nouveau brouillon et vérifiez les destinataires.')}</div>}
         {reach.accounts <= reach.uncovered && <div className={s.alert}>{t('No accounts are reachable on these channels.', 'Aucun compte joignable sur ces canaux.')}</div>}
@@ -271,7 +333,7 @@ export function Workspace() {
           <div className={s.between}><h2>{t('Notice history', 'Historique des avis')}</h2><small>{t('Page', 'Page')} {page + 1}</small></div>
           {!resource.data.length && <p>{t('No notices on this page. Start a draft to preview who will receive it.', 'Aucun avis sur cette page. Créez un brouillon pour vérifier les destinataires.')}</p>}
           {resource.data.map(row => <button key={row.id} type="button" className={s.entry} onClick={() => select(row.id)}>
-            <span><strong>{row.definition[locale === 'fr' ? 'fr' : 'en'].subject}</strong><small>{label(row.definition.kind)} · {date(row.createdAt)}{row.definition.senderDomain && ' · ' + row.definition.senderDomain}</small></span>
+            <span><strong>{row.definition[locale === 'fr' ? 'fr' : 'en'].subject}</strong><small>{label(row.definition.kind)} · {row.state === 'SCHEDULED' ? t('Sends ', 'Envoi le ') + date(row.startsAt) : date(row.createdAt)}{row.definition.senderDomain && ' · ' + row.definition.senderDomain}</small></span>
             <span>{n(row.reach.accounts)} {t('accounts','comptes')}</span>
             <span className={s.badge}>{label(row.state)}</span>
           </button>)}

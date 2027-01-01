@@ -545,3 +545,68 @@ test('draft retries reuse the key, prevent concurrent writes and never send on s
     global.window = previous;
   }
 });
+
+test('scheduled edits approve the latest text only and never recreate deliveries', async () => {
+  const lib = await model;
+  const definition = lib.toDraft({ ...lib.initialForm('SECURITY'),everyone:true },t);
+  const row = { id:'notice',version:4,state:'SCHEDULED',approvedAt:new Date().toISOString(),
+    startsAt:new Date(Date.now()+3600000).toISOString(),definition,reach:{accounts:3,email:3,uncovered:0} };
+  const calls=[];
+  const view=await mountComponent(path.join(dir,'Workspace.js'), {
+    exportName:'Review',modules:workspaceModules(lib),props:{row,health:[],perform:(...args)=>calls.push(args)}
+  });
+  try {
+    await view.click('Edit scheduled text');
+    const save='Save and keep schedule';
+    const editor=()=>view.nodes().find(n=>n.type==='messages').props;
+    assert.equal(editor().textOnly,true);
+    assert.equal(view.button(save).disabled,true);
+    const en={subject:'New subject',body:'New message'};
+    const fr={subject:'Nouvel objet',body:'Nouveau message'};
+    editor().edit({en}); await view.flush();
+    view.check(true);
+    assert.equal(view.button(save).disabled,false);
+    editor().edit({fr}); await view.flush();
+    assert.equal(view.button(save).disabled,true);
+    view.check(true);
+    await view.click(save);
+    assert.deepEqual(calls,[['scheduledCopy','notice',{approval:{version:4,recipients:3,serviceOnly:true,
+      senderDomain:'fondekamail.com',noReply:true},en,fr}]]);
+    await view.click('Discard edits');
+    assert.equal(editor().value.en.body,definition.en.body);
+  } finally { view.unmount(); }
+});
+
+test('the text-only editor cannot change the approved sender or channels',async()=>{
+  const lib=await model;
+  const view=await mountComponent(path.join(dir,'Compose.js'),{
+    exportName:'Messages',modules:composeModules(lib),
+    props:{t,value:lib.initialForm('SECURITY'),edit:()=>{},textOnly:true,preview:false}
+  });
+  assert.equal(view.nodes().filter(n=>n.type==='select').length,0);
+  assert.equal(view.nodes().filter(n=>n.type==='textarea').length,2);
+  assert.equal(view.nodes().filter(n=>n.type==='input').length,2);
+  view.unmount();
+});
+
+test('scheduled editing locks at the start even if the page was left open',async()=>{
+  const lib=await model;
+  const definition=lib.toDraft({...lib.initialForm('SECURITY'),everyone:true},t);
+  const now=Date.now();
+  const original=Date.now;
+  const row={id:'locked',version:1,state:'SCHEDULED',startsAt:new Date(now+3600000).toISOString(),
+    approvedAt:new Date(now).toISOString(),definition,reach:{accounts:3,email:3,uncovered:0}};
+  const view=await mountComponent(path.join(dir,'Workspace.js'),{
+    exportName:'Review',modules:workspaceModules(lib),props:{row,health:[],perform:assert.fail}
+  });
+  try {
+    await view.click('Edit scheduled text');
+    view.nodes().find(n=>n.type==='messages').props.edit({fr:{...definition.fr,body:'Revised'}});
+    await view.flush();
+    view.check(true);
+    Date.now=()=>now+3600000;
+    await view.click('Save and keep schedule');
+    assert.match(view.text(),/Edits are locked/);
+    assert.equal(view.button('Save and keep schedule').disabled,true);
+  } finally { Date.now=original; view.unmount(); }
+});
