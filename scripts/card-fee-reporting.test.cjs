@@ -291,3 +291,18 @@ test('recognition API fields preserve large exact decimals, nullable snapshots a
   global.fetch = async () => new Response('{"recognizedCardFeeRevenueUsd":999999999999999.99,"cardFeeRecognizedAmountUsd":null,"cardFeeRecognizedRevenueUsd":0.00,"usdCommissionAmount":3.04,"usdFxMarginAmount":0.10}', { headers: { 'content-type': 'application/json' } });
   const row = await api.transactions.get(41); assert.equal(row.recognizedCardFeeRevenueUsd, '999999999999999.99'); assert.equal(row.cardFeeRecognizedAmountUsd, null); assert.equal(row.cardFeeRecognizedRevenueUsd, '0.00'); assert.equal(row.usdCommissionAmount, '3.04'); assert.equal(row.usdFxMarginAmount, '0.10');
 });
+
+test('completed purchase uses its fee summary exactly once, including recovered fee revenue', async () => {
+  const h = await report;
+  const purchase = { action: 'CARD_ONLINE_PAYMENT', status: 'COMPLETED', currency: 'USD',
+    usdInternalFeeAmount: '0.30', usdCommissionAmount: '0.10', usdFxMarginAmount: '0.05',
+    cardFeeSummary: { currency: 'USD', fondekaRevenueAmount: '2.30', pendingAmount: '2.20' },
+    cardFees: [{ recognizedCardFeeRevenueUsd: '1.00' }, { recognizedCardFeeRevenueUsd: '1.00' }] };
+  const result = h.cardFeeTransactionRevenue(purchase);
+  assert.equal(result.cardPurchase, true);
+  assert.equal(result.internalFeeRevenueUsd, '2.30');
+  assert.equal(result.totalRevenueUsd, '2.45');
+  assert.equal(h.cardFeeTransactionRevenue({ ...purchase, cardFeeSummary: undefined }), null);
+  assert.equal(h.cardFeeTransactionRevenue({ ...purchase, status: 'FAILED' }), null);
+  assert.equal(h.cardFeeTransactionRevenue({ ...purchase, currency: 'CDF' }), null);
+});

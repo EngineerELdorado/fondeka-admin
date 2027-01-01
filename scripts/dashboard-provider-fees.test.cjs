@@ -105,3 +105,18 @@ test('net revenue excludes reseller commissions once in cards, tables and the da
   assert.equal(chart.props.data[0].resellerCost, 15);
   assert.ok(f.view.nodes().some((node) => node.type === 'Line' && node.props.dataKey === 'resellerCost'));
 });
+
+test('purchase revenue attribution shows the included amounts without adding them again', async (t) => {
+  const f = await fixture(t);
+  const table = f.view.nodes().find((node) => node.props.columns?.some((column) => column.key === 'action')
+    && node.props.columns.some((column) => column.key === 'netRevenue'));
+  const revenue = table.props.columns.find((column) => column.key === 'revenue').render;
+  const row = { action: 'CARD_ONLINE_PAYMENT', revenue: 19, directPurchaseRevenue: 18, recoveredPurchaseRevenue: 1 };
+  const display = text(revenue(row));
+  assert.match(display, /^\$19\.00/);
+  assert.match(display, /directPurchaseFees \$18\.00/);
+  assert.match(display, /recoveredPurchaseFees \$1\.00/);
+  assert.equal(revenue({ action: 'CARD_ONLINE_PAYMENT', revenue: 5 }), '$5.00');
+  assert.equal(revenue({ ...row, action: 'CARD_FEE_RECOVERY', revenue: 0.04 }), '$0.04');
+  assert.equal(revenue({ ...row, action: 'CARD_SERVICE_FEE', revenue: 0.5 }), '$0.50');
+});

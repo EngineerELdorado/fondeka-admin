@@ -2457,7 +2457,7 @@ export default function TransactionsPage() {
   };
 
   const selectedRevenueBreakdown = getRevenueBreakdownUsd(selected);
-  const formatRevenueUsd = value => selectedRevenueBreakdown.cardFee ? cardMoney(value, 'USD', feeLocale) : formatUsdAmount(value);
+  const formatRevenueUsd = value => (selectedRevenueBreakdown.cardFee || selectedRevenueBreakdown.cardPurchase) ? cardMoney(value, 'USD', feeLocale) : formatUsdAmount(value);
   const selectedFxMarginBreakdown = getFxMarginBreakdown(selected);
   const selectedFxMarginLegs = Array.isArray(selectedFxMarginBreakdown?.legs) ? selectedFxMarginBreakdown.legs : [];
   const selectedShowsFxMargin = hasPositiveUsdFxMargin(selected);
@@ -2981,12 +2981,13 @@ export default function TransactionsPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
                 <div style={{ fontWeight: 800 }}>Revenue</div>
                 <NonRegulatorContent><div style={{ color: 'var(--muted)', fontSize: '13px' }}>
-                  {selectedRevenueBreakdown.cardFee ? feeText('cardFeeRevenueBreakdownHelp') : 'Uses top-level USD fields only: usdInternalFeeAmount + usdCommissionAmount + usdFxMarginAmount + usdLoanInterestRevenueAmount. The dashboard does not calculate loan interest locally.'}
+                  {selectedRevenueBreakdown.cardPurchase ? feeText('cardPurchaseRevenueHelp')
+                    : selectedRevenueBreakdown.cardFee ? feeText('cardFeeRevenueBreakdownHelp') : 'Uses top-level USD fields only: usdInternalFeeAmount + usdCommissionAmount + usdFxMarginAmount + usdLoanInterestRevenueAmount. The dashboard does not calculate loan interest locally.'}
                 </div></NonRegulatorContent>
               </div>
               <DetailGrid
                 rows={[
-                  { label: selected?.action === 'CARD_SERVICE_FEE' ? feeText('recognizedCardFeeRevenue') : selected?.action === 'CARD_FEE_RECOVERY' ? feeText('collectionProcessingRevenue') : 'Internal fee revenue', value: formatRevenueUsd(selectedRevenueBreakdown.internalFeeRevenueUsd) },
+                  { label: selectedRevenueBreakdown.cardPurchase ? feeText('cardPurchaseFeeRevenue') : selected?.action === 'CARD_SERVICE_FEE' ? feeText('recognizedCardFeeRevenue') : selected?.action === 'CARD_FEE_RECOVERY' ? feeText('collectionProcessingRevenue') : 'Internal fee revenue', value: formatRevenueUsd(selectedRevenueBreakdown.internalFeeRevenueUsd) },
                   { label: selected?.action === 'CARD_FEE_RECOVERY' ? feeText('recognizedCardFeeRevenue') : 'Commission revenue', value: formatRevenueUsd(selectedRevenueBreakdown.commissionRevenueUsd) },
                   { label: 'FX margin revenue', value: formatRevenueUsd(selectedRevenueBreakdown.fxRevenueUsd) },
                   { label: 'Loan interest revenue', value: formatRevenueUsd(selectedRevenueBreakdown.loanInterestRevenueUsd) },

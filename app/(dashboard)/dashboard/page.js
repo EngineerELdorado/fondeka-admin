@@ -183,6 +183,8 @@ const actionOptions = [
   'LOAN_REQUEST',
   'CARD_PAYMENT_REVERSAL',
   'CARD_ONLINE_PAYMENT',
+  'CARD_SERVICE_FEE',
+  'CARD_FEE_RECOVERY',
   'PAY_BILL',
   'PAY_ELECTRICITY_BILL',
   'PAY_INTERNET_BILL',
@@ -1500,6 +1502,9 @@ export default function DashboardPage() {
         </div>
         <div className="card" style={{ display: 'grid', gap: '0.5rem' }}>
           <div style={{ fontWeight: 800 }}>Actions</div>
+          {data?.actions?.some((row) => row.action === 'CARD_ONLINE_PAYMENT' && row.recoveredPurchaseRevenue != null) && (
+            <small style={{ color: 'var(--muted)' }}>{t('dashboard.purchaseFeeAttribution')}</small>
+          )}
           <Table
             columns={[
               { key: 'action', label: 'Action', render: (row) => formatEnumLabel(row.action) },
@@ -1513,7 +1518,23 @@ export default function DashboardPage() {
               providerFeesColumn,
               { key: 'fxMargin', label: 'FX margin', render: (row) => formatCurrency(getFxMarginValue(row)) },
               { key: 'interestRevenue', label: 'Interest revenue', render: (row) => formatCurrency(getInterestRevenueValue(row)) },
-              { key: 'revenue', label: 'Revenue', render: (row) => formatCurrency(getRevenueValue(row)) },
+              {
+                key: 'revenue', label: 'Revenue', render: (row) => {
+                  const total = formatCurrency(getRevenueValue(row));
+                  if (row.action !== 'CARD_ONLINE_PAYMENT' || !(Number(row.directPurchaseRevenue) > 0 || Number(row.recoveredPurchaseRevenue) > 0)) return total;
+                  return (
+                    <div style={{ display: 'grid', gap: 2 }}>
+                      <strong>{total}</strong>
+                      {Number(row.directPurchaseRevenue) > 0 && (
+                        <small style={{ color: 'var(--muted)' }}>{t('dashboard.directPurchaseFees')} {formatCurrency(row.directPurchaseRevenue)}</small>
+                      )}
+                      {Number(row.recoveredPurchaseRevenue) > 0 && (
+                        <small style={{ color: 'var(--muted)' }}>{t('dashboard.recoveredPurchaseFees')} {formatCurrency(row.recoveredPurchaseRevenue)}</small>
+                      )}
+                    </div>
+                  );
+                }
+              },
               { key: 'referralCost', label: 'Referral cost', render: (row) => formatCurrency(getReferralCostValue(row)) },
               { key: 'resellerCost', label: t('dashboard.resellerCost'), render: (row) => formatCurrency(getResellerCostValue(row)) },
               { key: 'netRevenue', label: t('dashboard.netRevenue'), render: (row) => formatCurrency(getNetRevenueValue(row)) }
