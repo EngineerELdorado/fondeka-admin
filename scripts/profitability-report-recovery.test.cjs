@@ -140,12 +140,33 @@ test('customers cannot submit a report and stale account recovery is removed', a
   assert.equal(p.view.nodes().some(node => node.type === 'form'), false);
 });
 
-test('complete reports fetch the matching analysis, and signed links are never persisted', async t => {
+function snapshot(basisVersion) {
   const section = { totals: { netRevenue: '100.00', knownExpenses: '20.00', actualExpenses: '20.00', operatingResult: '80.00', marginPercent: '80.00', plannedExpenses: '30.00', budgetVariance: '10.00' }, months: [], services: [], expenses: [], missingFxRates: [], missingMonths: [] };
-  const p = await panel(t, { get: resource => resource('COMPLETED', { downloadUrl: 'https://files.example/private.pdf', downloadUrlExpiresAt: new Date(Date.now() + 300000).toISOString() }),
-    analysis: () => ({ documentId: id, currency: 'USD', capturedAt: new Date().toISOString(), basisVersion: 'COMPANY_PROFITABILITY_V1', period: { fromDate: '2026-11-01', toDate: '2026-11-30', language: 'en', timeZone: 'UTC', comparisonMode: 'PREVIOUS_PERIOD' }, current: section, previous: section, comparison: {}, insights: [] }) });
-  await send(p.view); await p.tick(); assert.equal(p.state.analysisReads, 1);
-  assert.equal(p.view.nodes().filter(node => node.type === 'a' && node.props.href === 'https://files.example/private.pdf').length, 1);
-  const saved = p.storage.getItem(p.h.reportStorageKey(1)); assert.doesNotMatch(saved, /private.pdf|operatingResult|downloadUrl/);
-  assert.equal(await p.tick(), false);
+  const period = { fromDate: '2026-11-01', toDate: '2026-11-30', language: 'en', timeZone: 'UTC', comparisonMode: 'PREVIOUS_PERIOD' };
+  return { documentId: id, currency: 'USD', capturedAt: new Date().toISOString(), basisVersion, period,
+    current: section, previous: section, comparison: {}, insights: [] };
+}
+
+for (const basis of ['COMPANY_PROFITABILITY_V1', 'COMPANY_PROFITABILITY_V2', 'COMPANY_PROFITABILITY_V3']) {
+  test(`completed ${basis} reports display the analysis without persisting it or the signed link`, async t => {
+    const p = await panel(t, { get: resource => resource('COMPLETED', { downloadUrl: 'https://files.example/private.pdf', downloadUrlExpiresAt: new Date(Date.now() + 300000).toISOString() }),
+      analysis: () => snapshot(basis) });
+    await send(p.view); await p.tick(); assert.equal(p.state.analysisReads, 1);
+    assert.equal(p.view.nodes().find(node => node.props.role === 'alert')?.props.children, undefined);
+    assert.equal(p.view.nodes().find(node => node.type === p.view.modules.ProfitabilityAnalysis)?.props.analysis.basisVersion, basis);
+    assert.equal(p.view.nodes().filter(node => node.type === 'a' && node.props.href === 'https://files.example/private.pdf').length, 1);
+    const saved = p.storage.getItem(p.h.reportStorageKey(1)); assert.doesNotMatch(saved, /private.pdf|operatingResult|downloadUrl/);
+    assert.equal(await p.tick(), false);
+  });
+}
+
+test('unsupported analysis versions, mismatched reports and incomplete data remain distinct errors', async () => {
+  const { checkedAnalysis } = await helpers;
+  const data = snapshot('COMPANY_PROFITABILITY_V3');
+  const job = { id, ...data.period };
+  assert.throws(() => checkedAnalysis({ ...data, basisVersion: 'COMPANY_PROFITABILITY_V99' }, job), /analysis version/);
+  assert.throws(() => checkedAnalysis({ ...data, documentId: '9619772f-cc17-49bb-b00a-a477d3b52106' }, job), /does not match/);
+  assert.throws(() => checkedAnalysis({ ...data, period: { ...data.period, toDate: '2026-11-29' } }, job), /does not match/);
+  assert.throws(() => checkedAnalysis({ ...data, comparison: null }, job), /Incomplete/);
+  assert.throws(() => checkedAnalysis({ ...data, current: { ...data.current, totals: { netRevenue: 'invalid' } } }, job), /Invalid financial amount/);
 });
