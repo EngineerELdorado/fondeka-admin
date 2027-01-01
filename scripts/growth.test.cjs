@@ -2097,10 +2097,18 @@ test('follow-ups show specific uses without making examples sound exclusive', as
     assert.match(card,/millions (de commerçants|of merchants).*Mastercard/i);
     assert.doesNotMatch(card,/millions (de plateformes|of platforms)/i);
     const access=copy('API_ACCESS');
-    assert.match(access[0].subject,/Mobile Money/);
-    assert.match(access[0].body,/commande|order/);
-    assert.match(access[3].body,/billet|ticket/);
+    assert.match(access[0].subject,/Automat/i);
+    assert.match(access[0].body,/Mobile Money/);
+    assert.match(access[0].body,/site.*appli|website.*app/);
+    assert.match(access[3].body,/vérifier le paiement|verify a payment/);
     assert.match(copy('BUSINESS_API')[0].body,/SANDBOX/);
+    for(const goal of ['API_ACCESS','BUSINESS_API','BUSINESS_API_COLLECTION','BUSINESS_API_PAYOUT',
+      'BUSINESS_API_RECHARGE','BUSINESS_API_BILL_PAYMENT']){
+      for(const {subject,body,route} of copy(goal)){
+        assert.equal(route,'BUSINESS');
+        assert.doesNotMatch(subject+' '+body,/concert|billet|ticket|booking|réservation|acompte|deposit|courier|livreur/i);
+      }
+    }
     assert.match(copy('RESELLER')[0].body,/éligibles|eligible/);
     assert.match(copy('RESELLER')[0].body,/commission/i);
     assert.match(copy('BILL_PAYMENT')[0].body,/électricité|power/);
@@ -2307,7 +2315,7 @@ test('follow-up library distinguishes buying API access, going live and paying a
     }
   }
   const access=templateSteps(catalog,'API_ACCESS',null,actionName);
-  assert.match(access[0].messages.en.body,/customers pay from their phones/);
+  assert.match(access[0].messages.en.body,/receive confirmations automatically/);
   assert.match(access[2].messages.fr.body,/SANDBOX.*LIVE/);
   assert.match(access[1].messages.en.body,/wallet/);
   assert.match(access[1].messages.fr.body,/portefeuille/);
