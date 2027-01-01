@@ -16,7 +16,7 @@ export function DownloadExamples() {
     }
   }
   return (
-    <button className="btn-neutral" type="button" onClick={download}>
+    <button className='btn-neutral' type='button' onClick={download}>
       {t('Download message examples', 'Télécharger les exemples')} · HTML
     </button>
   );
@@ -31,8 +31,8 @@ export function MessagePreview({ plan, starts }) {
   return (
     <>
       <button
-        className="btn-neutral btn-sm"
-        type="button"
+        className='btn-neutral btn-sm'
+        type='button'
         disabled={!languages.length}
         onClick={() => setLanguage(languages.includes(locale) ? locale : languages[0])}
       >
@@ -46,7 +46,7 @@ export function MessagePreview({ plan, starts }) {
               {languages.map((key) => (
                 <button
                   key={key}
-                  type="button"
+                  type='button'
                   lang={key}
                   onClick={() => setLanguage(key)}
                   aria-pressed={key === language}
@@ -57,10 +57,12 @@ export function MessagePreview({ plan, starts }) {
             </div>
           </div>
           <small>
-            {t(
-              'Dates show when steps open in UTC.',
-              'Dates d’ouverture en UTC.'
-            )}
+            {plan.perSignup
+              ? t(
+                  'Each day is relative to signup. Dates show the earliest opening in UTC.',
+                  'Jours depuis l’inscription. Les dates indiquent la première ouverture possible en UTC.'
+                )
+              : t('Dates show when steps open in UTC.', 'Dates d’ouverture en UTC.')}
           </small>
           {plan.steps.map(({ day, messages, channel }, index) => {
             const copy = messages[language];

@@ -54,13 +54,13 @@ export function BatchPreview({ data, busy, decide, close, refresh, error }) {
   if (!capacity)
     return (
       <div className={s.stack}>
-        <p role="status">
+        <p role='status'>
           {t(
             'The plan, step or capacity changed. Check the latest preview.',
             'Le plan, l’étape ou la capacité a changé. Vérifiez le dernier aperçu.'
           )}
         </p>
-        <button type="button" className="btn-neutral" onClick={refresh}>
+        <button type='button' className='btn-neutral' onClick={refresh}>
           {t('Refresh', 'Actualiser')}
         </button>
       </div>
@@ -73,7 +73,8 @@ export function BatchPreview({ data, busy, decide, close, refresh, error }) {
         {row.plan.name} · {t('Step', 'Étape')} {currentStep + 1}
       </strong>
       <p>
-        {label(step.channel === 'PUSH' ? 'PUSH_PAIR' : step.channel)} · {label(step.topic)} · {t(...segments[step.segment])}
+        {label(step.channel === 'PUSH' ? 'PUSH_PAIR' : step.channel)} · {label(step.topic)} ·{' '}
+        {t(...segments[step.segment])}
       </p>
       <div className={s.stats}>
         <div>
@@ -88,7 +89,7 @@ export function BatchPreview({ data, busy, decide, close, refresh, error }) {
       <label>
         {t('Maximum people in this batch', 'Personnes max. pour ce lot')}
         <input
-          type="number"
+          type='number'
           disabled={busy}
           min={1}
           max={capacity}
@@ -105,14 +106,14 @@ export function BatchPreview({ data, busy, decide, close, refresh, error }) {
         )}{' '}
         {date(latest.stages[currentStep].closes)}.
       </small>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role='alert'>{error}</p>}
       <div className={s.between}>
-        <button type="button" className="btn-neutral" disabled={busy} onClick={close}>
+        <button type='button' className='btn-neutral' disabled={busy} onClick={close}>
           {t('Back', 'Retour')}
         </button>
         <button
-          type="button"
-          className="btn-primary"
+          type='button'
+          className='btn-primary'
           disabled={busy || !valid}
           onClick={() =>
             valid && !busy && decide({ version: row.version, operation: 'QUEUE', step: currentStep, maxPeople: count })
@@ -123,6 +124,118 @@ export function BatchPreview({ data, busy, decide, close, refresh, error }) {
         </button>
       </div>
     </>
+  );
+}
+
+export function breakEvenCustomers(spend, contribution) {
+  const cents = (value) => Math.round(Number(value) * 100);
+  const budget = cents(spend),
+    margin = cents(contribution);
+  return Number.isSafeInteger(budget) && Number.isSafeInteger(margin) && budget > 0 && margin > 0
+    ? Math.ceil(budget / margin)
+    : null;
+}
+
+export function FollowUpResults({ outcomes, comparing }) {
+  const { t, n, rate } = useAutomationLabels();
+  const [spend, setSpend] = useState('');
+  const [contribution, setContribution] = useState('');
+  const needed = breakEvenCustomers(spend, contribution);
+  const metric = (count, total) => (total ? n(count) + ' · ' + rate(count, total) : '—');
+  return (
+    <section className={s.card}>
+      <h3>
+        {comparing
+          ? t('Schedule comparison · 50/50', 'Comparaison des calendriers · 50/50')
+          : t('Activation after 7 and 30 days', 'Activation à 7 et 30 jours')}
+      </h3>
+      <p>
+        {t(
+          'Each person counts once, including people who received no message. Rates use only people who reached the full observation period without having activated before day 0.',
+          'Chaque personne compte une fois, même sans message reçu. Seules les personnes non activées avant le jour 0 et ayant atteint la durée indiquée entrent dans les taux.'
+        )}
+      </p>
+      <div className={s.scroll}>
+        <table className={s.table}>
+          <thead>
+            <tr>
+              <th>{t('Schedule', 'Calendrier')}</th>
+              <th>{t('Observed / total', 'Observés / total')}</th>
+              <th>{t('Contact attempted', 'Tentative de contact')}</th>
+              <th>{t('Activated', 'Activés')}</th>
+              <th>{t('Transacted', 'Transaction réussie')}</th>
+              <th>{t('Opted out', 'Désabonnés')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {outcomes.map((item) => (
+              <tr key={item.arm + item.days}>
+                <th scope='row'>
+                  {t('Day', 'Jour')} {item.days} ·{' '}
+                  {item.arm === 'REFERENCE' ? t('Original', 'Initial') : t('Product', 'Produit')}
+                </th>
+                <td>
+                  {n(item.mature)} / {n(item.users)}
+                </td>
+                <td>{metric(item.attempted, item.mature)}</td>
+                <td>
+                  <strong>{metric(item.activated, item.mature)}</strong>
+                </td>
+                <td>{metric(item.active, item.mature)}</td>
+                <td>{metric(item.optedOut, item.mature)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <small>
+        {t(
+          'A dash means no complete window yet. Transactions cover all tracked products. Opt-outs include unsubscribing and disabling a plan topic. Check both rates before increasing frequency.',
+          'Un tiret indique une période encore incomplète. Les transactions couvrent tous les produits suivis. Les désabonnements incluent la désactivation d’un thème du plan. Comparez les deux taux avant d’accélérer.'
+        )}
+      </small>
+      <details>
+        <summary>
+          {t(
+            'How many new paying customers cover ad spend?',
+            'Combien de nouveaux clients payants pour couvrir la publicité ?'
+          )}
+        </summary>
+        <p>
+          {t(
+            'Use one acquisition period and the contribution per new customer after variable costs. This estimate stays on this page. Signups can also come from unpaid sources.',
+            'Choisissez une période d’acquisition et la marge par nouveau client après coûts variables. Cette estimation reste sur cette page. Des inscriptions peuvent aussi venir de sources gratuites.'
+          )}
+        </p>
+        <div className={s.fields}>
+          <label>
+            {t('Ad spend · USD', 'Budget publicitaire · USD')}
+            <input
+              type='number'
+              step='0.01'
+              min='0.01'
+              placeholder='50'
+              value={spend}
+              onChange={(e) => setSpend(e.target.value)}
+            />
+          </label>
+          <label>
+            {t('Contribution per customer · USD', 'Marge par client · USD')}
+            <input
+              type='number'
+              step='0.01'
+              min='0.01'
+              value={contribution}
+              onChange={(e) => setContribution(e.target.value)}
+            />
+          </label>
+        </div>
+        <p aria-live='polite'>
+          {t('Additional customers needed', 'Clients supplémentaires nécessaires')} ·{' '}
+          <strong>{needed ? n(needed) : '—'}</strong>
+        </p>
+      </details>
+    </section>
   );
 }
 
@@ -176,21 +289,26 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
             <p>
               {t('Signups', 'Inscriptions')} · {plan.from} – {plan.through} UTC · {plan.markets.join(', ')} ·{' '}
               {goalLabel(plan, t, action, products)}
+              {' · '}
+              {plan.perSignup
+                ? t('Starts at each signup', 'Départ à chaque inscription')
+                : t('Starts after signups close', 'Départ après les inscriptions')}
             </p>
           </div>
           <div className={s.row}>
             <MessagePreview plan={plan} starts={stages.map((stage) => stage.opens)} />
-            {decide && decisions.map((key) => (
-              <button
-                key={key}
-                type="button"
-                className={key === 'START' ? 'btn-primary' : 'btn-neutral'}
-                disabled={busy}
-                onClick={() => setConfirm(key)}
-              >
-                {t(...operations[key])}
-              </button>
-            ))}
+            {decide &&
+              decisions.map((key) => (
+                <button
+                  key={key}
+                  type='button'
+                  className={key === 'START' ? 'btn-primary' : 'btn-neutral'}
+                  disabled={busy}
+                  onClick={() => setConfirm(key)}
+                >
+                  {t(...operations[key])}
+                </button>
+              ))}
           </div>
         </div>
         {!closed && !step && stages[0] && (
@@ -200,11 +318,27 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
         )}
         {step && !closed && (
           <div className={s.note}>
+            {plan.perSignup && (
+              <p>
+                {t(
+                  'Preview for the latest step to open. Newer signups start on their own day 0.',
+                  'Aperçu de la dernière étape ouverte. Les nouveaux inscrits commencent à leur propre jour 0.'
+                )}
+              </p>
+            )}
+            {plan.referenceSteps && (
+              <p>
+                {t(
+                  'Eligibility preview for the product schedule. Step counts include both groups.',
+                  'Éligibilité du calendrier produit. Les totaux par étape incluent les deux groupes.'
+                )}
+              </p>
+            )}
             <div className={s.between}>
               <div>
                 <strong>
-                  {t('Step', 'Étape')} {currentStep + 1} · {label(step.channel === 'PUSH' ? 'PUSH_PAIR' : step.channel)} ·{' '}
-                  {step.automatic ? t('Automatic', 'Automatique') : t('Manual', 'Manuelle')} · {status}
+                  {t('Step', 'Étape')} {currentStep + 1} · {label(step.channel === 'PUSH' ? 'PUSH_PAIR' : step.channel)}{' '}
+                  · {step.automatic ? t('Automatic', 'Automatique') : t('Manual', 'Manuelle')} · {status}
                 </strong>
                 <p>
                   {n(eligible)}{' '}
@@ -220,8 +354,8 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
               )}
               {decide && state === 'RUNNING' && !step.automatic && (
                 <button
-                  className="btn-primary"
-                  type="button"
+                  className='btn-primary'
+                  type='button'
                   disabled={!manualCapacity(data) || busy}
                   onClick={() => setConfirm('QUEUE')}
                 >
@@ -294,8 +428,8 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
               <input value={playLink(id)} readOnly onFocus={(e) => e.target.select()} />
             </label>
             <button
-              type="button"
-              className="btn-neutral btn-sm"
+              type='button'
+              className='btn-neutral btn-sm'
               onClick={async () => {
                 try {
                   await navigator.clipboard.writeText(playLink(id));
@@ -335,14 +469,14 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
                 {confirm === 'CANCEL' && (
                   <strong>{t('This plan cannot be resumed.', 'Ce plan ne pourra plus reprendre.')}</strong>
                 )}
-                {error && <p role="alert">{error}</p>}
+                {error && <p role='alert'>{error}</p>}
                 <div className={s.between}>
-                  <button type="button" className="btn-neutral" disabled={busy} onClick={close}>
+                  <button type='button' className='btn-neutral' disabled={busy} onClick={close}>
                     {t('Back', 'Retour')}
                   </button>
                   <button
-                    type="button"
-                    className="btn-primary"
+                    type='button'
+                    className='btn-primary'
                     disabled={busy}
                     onClick={() => decide({ version: row.version, operation: confirm })}
                   >
@@ -354,6 +488,7 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
           </Dialog>
         )}
       </section>
+      {!!data.outcomes?.length && <FollowUpResults outcomes={data.outcomes} comparing={!!plan.referenceSteps} />}
       {plan.steps.map((item, i) => {
         const stage = stages[i];
         return (
@@ -361,8 +496,8 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
             <div className={s.between}>
               <h3>
                 {t('Step', 'Étape')} {i + 1} ·{' '}
-                {item.automatic ? t('Automatic', 'Automatique') : t('Manual', 'Manuelle')} · {label(item.channel === 'PUSH' ? 'PUSH_PAIR' : item.channel)} ·{' '}
-                {label(item.topic)}
+                {item.automatic ? t('Automatic', 'Automatique') : t('Manual', 'Manuelle')} ·{' '}
+                {label(item.channel === 'PUSH' ? 'PUSH_PAIR' : item.channel)} · {label(item.topic)}
               </h3>
               <strong>
                 {t(...segments[item.segment])} · {t('Max', 'Max.')} {n(item.limit)}
@@ -385,6 +520,24 @@ export function FollowUpReview({ data, decide, busy, refresh, error, clearError,
                 </span>
               ))}
             </div>
+            {plan.referenceSteps && (
+              <details>
+                <summary>
+                  {t('Original schedule', 'Calendrier initial')} · {t('Day', 'Jour')} {plan.referenceSteps[i].day}
+                  {' · '}
+                  {label(plan.referenceSteps[i].channel === 'PUSH' ? 'PUSH_PAIR' : plan.referenceSteps[i].channel)}
+                </summary>
+                {Object.entries(plan.referenceSteps[i].messages).map(([lang, copy]) => (
+                  <div className={s.message} key={lang} lang={lang}>
+                    <small>
+                      {label(lang)} · {label(copy.route)}
+                    </small>
+                    <strong>{copy.subject}</strong>
+                    <p>{copy.body}</p>
+                  </div>
+                ))}
+              </details>
+            )}
             <details>
               <summary>
                 {t('Review messages', 'Voir les messages')} · {Object.keys(item.messages).map(label).join(', ')}
@@ -485,7 +638,7 @@ export function FollowUps({ canWrite, intent, catalog }) {
         <section className={s.card}>
           <div className={s.between}>
             {selected ? (
-              <button type="button" className={s.link} disabled={busy} onClick={() => open(null)}>
+              <button type='button' className={s.link} disabled={busy} onClick={() => open(null)}>
                 ← {t('All plans', 'Tous les plans')}
               </button>
             ) : (
@@ -501,22 +654,25 @@ export function FollowUps({ canWrite, intent, catalog }) {
             )}
             <div className={s.row}>
               {!selected && <DownloadExamples />}
-              {canWrite && selected && ['DRAFT', 'PAUSED'].includes(details.data?.row.state) && (
-                <button
-                  type="button"
-                  className="btn-neutral"
-                  disabled={busy || !catalog.data}
-                  onClick={() => open(selected, { ...details.data.row, currentStep: details.data.currentStep })}
-                >
-                  {details.data.row.state === 'PAUSED'
-                    ? t('Edit future steps', 'Modifier les prochaines étapes')
-                    : t('Edit draft', 'Modifier le brouillon')}
-                </button>
-              )}
+              {canWrite &&
+                selected &&
+                !details.data?.row.plan?.referenceSteps &&
+                ['DRAFT', 'PAUSED'].includes(details.data?.row.state) && (
+                  <button
+                    type='button'
+                    className='btn-neutral'
+                    disabled={busy || !catalog.data}
+                    onClick={() => open(selected, { ...details.data.row, currentStep: details.data.currentStep })}
+                  >
+                    {details.data.row.state === 'PAUSED'
+                      ? t('Edit future steps', 'Modifier les prochaines étapes')
+                      : t('Edit draft', 'Modifier le brouillon')}
+                  </button>
+                )}
               {selected && (
                 <button
-                  type="button"
-                  className="btn-neutral"
+                  type='button'
+                  className='btn-neutral'
                   disabled={busy}
                   onClick={() => {
                     setError('');
@@ -528,14 +684,16 @@ export function FollowUps({ canWrite, intent, catalog }) {
                   {t('Refresh', 'Actualiser')}
                 </button>
               )}
-              {canWrite && (<button
-                type="button"
-                className="btn-primary"
-                disabled={busy || !catalog.data || !list.data}
-                onClick={() => open(null, true)}
-              >
-                {t('New plan', 'Nouveau plan')}
-              </button>)}
+              {canWrite && (
+                <button
+                  type='button'
+                  className='btn-primary'
+                  disabled={busy || !catalog.data || !list.data}
+                  onClick={() => open(null, true)}
+                >
+                  {t('New plan', 'Nouveau plan')}
+                </button>
+              )}
             </div>
           </div>
           {catalog.error && <ReadState query={catalog} />}
@@ -547,7 +705,7 @@ export function FollowUps({ canWrite, intent, catalog }) {
                     {list.data.map(({ id, plan, state }) => (
                       <button
                         key={id}
-                        type="button"
+                        type='button'
                         className={s.choice}
                         onClick={() => open(id)}
                         aria-label={plan.name}
@@ -569,7 +727,7 @@ export function FollowUps({ canWrite, intent, catalog }) {
                     {(page > 0 || list.data.length === 25) && (
                       <>
                         <button
-                          className="btn-neutral btn-sm"
+                          className='btn-neutral btn-sm'
                           disabled={busy || page === 0}
                           onClick={() => {
                             open(null);
@@ -579,7 +737,7 @@ export function FollowUps({ canWrite, intent, catalog }) {
                           {t('Previous', 'Précédent')}
                         </button>
                         <button
-                          className="btn-neutral btn-sm"
+                          className='btn-neutral btn-sm'
                           disabled={busy || list.data.length < 25}
                           onClick={() => {
                             open(null);
@@ -595,17 +753,17 @@ export function FollowUps({ canWrite, intent, catalog }) {
                 )}
               </>
             ) : unavailable ? (
-              <div className={s.row} role="status">
+              <div className={s.row} role='status'>
                 {t('Follow-ups are unavailable on this server.', 'Les relances sont indisponibles sur ce serveur.')}
-                <button type="button" className={s.link} onClick={list.retry}>
+                <button type='button' className={s.link} onClick={list.retry}>
                   {t('Retry', 'Réessayer')}
                 </button>
               </div>
             ) : (
               <ReadState query={list} />
             ))}
-          {notice && <p role="status">{notice}</p>}
-          {error && <p role="alert">{error}</p>}
+          {notice && <p role='status'>{notice}</p>}
+          {error && <p role='alert'>{error}</p>}
         </section>
       )}
       {canWrite && editing && catalog.data && (
@@ -638,7 +796,7 @@ export function FollowUps({ canWrite, intent, catalog }) {
         ) : (
           <ReadState query={details} />
         ))}
-      {editing && error && <p role="alert">{error}</p>}
+      {editing && error && <p role='alert'>{error}</p>}
     </div>
   );
 }

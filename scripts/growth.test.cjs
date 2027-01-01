@@ -1998,20 +1998,24 @@ const followMocks = async () => ({
   '@/components/CountrySelect': { CountrySelect: 'country-select' }
 });
 
-test('follow-up editor starts with the previous UTC month and a six-month automatic draft', async () => {
+test('follow-up editor starts today, measures age per signup and still offers fixed starts', async () => {
   const view = await mountComponent(followPath('FollowUpEditor'), {
     exportName: 'FollowUpEditor', props: { catalog, busy: false }, modules: await followMocks()
   });
   const { initialPlan, followUpDates, planIssue } = view.modules;
   const draft = initialPlan(catalog, 'en', new Date('2027-01-01T00:00:00Z'));
-  assert.equal(draft.from, '2026-12-01');
-  assert.equal(draft.through, '2026-12-31');
+  assert.equal(draft.from, '2027-01-01');
+  assert.equal(draft.through, '2027-01-31');
+  assert.equal(draft.perSignup, true);
+  assert.equal(draft.productCadence, true);
+  assert.equal(view.button('Set all to manual').disabled, true);
   assert.equal(draft.taggedOnly, false);
   assert.equal(draft.goal, 'API_ACCESS');
   assert.equal(draft.months, 6);
-  assert.ok(draft.steps.every(item => item.automatic && item.channel === 'PUSH' && item.limit === 50000));
+  assert.ok(draft.steps.every(item => item.automatic && item.limit === 50000));
+  assert.deepEqual(draft.steps.filter(item => item.channel === 'ANNOUNCEMENT').map(item => item.day), [14,120]);
   assert.match(view.text(), /PUSH_PAIR/);
-  assert.deepEqual(draft.steps.map(item => item.day), [0,14,35,60,81,102,120,141,162]);
+  assert.deepEqual(draft.steps.map(item => item.day), [0,7,14,21,35,60,90,120,165]);
   const filled = { ...draft, name: 'December', steps: [0, 14, 59].map(day => ({
     ...draft.steps[0], day, messages: { en: copy }
   })) };
@@ -2024,8 +2028,11 @@ test('follow-up editor starts with the previous UTC month and a six-month automa
   assert.match(problem({ steps: [{ ...filled.steps[0], day: 181 }] }), /day/);
   assert.match(problem({ steps: [{ ...filled.steps[0], limit: 50001 }] }), /50,000/);
   assert.match(problem({ steps: [{ ...filled.steps[0], messages: { en: copy, fr: { ...copy, body:'www.example.com' } } }] }), /FR/);
-  assert.match(planIssue(filled, followLabels.t, '2027-07-01'), /already ended/);
-  assert.deepEqual(followUpDates(draft), { start: '2027-01-01', through: '2027-06-30', days: 181 });
+  assert.match(planIssue(filled, followLabels.t, '2027-08-01'), /already ended/);
+  assert.deepEqual(followUpDates(draft), { start: '2027-01-01', through: '2027-07-31', days: 181 });
+  assert.deepEqual(followUpDates({...draft, through: '2027-03-31'}), { start:'2027-01-01', through:'2027-09-30', days:181 });
+  assert.deepEqual(followUpDates({...draft, perSignup:false}), { start:'2027-02-01', through:'2027-07-31', days:181 });
+  assert.match(problem({ steps:[{...draft.steps[0],automatic:false}] }), /automatic/);
   assert.deepEqual(followUpDates({ through: '2028-01-30', months: 1 }), {
     start: '2028-01-31', through: '2028-02-28', days: 29
   });
@@ -2034,8 +2041,52 @@ test('follow-up editor starts with the previous UTC month and a six-month automa
       .props.onChange({ target: { value: 'BUY_CARD' } });
   await view.flush();
   assert.ok(view.nodes().some(node => node.type === 'select' && node.props.value === 'CARDS'));
-  await view.click('Add step');
-  assert.match(view.text(), /Step 10/);
+  const actualWindow = followUpDates(initialPlan(catalog, 'en'));
+  assert.equal(view.button('Add step').disabled, actualWindow.days <= 181);
+});
+
+test('all transaction goals have specific, bilingual product templates with approved routes', async () => {
+  const {templateSteps}=await load('lib/growth-follow-ups.js');
+  const byRoute = {
+    CARDS: ['BUY_CARD','FUND_CARD','WITHDRAW_FROM_CARD','CARD_ONLINE_PAYMENT'],
+    BILLS: ['PAY_INTERNET_BILL','PAY_TV_SUBSCRIPTION','PAY_ELECTRICITY_BILL','PAY_WATER_BILL'],
+    FUNDING: ['FUND_WALLET'],
+    AIRTIME: ['SEND_AIRTIME','SEND_DATA_BUNDLES'],
+    ESIM: ['E_SIM_PURCHASE','E_SIM_TOPUP'],
+    BUSINESS: ['BUSINESS_API_COLLECTION','BUSINESS_API_PAYOUT','BUSINESS_API_RECHARGE','BUSINESS_API_BILL_PAYMENT'],
+    HOME: ['WITHDRAW_FROM_WALLET','BUY_CRYPTO','SELL_CRYPTO','SEND_CRYPTO','SWAP_CRYPTO','CONVERT_FIAT',
+      'ORDER_BANK_ACCOUNT','PAY_REQUEST','PERSONAL_SAVING_DEPOSIT','PERSONAL_SAVING_WITHDRAWAL',
+      'GROUP_SAVING_CONTRIBUTION','BUY_GIFT_CARD','COMMERCE_CHECKOUT_PAYMENT','PAY_NETFLIX','INTER_TRANSFER']
+  };
+  for (const [route,goals] of Object.entries(byRoute)) for(const goal of goals) {
+    const steps=templateSteps(catalog,goal);
+    assert.equal(steps[0].day,0);
+    for (const step of steps) for (const lang of ['en','fr']) {
+      const {subject,body,route:link}=step.messages[lang];
+      assert.equal(link,route,goal);
+      assert.ok(subject.length>0 && subject.length<=150 && body.length>0 && body.length<=3000);
+      assert.doesNotMatch(subject+body,/www[.]|https?:|[{}]/i);
+      assert.ok(['PUSH','ANNOUNCEMENT'].includes(step.channel));
+    }
+  }
+});
+
+test('follow-up outcomes keep incomplete windows empty and estimate break-even without attributing signups to ads', async () => {
+  const view = await mountComponent(followPath('FollowUps'), {
+    exportName: 'FollowUpResults',
+    props: {comparing:true,outcomes:[
+      {arm:'PRODUCT',days:7,users:40,mature:20,attempted:15,activated:5,active:10,optedOut:1},
+      {arm:'REFERENCE',days:30,users:45,mature:0,attempted:0,activated:0,active:0,optedOut:0}
+    ]},
+    modules: {...await followMocks(), './AutomationFacts':{useAutomationLabels:()=>followLabels}, './FollowUpEditor':{}}
+  });
+  assert.match(view.text(),/50\/50/);
+  assert.match(view.text(),/25%/);
+  assert.doesNotMatch(view.text(),/NaN|Infinity/);
+  assert.equal(view.modules.breakEvenCustomers('50','2.50'),20);
+  assert.equal(view.modules.breakEvenCustomers('50','3'),17);
+  assert.equal(view.modules.breakEvenCustomers('50','0'),null);
+  assert.equal(view.modules.breakEvenCustomers('','3'),null);
 });
 
 test('manual follow-up needs a separate confirmation and automatic or paused steps cannot be fired manually', async () => {
@@ -2143,11 +2194,12 @@ test('follow-up library distinguishes buying API access, going live and paying a
   ];
   for (const [goal,code,route] of plans) {
     const steps=templateSteps(catalog,goal,code,actionName);
-    assert.equal(steps.length,9);
-    assert.ok(steps.every(s=>s.channel==='PUSH' && s.limit===50000 && s.automatic));
+    assert.equal(steps.length,goal==='E_SIM_PURCHASE'?2:9);
+    assert.ok(steps.every(s=>['PUSH','ANNOUNCEMENT'].includes(s.channel) && s.limit===50000 && s.automatic));
+    assert.ok(steps.some(s=>s.channel==='ANNOUNCEMENT'));
     for (const [i,s] of steps.entries()) {
-      if(i)assert.ok(s.day-steps[i-1].day>=14);
-      assert.ok(steps.filter(prior=>prior.day<=s.day && prior.day>s.day-30).length<=2);
+      if(i)assert.ok(s.day-steps[i-1].day>=3);
+      assert.ok(steps.filter(prior=>prior.day<=s.day && prior.day>s.day-30).length<=4);
       for(const lang of ['en','fr']){
         const m=s.messages[lang];
         assert.equal(m.route,route);
@@ -2158,14 +2210,21 @@ test('follow-up library distinguishes buying API access, going live and paying a
     }
   }
   const access=templateSteps(catalog,'API_ACCESS',null,actionName);
-  assert.match(access[0].messages.en.body,/Students/);
-  assert.match(access[0].messages.fr.body,/SANDBOX.*LIVE/);
-  assert.match(access[1].messages.en.body,/wallet.*Withdraw/);
-  assert.match(access[1].messages.fr.body,/portefeuille.*Retirez/);
+  assert.match(access[0].messages.en.body,/price of access/);
+  assert.match(access[2].messages.fr.body,/SANDBOX.*LIVE/);
+  assert.match(access[1].messages.en.body,/wallet/);
+  assert.match(access[1].messages.fr.body,/portefeuille/);
+  const cards = templateSteps(catalog,'BUY_CARD',null,actionName);
+  assert.deepEqual(cards.map(s=>s.day),[0,3,7,14,30,60,90,120,180]);
+  assert.deepEqual(cards.filter(s=>s.channel==='ANNOUNCEMENT').map(s=>s.day),[7,120]);
+  assert.match(cards[1].messages.fr.body,/Mobile Money/);
   assert.equal(goalLabel({goal:'BILL_PRODUCT',billCode:'CANAL_PLUS_RWANDA'},followLabels.t),'Canal+ Rwanda');
-  assert.ok(templateSteps({...catalog,enabled:['EMAIL']},'API_ACCESS',null,actionName).every(s=>s.channel==='PUSH'));
-  assert.ok(templateSteps({...catalog,enabled:['PUSH']},'API_ACCESS',null,actionName).every(s=>s.channel==='PUSH'));
-  assert.deepEqual(templateSteps(catalog,'BUY_CARD',null,actionName,31).map(s=>s.day),[0,14]);
+  assert.ok(templateSteps({...catalog,enabled:['EMAIL']},'API_ACCESS',null,actionName).every(s=>s.channel!=='EMAIL'));
+  assert.deepEqual(templateSteps(catalog,'BUY_CARD',null,actionName,31).map(s=>s.day),[0,3,7,14,30]);
+  for(const code of ['WITHDRAW_FROM_CARD','PERSONAL_SAVING_WITHDRAWAL','PAY_REQUEST','BUY_CRYPTO','SELL_CRYPTO','SEND_CRYPTO','SWAP_CRYPTO']) {
+    assert.deepEqual(templateSteps(catalog,code).map(s=>s.channel),['ANNOUNCEMENT']);
+  }
+  assert.equal(templateSteps(catalog,'NEW_SERVICE',null,()=> 'Test')[0].messages.en.body,'');
 });
 
 test('added steps use the pair even after an explicit announcement step and allow an announcement alone', async () => {
@@ -2197,6 +2256,7 @@ test('switching a customized plan requires confirmation and saves the exact bill
     view.nodes().find(n=>n.type==='select'&&n.props.value===value).props.onChange({target:{value:next}});
     await view.flush();
   };
+  await change('SIGNUP','FIXED');
   await view.click('Set all to manual');
   await change('API_ACCESS','BILL:CANAL_PLUS_RWANDA');
   await view.click('Keep my edits');
@@ -2214,7 +2274,7 @@ test('switching a customized plan requires confirmation and saves the exact bill
 
 test('paused edits keep the original audience and opened steps while allowing future delivery and end date changes', async () => {
   const { templateSteps } = await load('lib/growth-follow-ups.js');
-  const steps = templateSteps(catalog, 'API_ACCESS');
+  const steps = templateSteps(catalog, 'API_ACCESS').map((step,i)=>({...step, day:[0,14,35,60,81,102,120,141,162][i]}));
   const through = new Date(Date.now() - 21 * 86400000).toISOString().slice(0, 10);
   const draft = { name: 'Paid access', from: through, through, markets: ['CD'], taggedOnly: true, goal: 'API_ACCESS', months: 6, steps };
   const saved = [];
@@ -2280,7 +2340,8 @@ test('download uses only six bilingual December examples with paired push, indep
   assert.doesNotMatch(html, /<script[^>]+src=|fetch\(|admin-api|customer-api|fd_campaign/);
   for (const offer of data) {
     assert.equal(offer.steps.length, 9);
-    assert.ok(offer.steps.every(s => s.channel === 'PUSH'));
+    assert.equal(offer.steps.filter(s => s.channel === 'PUSH').length,7);
+    assert.equal(offer.steps.filter(s => s.channel === 'ANNOUNCEMENT').length,2);
     assert.match(html, /Push \+ announcement/);
     for (const step of offer.steps) {
       for (const lang of ['en', 'fr']) {

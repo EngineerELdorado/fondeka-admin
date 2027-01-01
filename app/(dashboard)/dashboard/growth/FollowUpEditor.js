@@ -29,13 +29,13 @@ function newStep(day, previous, locale) {
 const iso = (date) => date.toISOString().slice(0, 10);
 const dayAt = (start, offset) => iso(new Date(Date.parse(start) + offset * 86400000));
 export function initialPlan(catalog, locale, now = new Date()) {
-  const first = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
-  const from = new Date(first);
-  from.setUTCMonth(from.getUTCMonth() - 1);
+  const last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0));
   return {
     name: '',
-    from: iso(from),
-    through: iso(new Date(+first - 1)),
+    from: iso(now),
+    through: iso(last),
+    perSignup: true,
+    productCadence: true,
     months: 6,
     markets: catalog.markets?.length === 1 ? [...catalog.markets] : [],
     goal: 'API_ACCESS',
@@ -48,6 +48,21 @@ export function followUpDates(plan) {
   if (!plan.through || !Number.isInteger(plan.months) || plan.months < 1 || plan.months > 24) return null;
   const start = new Date(plan.through + 'T00:00:00Z');
   if (Number.isNaN(+start)) return null;
+  if (plan.perSignup) {
+    if (!plan.from || plan.from > plan.through || plan.through > dayAt(plan.from, 365)) return null;
+    // Match LocalDate.plusMonths for every signup, including leap days and month ends.
+    let days = Infinity;
+    let through;
+    for (let date = Date.parse(plan.from); date <= +start; date += 86400000) {
+      const signup = new Date(date);
+      const month = signup.getUTCMonth() + plan.months;
+      const last = new Date(Date.UTC(signup.getUTCFullYear(), month + 1, 0)).getUTCDate();
+      const end = Date.UTC(signup.getUTCFullYear(), month, Math.min(last, signup.getUTCDate()));
+      days = Math.min(days, (end - date) / 86400000);
+      through = iso(new Date(end));
+    }
+    return { start: plan.from, through, days };
+  }
   start.setUTCDate(start.getUTCDate() + 1);
   const end = new Date(start);
   end.setUTCMonth(start.getUTCMonth() + Number(plan.months), 1);
@@ -82,6 +97,11 @@ export function planIssue(plan, t, today = iso(new Date())) {
   if (!plan.steps.length || plan.steps.length > 24) return t('Add 1 to 24 steps.', 'Ajoutez de 1 à 24 étapes.');
   for (const [i, item] of plan.steps.entries()) {
     const prefix = t('Step ', 'Étape ') + (i + 1) + ' · ';
+    if (plan.perSignup && !item.automatic)
+      return (
+        prefix +
+        t('Use automatic delivery for individual starts.', 'Envoi automatique requis pour les départs individuels.')
+      );
     const first = i ? plan.steps[i - 1].day + 1 : 0;
     if (!Number.isInteger(item.day) || item.day < first || item.day >= dates.days)
       return prefix + t('Choose an increasing day within the plan.', 'Choisissez un jour ultérieur dans la période.');
@@ -115,7 +135,12 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
   const patch = (fields) => {
     const next = { ...plan, ...fields };
     if (fields.steps) setCustom(true);
-    if (!custom && (fields.months || fields.through) && followUpDates(next))
+    if (
+      !custom &&
+      !fields.steps &&
+      ['months', 'from', 'through', 'perSignup'].some((key) => key in fields) &&
+      followUpDates(next)
+    )
       next.steps = templateSteps(catalog, plan.goal, plan.billCode, actionName, followUpDates(next).days);
     setPlan(next);
   };
@@ -126,7 +151,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
     const next = offer(value);
     const steps = templateSteps(catalog, next.goal, next.billCode, actionName, followUpDates(plan)?.days);
     removedCopy.current = [];
-    setPlan({ ...plan, billCode: undefined, ...next, steps });
+    setPlan({ ...plan, billCode: undefined, ...next, steps, productCadence: true });
     setPending(null);
     setCustom(false);
     expand(null);
@@ -163,7 +188,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
   const num = (value, min, max, change) => (
     <input
       required
-      type="number"
+      type='number'
       value={value}
       min={min}
       max={max}
@@ -188,14 +213,19 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
           'Les étapes modifiées doivent commencer après aujourd’hui en UTC.'
         )
       : '');
+  const gap = plan.productCadence ? 3 : 14;
+  const monthly = plan.productCadence ? 4 : 2;
   const shortGap = plan.steps.some(
-    (item, i) => (i > 0 && item.day - plan.steps[i - 1].day < 14) || (i > 1 && item.day - plan.steps[i - 2].day < 30)
+    (item, i) =>
+      (i > 0 && item.day - plan.steps[i - 1].day < gap) || (i >= monthly && item.day - plan.steps[i - monthly].day < 30)
   );
   const channels = ['PUSH', 'ANNOUNCEMENT'];
   const used = new Set(plan.steps.map((item) => item.channel));
-  const disabledChannels = channels.filter((channel) =>
-    catalog.enabled && !catalog.enabled.includes(channel) &&
-    (used.has(channel) || (channel === 'ANNOUNCEMENT' && used.has('PUSH')))
+  const disabledChannels = channels.filter(
+    (channel) =>
+      catalog.enabled &&
+      !catalog.enabled.includes(channel) &&
+      (used.has(channel) || (channel === 'ANNOUNCEMENT' && used.has('PUSH')))
   );
   const countries = new Intl.DisplayNames([locale], { type: 'region' });
   const records = [...new Set([...(catalog.markets || []), ...plan.markets])].map((alpha2Code) => ({
@@ -223,7 +253,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                   ? t('Edit draft', 'Modifier le brouillon')
                   : t('New follow-up plan', 'Nouveau plan de relance')}
             </h2>
-            <button className={s.link} type="button" onClick={cancel}>
+            <button className={s.link} type='button' onClick={cancel}>
               {t('Back', 'Retour')}
             </button>
           </div>
@@ -233,7 +263,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
               <input
                 required
                 maxLength={100}
-                placeholder="Meta · Business API · Dec 2026"
+                placeholder='Meta · Business API · Dec 2026'
                 disabled={paused}
                 value={plan.name}
                 onChange={(e) => patch({ name: e.target.value })}
@@ -283,25 +313,41 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                 )}
               </p>
               <div className={s.between}>
-                <button type="button" className="btn-neutral" onClick={() => setPending(null)}>
+                <button type='button' className='btn-neutral' onClick={() => setPending(null)}>
                   {t('Keep my edits', 'Garder mes modifications')}
                 </button>
-                <button type="button" className="btn-primary" onClick={() => applyTemplate(pending)}>
+                <button type='button' className='btn-primary' onClick={() => applyTemplate(pending)}>
                   {t('Replace steps', 'Remplacer les étapes')}
                 </button>
               </div>
             </Dialog>
           )}
           <small>{goalExplanation(plan.goal, t)}</small>
+          {plan.productCadence &&
+            (plan.goal.endsWith('_CRYPTO') ||
+              [
+                'PAY_REQUEST',
+                'COMMERCE_CHECKOUT_PAYMENT',
+                'WITHDRAW_FROM_CARD',
+                'WITHDRAW_FROM_WALLET',
+                'PERSONAL_SAVING_WITHDRAWAL'
+              ].includes(plan.goal)) && (
+              <p className={s.note}>
+                {t(
+                  'Requires an unexpired interest signal for this exact action. Without one, no reminder is sent.',
+                  'Un signal d’intérêt valide pour cette action précise est requis. Sans ce signal, aucune relance ne sera envoyée.'
+                )}
+              </p>
+            )}
           <div className={s.fields}>
             <label>
               {t('First signup date · UTC', 'Première inscription · UTC')}
               <input
                 required
-                type="date"
+                type='date'
                 disabled={!!draft}
                 value={plan.from}
-                min="2000-01-01"
+                min='2000-01-01'
                 max={plan.through}
                 onChange={(e) => patch({ from: e.target.value })}
               />
@@ -310,11 +356,11 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
               {t('Last signup date · UTC, inclusive', 'Dernière inscription incluse · UTC')}
               <input
                 required
-                type="date"
+                type='date'
                 disabled={!!draft}
                 value={plan.through}
                 min={plan.from}
-                max="2100-12-31"
+                max='2100-12-31'
                 onChange={(e) => patch({ through: e.target.value })}
               />
             </label>
@@ -322,12 +368,23 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
               {t('Months of follow-up', 'Mois de relance')}
               {num(plan.months, 1, 24, (months) => patch({ months }))}
             </label>
+            <label>
+              {t('When does day 0 start?', 'Quand commence le jour 0 ?')}
+              <select
+                value={plan.perSignup ? 'SIGNUP' : 'FIXED'}
+                disabled={paused}
+                onChange={(e) => patch({ perSignup: e.target.value === 'SIGNUP' })}
+              >
+                <option value='SIGNUP'>{t('At each signup', 'À chaque inscription')}</option>
+                <option value='FIXED'>{t('After signups close', 'Après la clôture des inscriptions')}</option>
+              </select>
+            </label>
           </div>
           <div className={s.equal}>
             <div className={s.field}>
-              <label htmlFor="follow-markets">{t('Markets', 'Marchés')}</label>
+              <label htmlFor='follow-markets'>{t('Markets', 'Marchés')}</label>
               <CountrySelect
-                id="follow-markets"
+                id='follow-markets'
                 multiple
                 records={records}
                 disabled={paused || busy || !records.length}
@@ -339,7 +396,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                 }
               />
               {!catalog.markets?.length && (
-                <p role="alert">{t('Enable a Growth market first.', 'Activez d’abord un marché dans Croissance.')}</p>
+                <p role='alert'>{t('Enable a Growth market first.', 'Activez d’abord un marché dans Croissance.')}</p>
               )}
             </div>
             <label>
@@ -349,10 +406,10 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                 value={String(plan.taggedOnly)}
                 onChange={(e) => patch({ taggedOnly: e.target.value === 'true' })}
               >
-                <option value="false">
+                <option value='false'>
                   {t('All signups in selected markets', 'Toutes les inscriptions des marchés sélectionnés')}
                 </option>
-                <option value="true">
+                <option value='true'>
                   {t(
                     'Only signups tagged with this Google Play link',
                     'Uniquement les inscriptions associées à ce lien Google Play'
@@ -373,7 +430,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                 )}
           </p>
           {plan.taggedOnly && !draft && plan.through && plan.through < iso(new Date()) && (
-            <p role="alert">
+            <p role='alert'>
               {t(
                 'These signup dates have passed. A new Play link cannot tag earlier signups. Choose all signups or change the dates.',
                 'Ces dates sont passées. Un nouveau lien Play ne peut pas attribuer les anciennes inscriptions. Incluez toutes les inscriptions ou changez les dates.'
@@ -383,9 +440,16 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
           {dates && (
             <p className={s.note}>
               <strong>
-                {t('Day 0', 'Jour 0')} · {dates.start} UTC
+                {plan.perSignup
+                  ? t('Day 0 is each person’s signup', 'Jour 0 à chaque inscription')
+                  : t('Day 0', 'Jour 0') + ' · ' + dates.start + ' UTC'}
               </strong>{' '}
-              · {t('Ends', 'Fin')} {dayAt(dates.start, dates.days)} 00:00 UTC.{' '}
+              · {t('Ends', 'Fin')} {dayAt(dates.through, 1)} 00:00 UTC.{' '}
+              {plan.perSignup &&
+                t(
+                  'Step dates show the earliest start. Each person follows their own schedule automatically.',
+                  'Les dates indiquent le premier départ possible. Chaque personne suit son propre calendrier automatique.'
+                )}
             </p>
           )}
         </section>
@@ -395,16 +459,22 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
               <h3>{t('Follow-up schedule', 'Calendrier des relances')}</h3>
               <small>
                 {plan.steps.length} {t('steps', 'étapes')}
-                {channels.filter((code) => used.has(code)).map((code) => (
-                  <span key={code}> · {label(code === 'PUSH' ? 'PUSH_PAIR' : code)} {plan.steps.filter((step) => step.channel === code).length}</span>
-                ))}
+                {channels
+                  .filter((code) => used.has(code))
+                  .map((code) => (
+                    <span key={code}>
+                      {' '}
+                      · {label(code === 'PUSH' ? 'PUSH_PAIR' : code)}{' '}
+                      {plan.steps.filter((step) => step.channel === code).length}
+                    </span>
+                  ))}
               </small>
             </div>
             <div className={s.row}>
               <button
-                type="button"
-                className="btn-neutral btn-sm"
-                disabled={plan.steps.length === locked}
+                type='button'
+                className='btn-neutral btn-sm'
+                disabled={!!plan.perSignup || plan.steps.length === locked}
                 onClick={() => setDelivery(false)}
               >
                 {paused
@@ -412,8 +482,8 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                   : t('Set all to manual', 'Tout en manuel')}
               </button>
               <button
-                type="button"
-                className="btn-neutral btn-sm"
+                type='button'
+                className='btn-neutral btn-sm'
                 disabled={plan.steps.length === locked}
                 onClick={() => setDelivery(true)}
               >
@@ -422,7 +492,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                   : t('Set all to automatic', 'Tout en automatique')}
               </button>
               {!paused && custom && (
-                <button type="button" className={s.link} onClick={() => setPending(selected)}>
+                <button type='button' className={s.link} onClick={() => setPending(selected)}>
                   {t('Restore template', 'Rétablir le modèle')}
                 </button>
               )}
@@ -436,7 +506,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
             )}
           </small>
           {disabledChannels.length > 0 && (
-            <small role="status">
+            <small role='status'>
               {t('Delivery disabled', 'Envoi désactivé')} · {disabledChannels.map(label).join(', ')}
             </small>
           )}
@@ -460,15 +530,20 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
             <summary>{t('Consent and contact limits', 'Consentement et limites de contact')}</summary>
             <p>
               {t(
-                'Each push also appears as a private announcement and counts as one contact. Choose Announcement alone to reach accounts without a phone.',
-                'Chaque push apparaît aussi dans une annonce privée et compte pour un seul contact. Choisissez une annonce seule pour les comptes sans téléphone enregistré.'
+                'A push and its private copy count once. In a product plan that starts with push, silent reminders require an earlier accepted push.',
+                'Un push et sa copie privée comptent une seule fois. Si le plan produit commence par un push, les rappels silencieux exigent un push déjà accepté.'
               )}
             </p>
             <p>
-              {t(
-                'Across plans, allow at least 14 days between contacts and at most two contacts per 30 days, including manual batches. After two unanswered attempts, the default policy requires a cooldown and renewed interest.',
-                'Tous plans et lots manuels confondus, au moins 14 jours entre les contacts et deux contacts maximum sur 30 jours. Après deux tentatives sans réponse, une pause et un nouvel intérêt sont nécessaires.'
-              )}
+              {plan.productCadence
+                ? t(
+                    'At least 72 hours between contacts, up to 4 in 30 days across plans. After 3 unanswered pushes, wait at least 30 days and for fresh interest. Private copies last up to 72 hours.',
+                    'Au moins 72 h entre contacts, 4 maximum sur 30 jours tous plans confondus. Après 3 push sans réponse, pause de 30 jours minimum et nouvel intérêt requis. Les annonces restent visibles jusqu’à 72 h.'
+                  )
+                : t(
+                    'Across plans, allow at least 14 days between contacts and at most two contacts per 30 days, including manual batches. After two unanswered attempts, the default policy requires a cooldown and renewed interest.',
+                    'Tous plans et lots manuels confondus, au moins 14 jours entre les contacts et deux contacts maximum sur 30 jours. Après deux tentatives sans réponse, une pause et un nouvel intérêt sont nécessaires.'
+                  )}
             </p>
             <p>
               {t(
@@ -523,7 +598,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                       {i >= locked && plan.steps.length > 1 && (
                         <button
                           className={s.link}
-                          type="button"
+                          type='button'
                           onClick={() => {
                             removedCopy.current.splice(i, 1);
                             patch({ steps: plan.steps.filter((_, j) => i !== j) });
@@ -548,10 +623,11 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                         {t('Delivery', 'Envoi')}
                         <select
                           value={String(item.automatic)}
+                          disabled={!!plan.perSignup}
                           onChange={(e) => update({ automatic: e.target.value === 'true' })}
                         >
-                          <option value="false">{t('Manual approval', 'Validation manuelle')}</option>
-                          <option value="true">{t('Automatic', 'Automatique')}</option>
+                          <option value='false'>{t('Manual approval', 'Validation manuelle')}</option>
+                          <option value='true'>{t('Automatic', 'Automatique')}</option>
                         </select>
                       </label>
                       <label>
@@ -598,7 +674,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
                       {['fr', 'en'].map((lang) => (
                         <label key={lang} className={s.check}>
                           <input
-                            type="checkbox"
+                            type='checkbox'
                             checked={!!item.messages[lang]}
                             onChange={(e) => {
                               const messages = { ...item.messages };
@@ -662,15 +738,15 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
           </div>
           <div className={s.between}>
             <button
-              type="button"
-              className="btn-neutral"
+              type='button'
+              className='btn-neutral'
               disabled={full}
               onClick={() => {
                 expand(plan.steps.length);
                 patch({
                   steps: [
                     ...plan.steps,
-                    newStep(Math.min(Math.max(tomorrow, last.day + 14), dates.days - 1), last, locale)
+                    newStep(Math.min(Math.max(tomorrow, last.day + gap), dates.days - 1), last, locale)
                   ]
                 });
               }}
@@ -678,12 +754,12 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
               {t('Add step', 'Ajouter une étape')}
             </button>
             <div className={s.row}>
-              <button type="button" className="btn-neutral" onClick={cancel}>
+              <button type='button' className='btn-neutral' onClick={cancel}>
                 {t('Discard', 'Abandonner')}
               </button>
               <button
-                type="submit"
-                className="btn-primary"
+                type='submit'
+                className='btn-primary'
                 disabled={!!issue || busy || !!pending}
                 aria-describedby={issue ? 'follow-issue' : undefined}
               >
@@ -694,7 +770,7 @@ export function FollowUpEditor({ catalog, save, busy, cancel, draft, paused = fa
             </div>
           </div>
           {issue && (
-            <small id="follow-issue" role="status">
+            <small id='follow-issue' role='status'>
               {issue}
             </small>
           )}

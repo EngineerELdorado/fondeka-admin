@@ -145,11 +145,19 @@ function Strategies({ canWrite, summary, open }) {
         })}
       </ol>
       <small>
+        {t('Triggered strategies', 'Scénarios automatiques')} ·{' '}
         {t('After', 'Après')} {n(policy.maxUnansweredAttempts)} {t('unanswered attempts', 'tentatives sans réussite')} ·{' '}
         {n(policy.cooldownDays)} {t('days of cooldown', 'jours de pause')} · {n(policy.minContactGapDays)}{' '}
         {t('days between contacts', 'jours entre contacts')} · {n(policy.maxContactsPer30Days)}{' '}
         {t('contacts per 30 days', 'contacts sur 30 jours')}
       </small>
+      {policy.productLimits && <small>
+        {t('Product follow-ups', 'Relances produit')} · {n(policy.productLimits.minGapDays)}{' '}
+        {t('days between contacts', 'jours entre contacts')} · {n(policy.productLimits.monthly)}{' '}
+        {t('contacts per 30 days', 'contacts sur 30 jours')} · {n(policy.productLimits.pauseDays)}{' '}
+        {t('days of rest after', 'jours de pause après')} {n(policy.productLimits.unanswered)}{' '}
+        {t('unanswered attempts', 'tentatives sans réponse')}
+      </small>}
       <details>
         <summary>{t('When does automation run?', 'Quand l’automatisation s’exécute-t-elle ?')}</summary>
         <p>
