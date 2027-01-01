@@ -239,6 +239,7 @@ export function WeeklyDecisions({ filter, period }) {
   const { start, end } = cohortDates(registrations.mature, signup.data?.period);
   const dates = new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
   const targets = attempts.mature.length ? fundingTargets(attempts.mature) : null;
+  const heading = t('Signups and first wallet funding', 'Inscriptions et première recharge du portefeuille');
   const link = (kind, text) => (
     <button type="button" className={c.action} onClick={() => open(kind)}>
       {text} <ChartIcon kind="arrow" />
@@ -247,7 +248,7 @@ export function WeeklyDecisions({ filter, period }) {
   if (signup.error && funding.error)
     return (
       <section className={s.stack}>
-        <h2>{period ? t('Decisions', 'Décisions') : t('This week’s decisions', 'Décisions de la semaine')}</h2>
+        <h2>{heading}</h2>
         <div className={s.between} role="status">
           <small>
             {t('Signup and funding reports are unavailable.', 'Rapports d’inscription et de recharge indisponibles.')}
@@ -267,9 +268,7 @@ export function WeeklyDecisions({ filter, period }) {
   return (
     <section className={s.stack} aria-labelledby="growth-decisions">
       <div className={s.between}>
-        <h2 id="growth-decisions">
-          {period ? t('Decisions', 'Décisions') : t('This week’s decisions', 'Décisions de la semaine')}
-        </h2>
+        <h2 id="growth-decisions">{heading}</h2>
         <small>
           {countries.join(' · ') || t('All markets', 'Tous les marchés')} ·{' '}
           {period

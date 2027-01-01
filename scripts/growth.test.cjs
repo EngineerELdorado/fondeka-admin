@@ -216,9 +216,9 @@ test('Retention combines counts per period, keeps real zeroes and explains the s
   assert.match(view.text(), /No signups match/);
 });
 
-test('Growth keeps primary tabs and moves other available views into See more', async () => {
+test('Growth keeps Overview first and puts Weekly review in See more until selected', async () => {
   const props = {
-    active: 'weekly',
+    active: 'overview',
     width: 1100,
     select: (key) => {
       props.active = key;
@@ -244,17 +244,29 @@ test('Growth keeps primary tabs and moves other available views into See more', 
       .nodes()
       .filter((node) => node.type === 'option' && node.props.value)
       .map((node) => node.props.value);
-  assert.deepEqual(tabs(), ['weekly', 'overview', 'retention', 'products', 'campaigns', 'audience', 'followUps', 'automation', 'ideas']);
-  assert.deepEqual(more(), ['journeys', 'experiment']);
+  assert.deepEqual(tabs(), ['overview', 'retention', 'products', 'campaigns', 'audience', 'followUps', 'automation', 'ideas']);
+  assert.deepEqual(more(), ['weekly', 'journeys', 'experiment']);
+  assert.equal(view.button('Overview')['aria-selected'], true);
   Object.assign(props, { width: 1220, appReturn: true });
   await view.flush();
   const all = [...tabs(), ...more()].sort();
   assert.deepEqual(tabs().slice(-6), ['campaigns', 'audience', 'appReturn', 'followUps', 'automation', 'ideas']);
+  const menu = view.nodes().find((node) => node.type === 'select');
+  assert.equal(menu.props['aria-label'], 'See more');
+  assert.equal(more()[0], 'weekly');
+  menu.props.onChange({ target: { value: 'weekly' } });
+  await view.flush();
+  assert.equal(tabs()[0], 'overview');
+  assert.equal(view.button('Weekly review')['aria-selected'], true);
+  assert.ok(!more().includes('weekly'));
+  props.customDates = true;
+  await view.flush();
+  assert.equal(view.button('Period review')['aria-selected'], true);
+  await view.click('Overview');
+  assert.ok(more().includes('weekly'));
   props.width = 750;
   await view.flush();
   assert.ok(more().includes('followUps'));
-  const menu = view.nodes().find((node) => node.type === 'select');
-  assert.equal(menu.props['aria-label'], 'See more');
   menu.props.onChange({ target: { value: 'followUps' } });
   for (const width of [1100, 750, 350, 260]) {
     props.width = width;
@@ -1337,6 +1349,7 @@ async function weeklyView(exportName, props, query) {
 test('weekly decisions keep biller pilots out of the main view and the unavailable state', async () => {
   const query = { data: { rows: [] } };
   const view = await weeklyView('WeeklyDecisions', { filter: {} }, query);
+  assert.match(view.text(), /Signups and first wallet funding/);
   assert.match(view.text(), /Before the first transaction.*First wallet funding/);
   assert.doesNotMatch(view.text(), /SOCODEE|reminder timing|on hold/i);
   query.error = new Error('Unavailable');

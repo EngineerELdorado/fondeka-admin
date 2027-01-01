@@ -35,7 +35,7 @@ function Workspace({ actor }) {
   const [showMarkets, setShowMarkets] = useState(false);
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState(null);
-  const [view, setView] = useState('weekly');
+  const [view, setView] = useState('overview');
   const workspace = useRef(null);
   const [width, setWidth] = useState(1024);
   useEffect(() => {

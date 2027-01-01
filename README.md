@@ -157,6 +157,8 @@ Only Super Admins can change business data in these tools, manage campaigns, exp
 
 ## Growth Analysis
 
+Growth Analysis opens on **Overview**. Choose **See more → Reports → Weekly review** to check new signups, first wallet funding and failed transactions. With custom dates, this report is called **Period review**.
+
 Campaign tools appear in the main tabs as space permits. Use **See more** for the remaining views. All staff can inspect campaigns and run aggregate previews.
 
 An unrestricted Super Admin can open **Growth Analysis → Follow-ups → New plan** to follow up with people who registered during a Meta or Google Ads campaign. See the [admin walkthrough for December signups](https://github.com/EngineerELdorado/fondeka-backend/blob/main/docs/marketing/admin-growth.md#follow-ups-after-external-ads) and the [schedule and example messages](https://github.com/EngineerELdorado/fondeka-backend/blob/main/docs/marketing/external-ad-follow-ups.md).

@@ -6,10 +6,10 @@ import s from './growth.module.css';
 export function GrowthNavigation({ width, active, select, customDates, ideas, appReturn }) {
   const { t, n } = useGrowth();
   const reports = {
-    weekly: customDates ? t('Review', 'Bilan') : t('This week', 'Semaine'),
     overview: t('Overview', 'Vue d’ensemble'),
     retention: t('Retention', 'Fidélisation'),
     products: t('Products & markets', 'Produits et marchés'),
+    weekly: customDates ? t('Period review', 'Bilan de la période') : t('Weekly review', 'Bilan hebdomadaire'),
     journeys: t('Journeys', 'Parcours'),
     experiment: t('Experiments', 'Tests')
   };
@@ -22,7 +22,7 @@ export function GrowthNavigation({ width, active, select, customDates, ideas, ap
     automation: t('Automation', 'Automatisation')
   };
   const labels = { ...reports, ...outreach };
-  const primary = ['weekly', 'overview', 'retention', 'products', 'campaigns', 'audience',
+  const primary = ['overview', 'retention', 'products', 'campaigns', 'audience',
     'appReturn', 'followUps', 'automation', 'ideas'].filter(key => labels[key]);
   const slots = [285, 378, 525, 655, 775, 875, 985, 1095, 1190].filter((min) => width >= min).length + 1;
   // Keep the selected view in the keyboard tab order, even when opened from a deep link.
