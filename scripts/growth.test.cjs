@@ -2067,11 +2067,11 @@ test('card acquisition leads with concrete uses and keeps each push concise', as
       assert.ok(subject.length <= 45 && body.length <= 150, subject);
       assert.doesNotMatch(subject+' '+body,/\b(prix|frais|tarifs?|coûts?|plafonds?|fees?|prices?|costs?|limits?)\b/i);
     }
-    const welcome = messages[0].body;
-    assert.match(welcome,/ChatGPT/);
-    assert.match(welcome,/Spotify/);
-    assert.match(welcome,/AliExpress/);
-    assert.match(welcome,lang === 'fr' ? /dans Cartes/ : /Open Cards/);
+    const welcome = messages[0];
+    assert.match(welcome.subject, /^ChatGPT, TikTok, Alibaba/);
+    assert.match(welcome.body, lang === 'fr'
+      ? /sur Fondeka\. Cliquez sur le service Cartes\./
+      : /open Fondeka and tap Cards\./);
     assert.equal(new Set(messages.map(m => m.subject)).size, cards.length);
   }
   const safety = templateSteps(catalog,'CARD_ONLINE_PAYMENT')[1];
@@ -2092,10 +2092,10 @@ test('follow-ups show specific uses without making examples sound exclusive', as
         assert.doesNotMatch(subject+' '+body,/\b(prix|frais|tarifs?|coûts?|plafonds?|fees?|prices?|costs?)\b/i);
       }
     }
-    const card=copy('BUY_CARD')[0].body;
-    assert.match(card,lang==='fr' ? /et bien d’autres/ : /and many more/);
-    assert.match(card,/millions (de commerçants|of merchants).*Mastercard/i);
-    assert.doesNotMatch(card,/millions (de plateformes|of platforms)/i);
+    const card=copy('BUY_CARD')[0];
+    assert.match(card.subject,lang==='fr' ? /et bien d’autres/ : /and many more/);
+    assert.match(card.body,/millions (de commerçants|of merchants).*Mastercard/i);
+    assert.doesNotMatch(card.body,/millions (de plateformes|of platforms)/i);
     const access=copy('API_ACCESS');
     assert.match(access[0].subject,/Automat/i);
     assert.match(access[0].body,/Mobile Money/);
@@ -2113,6 +2113,24 @@ test('follow-ups show specific uses without making examples sound exclusive', as
     assert.match(copy('RESELLER')[0].body,/commission/i);
     assert.match(copy('BILL_PAYMENT')[0].body,/électricité|power/);
   }
+});
+
+test('general bills close with named providers and keep upcoming services separate', async () => {
+  const { templateSteps } = await load('lib/growth-follow-ups.js');
+  const steps = templateSteps(catalog, 'BILL_PAYMENT');
+  assert.deepEqual(steps.map(step => step.day), [0, 7, 21, 30, 60, 90, 120, 150, 180]);
+  const final = steps.at(-1);
+  assert.equal(final.channel, 'PUSH');
+  for (const [locale, message] of Object.entries(final.messages)) {
+    assert.equal(message.route, 'BILLS');
+    for (const provider of ['SNEL', 'CANAL+', 'SOCODEE', 'VIRUNGA', 'NURU']) {
+      assert.ok(message.subject.includes(provider), provider);
+    }
+    assert.doesNotMatch(message.subject, /REGIDESO|CANAL BOX/);
+    assert.doesNotMatch(message.subject + ' ' + message.body, /Rwanda|DRC|RDC|Congo|Burundi|Mali/i);
+    assert.match(message.body, locale === 'fr' ? /Factures.*REGIDESO, CANAL BOX.*bientôt/ : /Bills.*REGIDESO, CANAL BOX.*coming soon/);
+  }
+  assert.ok(steps.slice(0, -1).every(step => !step.messages.en.subject.includes('SNEL')));
 });
 
 test('bill follow-ups use the right service in both languages and retain the supplier throughout', async () => {
