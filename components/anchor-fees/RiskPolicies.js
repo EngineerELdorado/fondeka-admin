@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { formatFeeAmount, uncertainFeeSave } from '@/lib/anchor-fee-collection';
-import { checkedRiskPolicies, checkedRiskProfiles, riskMajor, riskMapping, riskMoneyToMinor, riskPolicyBody } from '@/lib/anchor-card-risk';
+import { checkedRiskPolicies, checkedRiskProfiles, inactivityBody, riskMajor, riskMapping, riskMoneyToMinor, riskPolicyBody } from '@/lib/anchor-card-risk';
 import { PresentationLink as Link } from '@/components/RegulatorPresentation';
 import { ContentModal } from '@/components/ContentModal';
 import { Field, Notice, feeDate, feeFailure, useFeeText } from './Common';
@@ -56,6 +56,46 @@ export function RiskPolicyEditor({ policy, mappings, profile, settings, initialP
     </form>
   </ContentModal>;
 }
+export function InactivityPricing({ profile, onReload, onSaved }) {
+  const { text, locale } = useFeeText();
+  const [provider, setProvider] = useState(profile.costs.inactivity);
+  const [own, setOwn] = useState(profile.costs.ownInactivity);
+  const [busy, setBusy] = useState(false), [blocked, setBlocked] = useState(false), [error, setError] = useState(null);
+  const lock = useRef(false);
+  let body, changed = false;
+  try {
+    body = inactivityBody(profile, provider, own);
+    changed = body.providerCostMinor !== riskMoneyToMinor(profile.costs.inactivity) || body.ownFeeMinor !== riskMoneyToMinor(profile.costs.ownInactivity);
+  } catch { /* Invalid prices are never submitted. */ }
+  const submit = async event => {
+    event.preventDefault();
+    if (lock.current || blocked || !body || !changed) return;
+    lock.current = true; setBusy(true); setError(null);
+    try {
+      const row = checkedRiskProfiles([await api.anchorCardRisk.saveInactivity(profile.code, body)])[0];
+      if (row.code !== profile.code || row.version !== body.version + 1 || riskMoneyToMinor(row.costs.inactivity) !== body.providerCostMinor || riskMoneyToMinor(row.costs.ownInactivity) !== body.ownFeeMinor) throw { code: 'riskInvalidResponse' };
+      onSaved();
+    } catch (failure) {
+      setError(failure);
+      if (uncertainFeeSave(failure) || failure.status === 409 || failure.code === 'riskInvalidResponse') setBlocked(true);
+    } finally { lock.current = false; setBusy(false); }
+  };
+  return <form className={styles.editor} onSubmit={submit}>
+    <h3>{text('riskInactivity')}</h3>
+    <p className={styles.hint}>{text('riskInactivityHelp')}</p>
+    <Notice error>{error ? feeFailure(error, text) : null}</Notice>
+    {blocked ? <button className="btn-neutral" type="button" onClick={onReload}>{text('riskPolicyReload')}</button> : null}
+    <fieldset className={styles.fieldset} disabled={busy || blocked}>
+      <div className={styles.detailGrid}>
+        <Field label={text('riskInactivityProvider')}><input name="inactivityProvider" inputMode="decimal" value={provider} onChange={event => setProvider(event.target.value)} required /></Field>
+        <Field label={text('riskInactivityOwn')}><input name="inactivityOwn" inputMode="decimal" value={own} onChange={event => setOwn(event.target.value)} required /></Field>
+      </div>
+      {body ? <strong aria-live="polite">{text('riskInactivityTotal', { total: formatFeeAmount(body.providerCostMinor + body.ownFeeMinor, locale, true) })}</strong> : <Notice error>{text('riskInactivityInvalid')}</Notice>}
+      <div><button className="btn-primary btn-sm" type="submit" disabled={!body || !changed || busy || blocked}>{text(busy ? 'saving' : 'riskInactivitySave')}</button></div>
+    </fieldset>
+  </form>;
+}
+
 export default function RiskPolicies({ settings, onSettingsChanged }) {
   const { text, locale } = useFeeText(), [policies, setPolicies] = useState(null), [profiles, setProfiles] = useState([]), [mappings, setMappings] = useState([]), [editor, setEditor] = useState(null), [loading, setLoading] = useState(true), [error, setError] = useState(null), [message, setMessage] = useState(null);
   const alive = useRef(true), sequence = useRef(0);
@@ -77,6 +117,8 @@ export default function RiskPolicies({ settings, onSettingsChanged }) {
     <Notice error>{error ? feeFailure(error, text) : null}</Notice><Notice>{message ? text(message) : null}</Notice>
     <div className={styles.tableWrap}><table className={styles.table}><thead><tr>{['riskProduct', 'status', 'riskOwn', 'riskActivated', 'riskActions'].map(key => <th key={key}>{text(key)}</th>)}</tr></thead><tbody>{entries.map(mapping => { const policy = policies?.find(row => String(row.product_id) === String(mapping.id)); return <tr key={mapping.id}><td>{productName(mapping)}<span className={styles.sub}>{mapping.cardProviderName || '—'} · {mapping.providerCurrency || mapping.currency || '—'}</span></td><td><span className={styles.badge} data-tone={policy?.enabled ? 'success' : 'neutral'}>{text(!policy ? 'riskNotEnrolled' : policy.enabled ? 'riskPolicyOn' : 'riskPolicyOff')}</span></td><td>{policy ? formatFeeAmount(policy.own_decline_fee_minor, locale, true) : '—'}</td><td>{feeDate(policy?.enabled_at, locale)}</td><td><button className="btn-neutral btn-sm" type="button" disabled={loading || !policies || !profile || !riskMapping(mapping)} onClick={() => setEditor({ policy: policy || null, productId: mapping.id })}>{text(policy ? 'riskEditPolicy' : 'riskEnroll')}</button></td></tr>; })}</tbody></table></div>
     {!loading && policies && !entries.length ? <Notice>{text('riskNoProducts')}</Notice> : null}
+    {!loading && policies && profile?.costs.ownInactivity != null && profile.costs.autoDeleteAfterMonths === 4 ?
+      <InactivityPricing key={profile.version} profile={profile} onReload={load} onSaved={() => { setMessage('riskInactivitySaved'); load(); }} /> : null}
     {profile ? <details className={styles.advanced}><summary>{text('riskProfile')} · {profile.code}</summary><p className={styles.hint}>{text('riskProgramHelp')}</p><dl className={styles.detailGrid}>{[['programMonthly', 'riskProgramMonthly'], ['issuing', 'riskIssueCost'], ['maintenanceMonthly', 'riskMaintenanceCost'], ['insufficientFundsDecline', 'riskDeclineCost'], ['debitRate', 'riskPurchaseRate'], ['debitMinimum', 'riskPurchaseMin'], ['debitMaximum', 'riskPurchaseMax']].map(([key, label]) => <div key={key}><dt>{text(label)}</dt><dd>{profile.costs[key] ?? '—'}</dd></div>)}</dl><details className={styles.advanced}><summary>{text('riskOtherCosts')}</summary><pre className={styles.snapshot}>{JSON.stringify(profile.costs, null, 2)}</pre></details></details> : null}
     {editor && profile ? <RiskPolicyEditor key={`${editor.policy?.product_id || editor.productId || 'new'}`} policy={editor.policy || (editor.productId ? null : undefined)} mappings={editor.policy ? mappings : candidates.filter(row => !policies.some(policy => String(policy.product_id) === String(row.id)))} profile={profile} settings={settings} initialProductId={editor.productId} onClose={() => setEditor(null)} onReload={async () => { setEditor(null); await Promise.all([load(), onSettingsChanged()]); }} onSaved={() => { setEditor(null); setMessage('riskSaved'); load(); onSettingsChanged(); }} /> : null}
   </section>;

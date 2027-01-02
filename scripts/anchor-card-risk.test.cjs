@@ -157,3 +157,50 @@ test('wallet repayment timeline remains a Fondeka event with the collected split
   const h = await panel(t, 'TimelineEvent', { props: { event: { providerName: 'FONDEKA', operation: 'CARD_FEE_WALLET_REPAID', payload: { currency: 'USD', amountMinor: 100, providerCostMinor: 50, fondekaFeeMinor: 50, feeTransactionId: 321 } } } });
   assert.match(h.view.text(), /USD wallet repayment confirmed/); assert.match(h.view.text(), /Provider cost \(USD\): 0.50 USD/); assert.match(h.view.text(), /Fondeka revenue \(USD\): 0.50 USD/); assert.ok(h.view.nodes().some(node => node.props.id === 321));
 });
+
+
+const inactivityProfile = { ...commercial, costs: { ...commercial.costs, inactivity: '1.00', ownInactivity: '1.00', autoDeleteAfterMonths: 4 } };
+test('closure fees are wallet only and prices require cents and a version', async () => {
+  const h = await helpers;
+  assert.deepEqual({ ...h.inactivityBody(inactivityProfile, '1.00', '0') }, { providerCostMinor: 100, ownFeeMinor: 0, version: 1 });
+  for (const pair of [['0', '1'], ['1', ''], ['1.001', '2'], ['1', '-1'], ['1', '101']]) assert.throws(() => h.inactivityBody(inactivityProfile, ...pair));
+  assert.throws(() => h.inactivityBody({ ...inactivityProfile, version: null }, '1', '1'));
+  const closure = { ...debt, policy_snapshot: { feeKind: 'INACTIVITY_DELETION' } };
+  assert.equal(h.riskCanRetry(closure), false);
+  assert.equal(h.riskCanRetry({ ...debt, customer_recovery_only: true }), false);
+  assert.equal(h.riskCanWaive(closure), true);
+  assert.equal((await h.riskAccountQuote('9', async () => [closure])).blocked, false);
+});
+test('inactivity editor previews both amounts and sends the profile version', async t => {
+  const calls = []; let saved = false;
+  const h = await panel(t, 'RiskPolicies', { exportName: 'InactivityPricing', props: { profile: inactivityProfile, onSaved() { saved = true; }, onReload() {} },
+    api: { anchorCardRisk: { saveInactivity: async (code, body) => {
+      calls.push({ code, ...body });
+      return { ...inactivityProfile, version: 2, costs: { ...inactivityProfile.costs, ownInactivity: '1.75' } };
+    } } } });
+  assert.match(h.view.text(), /2.00 USD/);
+  await h.change('inactivityOwn', '1.75');
+  assert.match(h.view.text(), /2.75 USD/);
+  await h.submit();
+  assert.deepEqual(calls, [{ code: commercial.code, providerCostMinor: 100, ownFeeMinor: 175, version: 1 }]);
+  assert.equal(saved, true);
+});
+
+test('closure review identifies the webhook and hides provider retry and reactivation', async t => {
+  const closure = { ...debt, origin_transaction_id: null, payment_id: 'inactivity-deletion:7', customer_recovery_only: true,
+    policy_snapshot: { feeKind: 'INACTIVITY_DELETION', webhookId: 789 } };
+  const h = await panel(t, 'RiskDebtReview', { props: { debt: closure, settings, onChanged: async () => {}, onClose() {} } });
+  assert.match(h.view.text(), /Deletion webhook/);
+  assert.match(h.view.text(), /USD wallet repayment/);
+  assert.doesNotMatch(h.view.text(), /Request another collection attempt|reactivation|Original transaction/);
+  assert.equal(h.view.button('Waive unpaid fee').disabled, false);
+});
+test('stale pricing changes require a reload before retry', async t => {
+  let calls = 0;
+  const h = await panel(t, 'RiskPolicies', { exportName: 'InactivityPricing', locale: 'fr', props: { profile: inactivityProfile, onSaved() {}, onReload() {} },
+    api: { anchorCardRisk: { saveInactivity: async () => { calls++; throw fail(409); } } } });
+  await h.change('inactivityProvider', '1.50');
+  await h.submit(); await h.submit();
+  assert.equal(calls, 1);
+  assert.match(h.view.text(), /Pénalité du client/);
+});
